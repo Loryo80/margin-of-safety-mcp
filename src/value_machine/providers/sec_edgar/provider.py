@@ -38,13 +38,12 @@ import asyncio
 import os
 import time
 from dataclasses import dataclass, field
-from typing import Optional
 
 import httpx
 
 from value_machine import credentials, disk_cache
 
-from .errors import ErrorCode, EdgarError
+from .errors import EdgarError, ErrorCode
 
 # The two SEC hosts, resolved symbolically. A caller names a host key and a path;
 # it can never supply a URL, so there is no SSRF surface (a fixed-base-host
@@ -65,7 +64,7 @@ USER_AGENT_ENV = "SEC_USER_AGENT"
 PLACEHOLDER_MARKERS = ("example.com", "example.org", "contact@example", "changeme", "your project")
 
 
-def resolve_user_agent() -> Optional[str]:
+def resolve_user_agent() -> str | None:
     """The configured SEC User-Agent, or None if it is empty or a placeholder."""
     ua = credentials.lookup(USER_AGENT_ENV) or ""
     if not ua or any(m in ua.lower() for m in PLACEHOLDER_MARKERS):
@@ -126,7 +125,7 @@ class _CacheEntry:
 class EdgarProvider:
     """Async gateway; construct once and share (see :func:`get_provider`)."""
 
-    _client: Optional[httpx.AsyncClient] = None
+    _client: httpx.AsyncClient | None = None
     _cache: dict[str, _CacheEntry] = field(default_factory=dict)
     _semaphore: asyncio.Semaphore = field(
         default_factory=lambda: asyncio.Semaphore(_MAX_CONCURRENCY)
@@ -137,7 +136,7 @@ class EdgarProvider:
     # than once (e.g. one batch job per data source) gets a new loop each time; objects
     # bound to the old one fail ('Event loop is closed', 'bound to a different event loop').
     # The cache and the pacing clock are plain data and are kept across loops.
-    _loop: Optional[asyncio.AbstractEventLoop] = None
+    _loop: asyncio.AbstractEventLoop | None = None
 
     async def _get_client(self) -> httpx.AsyncClient:
         loop = asyncio.get_running_loop()
@@ -270,7 +269,7 @@ class EdgarProvider:
 
     async def _fetch_live(self, url: str) -> str:
         client = await self._get_client()
-        last_exc: Optional[EdgarError] = None
+        last_exc: EdgarError | None = None
 
         async with self._semaphore:
             for attempt in range(_MAX_RETRIES):
@@ -355,21 +354,21 @@ def declared_identity() -> str:
     return resolve_user_agent() or ""
 
 
-def _parse_retry_after(resp: httpx.Response) -> Optional[int]:
+def _parse_retry_after(resp: httpx.Response) -> int | None:
     raw = resp.headers.get("Retry-After")
     if raw and raw.isdigit():
         return int(raw)
     return None
 
 
-def _backoff_delay(attempt: int, exc: Optional[EdgarError]) -> float:
+def _backoff_delay(attempt: int, exc: EdgarError | None) -> float:
     if exc is not None and exc.fields.get("retry_after"):
         return float(exc.fields["retry_after"])
     return min(2.0 ** (attempt + 1), 16.0)  # 2, 4, 8, 16 s (cap 16 s)
 
 
 # Process-wide singleton so cache/pacing are shared across all tool calls.
-_provider: Optional[EdgarProvider] = None
+_provider: EdgarProvider | None = None
 
 
 def get_provider() -> EdgarProvider:

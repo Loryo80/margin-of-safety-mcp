@@ -21,9 +21,9 @@ from dotenv import find_dotenv, load_dotenv
 
 load_dotenv(find_dotenv(usecwd=True))
 
-from value_machine.backtest import h3  # noqa: E402
-from value_machine.providers.sec_edgar import parsers, provider  # noqa: E402
-from value_machine.providers.sec_edgar.errors import EdgarError  # noqa: E402
+from value_machine.backtest import h3
+from value_machine.providers.sec_edgar import parsers, provider
+from value_machine.providers.sec_edgar.errors import EdgarError
 
 SEED = 20261209
 TARGET = 1000

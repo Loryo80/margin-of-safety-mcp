@@ -23,7 +23,8 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from value_machine import disk_cache
-from value_machine.qual import batcher, eval_runner as ev, quotes, reply
+from value_machine.qual import batcher, quotes, reply
+from value_machine.qual import eval_runner as ev
 from value_machine.qual.evidence_sheet import _ASCII
 from value_machine.qual.mgmt_verifier import VERIFIED, verify_mgmt
 

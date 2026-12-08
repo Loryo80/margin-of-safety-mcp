@@ -22,7 +22,7 @@ def _h2_register_labels() -> dict[str, str]:
     import re
     text = (ROOT / "docs" / "REGISTER.md").read_text(encoding="utf-8")
     section = text.split("### H2.7", 1)[1].split("### H2.8", 1)[0]
-    return dict(re.findall(r"^\| ([A-Z0-9]+) \| (wide|narrow|none) \|", section, flags=re.M))
+    return dict(re.findall(r"^\| ([A-Z0-9]+) \| (wide|narrow|none) \|", section, flags=re.MULTILINE))
 
 
 def test_labels_equal_register():

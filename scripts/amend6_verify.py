@@ -1,7 +1,12 @@
 """A6.3 : P/E Graham avant (A5.5, facteur des actions) / apres (A6.1, facteur du BPA), P2 + A2, as_of 2026-12-04."""
-import asyncio, json, subprocess, sys
+import asyncio
+import json
+import subprocess
+import sys
 from datetime import date
-from dotenv import load_dotenv, find_dotenv
+
+from dotenv import find_dotenv, load_dotenv
+
 load_dotenv(find_dotenv(usecwd=True))
 from value_machine import pipeline
 from value_machine.quant import graham_metrics as gm

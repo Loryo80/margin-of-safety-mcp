@@ -50,12 +50,12 @@ def test_ascii_and_quote_thresholds_stated(path):
 
 
 def test_moat_pillar_table_matches_code():
-    rows = re.findall(r"^\| `([a-z_]+)` \|", MOAT.read_text(encoding="utf-8"), flags=re.M)
+    rows = re.findall(r"^\| `([a-z_]+)` \|", MOAT.read_text(encoding="utf-8"), flags=re.MULTILINE)
     assert tuple(rows) == reply.PILLARS
 
 
 def test_mgmt_category_table_matches_frozen_sections():
-    rows = re.findall(r"^\| `([a-z_]+)` \| [^|]+\| ([A-Z0-9, ]+) \|$", MGMT.read_text(encoding="utf-8"), flags=re.M)
+    rows = re.findall(r"^\| `([a-z_]+)` \| [^|]+\| ([A-Z0-9, ]+) \|$", MGMT.read_text(encoding="utf-8"), flags=re.MULTILINE)
     table = {cat: frozenset(s.strip() for s in secs.split(",")) for cat, secs in rows}
     assert table == mgmt_verifier.ALLOWED_SECTIONS
     assert f"at most **{reply.MAX_FACTS} facts**" in MGMT.read_text(encoding="utf-8")

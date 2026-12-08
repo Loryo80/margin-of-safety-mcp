@@ -255,7 +255,7 @@ def test_render_h4_evaluable_shape_ascii():
 
 
 def test_h3_tool_error_unchanged_and_h4_classifier():
-    import asyncio
+
     from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
     assert cli._h3_tool_error(ValueError("x")) is True            # H3 inchange
     assert cli._h4_tool_error(ValueError("x")) is False
@@ -264,7 +264,7 @@ def test_h3_tool_error_unchanged_and_h4_classifier():
     assert cli._h4_tool_error(EdgarError(ErrorCode.UNKNOWN_TICKER, "x")) is False
     assert cli._h4_tool_error(ConnectionError("x")) is True
     assert cli._h4_tool_error(TimeoutError("x")) is True
-    assert cli._h4_tool_error(asyncio.TimeoutError()) is True
+    assert cli._h4_tool_error(TimeoutError()) is True
 
     class HttpxLike(Exception):
         __module__ = "httpx._exceptions"

@@ -8,7 +8,6 @@ import pytest
 from value_machine.providers.fred import provider, service
 from value_machine.providers.fred.errors import ErrorCode, FredError
 
-
 _ROWS = [{"date": f"2026-07-{d:02d}", "value": 4.70 + d / 100} for d in range(1, 24)]
 
 

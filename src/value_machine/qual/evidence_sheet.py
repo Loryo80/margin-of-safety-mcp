@@ -24,7 +24,9 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from value_machine import disk_cache
-from value_machine.qual import batcher, eval_runner as ev, evidence_verifier as evv, reply
+from value_machine.qual import batcher, reply
+from value_machine.qual import eval_runner as ev
+from value_machine.qual import evidence_verifier as evv
 from value_machine.qual.moat_verifier import VERIFIED
 from value_machine.qual.reply import PILLARS
 

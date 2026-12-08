@@ -9,9 +9,16 @@ from pathlib import Path
 
 import pytest
 
-from value_machine.qual import batcher, eval_runner as ev, evidence_verifier as evv, h2p, reply
-from value_machine.qual.moat_verifier import (DUPLICATE_QUOTE, INJECTION, POLARITY_SUSPECT,
-                                              UNVERIFIED, VERIFIED)
+from value_machine.qual import batcher, h2p, reply
+from value_machine.qual import eval_runner as ev
+from value_machine.qual import evidence_verifier as evv
+from value_machine.qual.moat_verifier import (
+    DUPLICATE_QUOTE,
+    INJECTION,
+    POLARITY_SUSPECT,
+    UNVERIFIED,
+    VERIFIED,
+)
 from value_machine.qual.reply import PILLARS
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -36,7 +43,7 @@ def _register_section() -> str:
 # --- Constantes gelees ------------------------------------------------------------------
 
 def test_test_labels_equal_register():
-    rows = dict(re.findall(r"^\| ([A-Z0-9]+) \| (wide|narrow|none) \|", _register_section(), flags=re.M))
+    rows = dict(re.findall(r"^\| ([A-Z0-9]+) \| (wide|narrow|none) \|", _register_section(), flags=re.MULTILINE))
     assert h2p.TEST_LABELS == rows
     counts = {k: list(rows.values()).count(k) for k in ("wide", "narrow", "none")}
     assert counts == {"wide": 9, "narrow": 9, "none": 12}
@@ -506,7 +513,7 @@ def test_seat_frontmatter_read_only_haiku_ascii():
 
 def test_seat_pillar_table_and_example_match_code():
     text = SEAT_PATH.read_text(encoding="utf-8")
-    rows = re.findall(r"^\| `([a-z_]+)` \|", text, flags=re.M)
+    rows = re.findall(r"^\| `([a-z_]+)` \|", text, flags=re.MULTILINE)
     assert tuple(rows) == PILLARS
     block = "```json" + text.split("```json", 1)[1].split("```", 1)[0] + "```"
     evid, ctr = reply.parse_moat_evidence(block, BATCH)

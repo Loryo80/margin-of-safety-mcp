@@ -67,7 +67,7 @@ def patched_fetch(monkeypatch):
                     if isinstance(payload, Exception):
                         raise payload
                     return payload
-            from value_machine.providers.sec_edgar.errors import ErrorCode, EdgarError
+            from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
 
             raise EdgarError(
                 ErrorCode.NO_RESULTS, f"no stub route matched {host}:{path}"

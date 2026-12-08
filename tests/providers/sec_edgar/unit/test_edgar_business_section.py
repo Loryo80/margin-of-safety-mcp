@@ -19,7 +19,7 @@ from __future__ import annotations
 import pytest
 
 from value_machine.providers.sec_edgar import parsers, service
-from value_machine.providers.sec_edgar.errors import ErrorCode, EdgarError
+from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
 
 NVDA_PHRASE = (
     "NVIDIA is now a data center scale AI infrastructure company reshaping all industries."

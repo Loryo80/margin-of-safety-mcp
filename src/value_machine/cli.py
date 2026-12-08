@@ -22,8 +22,8 @@ Sortie console ASCII uniquement.
 from __future__ import annotations
 
 import argparse
-import json
 import asyncio
+import json
 import sys
 from datetime import date
 
@@ -281,7 +281,8 @@ def cmd_eval(args: argparse.Namespace) -> int:
     """H2 (REGISTER H2.5-H2.7) : prepare | todo | collect | score."""
     from pathlib import Path
 
-    from value_machine.qual import batcher, eval_runner as ev
+    from value_machine.qual import batcher
+    from value_machine.qual import eval_runner as ev
 
     root = Path.cwd()
     batches, archive = Path(args.batches), Path(args.archive)
@@ -368,7 +369,8 @@ def cmd_h2p(args: argparse.Namespace) -> int:
     """H2' (REGISTER "H2'") : todo | collect | choose | prepare-test | score."""
     from pathlib import Path
 
-    from value_machine.qual import batcher, eval_runner as ev, h2p
+    from value_machine.qual import batcher, h2p
+    from value_machine.qual import eval_runner as ev
 
     root = Path.cwd()
     archive = Path(args.archive)
@@ -480,9 +482,11 @@ EVIDENCE_DIR = "data/qual/evidence"
 
 
 async def _one_evidence_prepare(ticker: str, as_of: date) -> tuple[int, str]:
-    from value_machine.providers.sec_edgar import report_text
-    from value_machine.qual import batcher, evidence_sheet as es
     from pathlib import Path
+
+    from value_machine.providers.sec_edgar import report_text
+    from value_machine.qual import batcher
+    from value_machine.qual import evidence_sheet as es
 
     try:
         t = es.norm_ticker(ticker)
@@ -537,7 +541,8 @@ async def _one_facts_prepare(ticker: str, as_of: date) -> tuple[int, str]:
     from pathlib import Path
 
     from value_machine.providers.sec_edgar import report_text
-    from value_machine.qual import evidence_sheet as es, facts_sheet as fs
+    from value_machine.qual import evidence_sheet as es
+    from value_machine.qual import facts_sheet as fs
 
     try:
         t = es.norm_ticker(ticker)
@@ -564,7 +569,8 @@ def cmd_facts(args: argparse.Namespace) -> int:
     """Fiche de faits mgmt/risques verifies (REGISTER "Decision fiche mgmt", H2.8-M)."""
     from pathlib import Path
 
-    from value_machine.qual import eval_runner as ev, facts_sheet as fs
+    from value_machine.qual import eval_runner as ev
+    from value_machine.qual import facts_sheet as fs
 
     as_of = args.as_of or date.today()
     if args.action == "prepare":

@@ -13,7 +13,7 @@ from pathlib import Path
 SEED = 20261210
 N_DRAW = 20
 _SYMBOL = re.compile(r"^\|\|?\s*\{\{(?:NyseSymbol|NasdaqSymbol|BZX link|nyse|nasdaq|NYSE|NASDAQ)\|([A-Za-z.\-]+)\}\}",
-                     re.M)
+                     re.MULTILINE)
 _WORD = re.compile(r"[A-Z][A-Z.\-]*[A-Z]|[A-Z]")
 
 

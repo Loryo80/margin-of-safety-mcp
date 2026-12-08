@@ -16,8 +16,14 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from value_machine.qual import quotes
-from value_machine.qual.moat_verifier import (DUPLICATE_QUOTE, INJECTION, POLARITY_SUSPECT,
-                                              UNVERIFIED, VERIFIED, polarity_suspect)
+from value_machine.qual.moat_verifier import (
+    DUPLICATE_QUOTE,
+    INJECTION,
+    POLARITY_SUSPECT,
+    UNVERIFIED,
+    VERIFIED,
+    polarity_suspect,
+)
 from value_machine.qual.reply import PILLARS
 
 VARIANTS = ("V1", "V2", "V3")

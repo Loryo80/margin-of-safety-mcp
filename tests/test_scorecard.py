@@ -31,7 +31,6 @@ def _vr(raised=(), cap=1e9, ig=0.1, ig_reason=None, last_eps=3.0, raw_close=20.0
     rows = [_row(2023, 2.0, eps_diluted=2.0), _row(2024, 1.0, eps_diluted=4.0),
             _row(2025, 1.0, eps_diluted=last_eps, equity=5e8, current_assets=6e8, current_liabilities=2e8,
                  total_liabilities=4e8, preferred_stock=0.0, excess_cash=3e8, debt=1e8)]
-    row = rows[-1]
     summ = SimpleNamespace(median=0.2, n=10, n_missing=0)
     co = SimpleNamespace(ticker="ACME", name="Acme", rows=rows, flags=flags,
                          buffett=SimpleNamespace(roic_total=summ, roic_ex_cash=summ,

@@ -1,7 +1,12 @@
 """The wire contract. The fourth first-party server to use this exact shape."""
 from __future__ import annotations
 
-from value_machine.providers.fred.errors import ErrorCode, FredError, is_error, make_error
+from value_machine.providers.fred.errors import (
+    ErrorCode,
+    FredError,
+    is_error,
+    make_error,
+)
 
 
 def test_envelope_shape_matches_the_house_contract():

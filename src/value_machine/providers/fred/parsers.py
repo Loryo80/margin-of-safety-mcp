@@ -19,7 +19,7 @@ from __future__ import annotations
 import csv
 import io
 import json
-from typing import Any, Optional
+from typing import Any
 
 from .errors import ErrorCode, FredError
 
@@ -29,7 +29,7 @@ from .errors import ErrorCode, FredError
 _MISSING_TOKENS = frozenset({".", "", "NA", "N/A", "null", "None"})
 
 
-def parse_value(raw: Any) -> Optional[float]:
+def parse_value(raw: Any) -> float | None:
     """FRED observation value -> float, or None when the observation is missing."""
     if raw is None:
         return None

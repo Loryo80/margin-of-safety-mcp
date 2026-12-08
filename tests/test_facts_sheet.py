@@ -12,7 +12,9 @@ import pytest
 
 from value_machine import cli
 from value_machine.providers.sec_edgar.sections import Cut
-from value_machine.qual import batcher, eval_runner as ev, facts_sheet as fs
+from value_machine.qual import batcher
+from value_machine.qual import eval_runner as ev
+from value_machine.qual import facts_sheet as fs
 
 ROOT = Path(__file__).resolve().parents[1]
 SEAT_PATH = ROOT / ".claude" / "agents" / "vm-mgmt-risk-scorer.md"

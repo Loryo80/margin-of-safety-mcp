@@ -296,7 +296,7 @@ def test_pipeline_lse_from_another_filing_skips_the_liabilities_route(monkeypatc
     assert row2["total_liabilities"] is None
 
 
-def test_pipeline_unreadable_instance_leaves_values_unknown(monkeypatch):
+def test_pipeline_instance_parse_error_leaves_values_unknown(monkeypatch):
     import asyncio
     cf, row = _a5_row()
 

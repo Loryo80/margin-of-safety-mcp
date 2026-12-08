@@ -22,6 +22,7 @@ assumee a "le fichier d'entree ne porte pas de contenu" : tout le depot cite "CL
 | Pieges des donnees SEC | `docs/notes/sec-data-traps.md` |
 | Grille Buffett et futurs prompts (references stables) | `reference/` |
 | Code : modules et commandes `vm` | `src/value_machine/README.md` |
+| Publier une version du serveur MCP (export, `.mcpb`, Release) | `src/value_machine/README.md` (Publier une version) |
 | Seats LLM (figes par sha256) | `.claude/agents/` |
 | Resultats figes des hypotheses | `reports/` (voir `reports/CONTEXT.md`) |
 | Scripts ponctuels (tirages, fixtures) | `scripts/` (voir `scripts/CONTEXT.md`) |

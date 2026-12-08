@@ -17,7 +17,9 @@ import re
 from fractions import Fraction
 from pathlib import Path
 
-from value_machine.qual import batcher, eval_runner as ev, evidence_verifier as evv, reply
+from value_machine.qual import batcher, reply
+from value_machine.qual import eval_runner as ev
+from value_machine.qual import evidence_verifier as evv
 
 SEAT = "vm-moat-evidence"
 SEAT_FILE = Path(".claude") / "agents" / f"{SEAT}.md"

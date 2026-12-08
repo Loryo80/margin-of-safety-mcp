@@ -9,8 +9,9 @@ from pathlib import Path
 import pytest
 
 from value_machine import cli
-from value_machine.qual import batcher, eval_runner as ev, evidence_sheet as es
-
+from value_machine.qual import batcher
+from value_machine.qual import eval_runner as ev
+from value_machine.qual import evidence_sheet as es
 from value_machine.qual.reply import PILLARS
 
 ROOT = Path(__file__).resolve().parents[1]

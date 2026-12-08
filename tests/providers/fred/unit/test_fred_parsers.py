@@ -14,7 +14,6 @@ import pytest
 from value_machine.providers.fred import parsers
 from value_machine.providers.fred.errors import ErrorCode, FredError
 
-
 # ------------------------------------------------- the missing-value contract
 
 @pytest.mark.parametrize("raw", [".", "", " ", "NA", "N/A", None, "not-a-number"])

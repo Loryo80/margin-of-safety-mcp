@@ -82,6 +82,8 @@ Run from GitHub (the server speaks MCP over stdio; an MCP client starts it for y
 uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp
 ```
 
+To pin a release, add its tag: `git+https://github.com/Loryo80/margin-of-safety-mcp@v0.1.1`.
+
 First start: `uvx` downloads and installs the package, which can take longer than the time
 an MCP client waits for a server to connect (30 s in Claude Code). Install it once before
 adding it to a client:
@@ -107,19 +109,36 @@ and e-mail address (SEC fair-access policy): the example address is refused as a
 
 ### Claude Desktop (extension, recommended)
 
-1. Download `margin-of-safety-mcp-<version>.mcpb` from the
-   [Releases page](https://github.com/Loryo80/margin-of-safety-mcp/releases).
-2. Double-click it, or in Claude Desktop open Settings > Extensions > Advanced settings >
-   Install Extension, and choose the file.
-3. Fill in the form: your name and e-mail for SEC (required), and optionally your FRED key
-   and Alpaca keys. Claude Desktop stores the keys in the system keychain (Credential Manager
-   on Windows, Keychain on macOS), not in a plain-text file. Leave a field empty to go
-   without that source.
+No configuration file to edit and no key in plain text.
 
-The extension is a `uv` bundle: Claude Desktop installs Python and the dependencies on the
-first start, which can take a minute. If Claude Desktop reports that `uv` cannot be found,
-install [uv](https://docs.astral.sh/uv/) and restart Claude Desktop. The extension is not
-signed.
+1. **Download** `margin-of-safety-mcp-<version>.mcpb` from the latest
+   [Release](https://github.com/Loryo80/margin-of-safety-mcp/releases/latest).
+2. **Install**: double-click the file, or in Claude Desktop open Settings > Extensions >
+   Advanced settings > Install Extension, and choose it. Claude Desktop warns that the
+   extension is not signed and not verified by Anthropic: accept to continue.
+3. **Fill in the form** Claude Desktop shows:
+   - *SEC User-Agent* (required): your real name, a space, then your real e-mail address
+     (SEC fair-access policy; placeholder addresses such as `example.org` are refused).
+   - *FRED API key* (optional): without it, the public fredgraph CSV is read.
+   - *Alpaca API key ID* and *Alpaca API secret key* (optional, paper-trading keys suffice):
+     without them, pass `market_cap` or `price` to `vm_valuation`.
+
+   Claude Desktop stores the keys in the system keychain (Credential Manager on Windows,
+   Keychain on macOS). Leave a field empty to go without that source. To change a value
+   later: Settings > Extensions > Margin of Safety > Configure.
+4. **Check** in a new conversation: ask "Run `vm_version`" (it shows the version and which
+   credentials are set, never their values), then "Run `vm_selftest`" (one live request per
+   source).
+
+The first start installs Python and the dependencies (the extension is a `uv` bundle), which
+can take a minute. If Claude Desktop reports that `uv` cannot be found, install
+[uv](https://docs.astral.sh/uv/) and restart Claude Desktop.
+
+**Update**: download the newer `.mcpb` and open it; it replaces the installed version and keeps
+your settings (re-enter them if asked). `vm_version` then shows the new version.
+
+**Remove**: Settings > Extensions > Margin of Safety > Uninstall. The cache folder
+(`%LOCALAPPDATA%\margin-of-safety-mcp\Cache` on Windows) can then be deleted.
 
 ### Claude Desktop (manual configuration)
 

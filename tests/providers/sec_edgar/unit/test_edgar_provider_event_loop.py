@@ -33,9 +33,8 @@ def test_semaphore_and_lock_work_under_contention_in_a_second_event_loop():
 
     async def hold():
         await p._get_client()
-        async with p._semaphore:
-            async with p._pace_lock:
-                await asyncio.sleep(0.001)
+        async with p._semaphore, p._pace_lock:
+            await asyncio.sleep(0.001)
 
     async def contend():
         await asyncio.gather(*(hold() for _ in range(provider._MAX_CONCURRENCY + 3)))

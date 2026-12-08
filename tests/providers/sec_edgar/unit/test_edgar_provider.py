@@ -6,7 +6,7 @@ from __future__ import annotations
 import pytest
 
 from value_machine.providers.sec_edgar import provider
-from value_machine.providers.sec_edgar.errors import ErrorCode, EdgarError
+from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
 
 
 @pytest.fixture

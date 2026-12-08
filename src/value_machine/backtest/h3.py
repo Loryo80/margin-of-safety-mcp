@@ -175,7 +175,7 @@ def spearman(x: Sequence[float], y: Sequence[float]) -> float | None:
     """IC de rang (rangs moyens pour les ex aequo). Moins de 3 points ou variance nulle -> None."""
     if len(x) < 3:
         return None
-    from scipy import stats                      # import differe : ~4 s sous antivirus
+    from scipy import stats  # import differe : ~4 s sous antivirus
     rho = stats.spearmanr(x, y).statistic
     return None if rho is None or math.isnan(rho) else float(rho)
 

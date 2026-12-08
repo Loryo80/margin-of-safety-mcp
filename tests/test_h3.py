@@ -263,6 +263,7 @@ def test_provider_price_errors_are_tool_errors():
 def test_cli_run_aborts_on_provider_error_and_writes_nothing(tmp_path, monkeypatch):
     import json as _json
     import subprocess
+
     from value_machine.providers.prices import alpaca
     sig = {"universe": [["AAA", "Industrials"]],
            "rows": [{"ticker": "AAA", "year": 2016, "symbol": "AAA", "price_day": "2016-04-29"}]}

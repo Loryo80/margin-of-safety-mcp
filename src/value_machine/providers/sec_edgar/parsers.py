@@ -36,11 +36,12 @@ from __future__ import annotations
 
 import json
 import re
+from collections.abc import Iterable, Iterator
 from html.parser import HTMLParser
-from typing import Any, Iterable, Iterator, Optional
+from typing import Any
 from xml.etree import ElementTree
 
-from .errors import ErrorCode, EdgarError
+from .errors import EdgarError, ErrorCode
 
 # Form 4 transaction codes, with the distinction that actually matters to a reader.
 # An open-market PURCHASE (P) is the signal every "insider buying" headline claims to
@@ -92,7 +93,7 @@ def _iter_named(node: ElementTree.Element, name: str) -> Iterator[ElementTree.El
             yield child
 
 
-def _first(node: Optional[ElementTree.Element], *path: str) -> Optional[ElementTree.Element]:
+def _first(node: ElementTree.Element | None, *path: str) -> ElementTree.Element | None:
     """Walk ``path`` by local name, one level at a time, returning the first match.
 
     Level-by-level rather than "first descendant with this name" on purpose: a Form 4
@@ -109,7 +110,7 @@ def _first(node: Optional[ElementTree.Element], *path: str) -> Optional[ElementT
     return current
 
 
-def _text(node: Optional[ElementTree.Element], *path: str) -> Optional[str]:
+def _text(node: ElementTree.Element | None, *path: str) -> str | None:
     """Text of the element at ``path``, stripped; ``None`` if absent or blank."""
     found = _first(node, *path) if path else node
     if found is None or found.text is None:
@@ -118,7 +119,7 @@ def _text(node: Optional[ElementTree.Element], *path: str) -> Optional[str]:
     return text or None
 
 
-def _value_text(node: Optional[ElementTree.Element], *path: str) -> Optional[str]:
+def _value_text(node: ElementTree.Element | None, *path: str) -> str | None:
     """Text of ``path``, transparently unwrapping SEC's ``<value>`` indirection.
 
     Ownership documents wrap almost every leaf as ``<transactionShares><value>100
@@ -133,7 +134,7 @@ def _value_text(node: Optional[ElementTree.Element], *path: str) -> Optional[str
     return inner if inner is not None else _text(found)
 
 
-def _to_float(raw: Optional[str]) -> Optional[float]:
+def _to_float(raw: str | None) -> float | None:
     """Parse a numeric leaf, tolerating the comma-grouped and parenthesised-negative
     forms filing agents emit. Returns ``None`` rather than raising: a single
     unparseable number must degrade to "unknown" on that field, never take down the
@@ -151,7 +152,7 @@ def _to_float(raw: Optional[str]) -> Optional[float]:
     return -parsed if negative else parsed
 
 
-def _to_int(raw: Optional[str]) -> Optional[int]:
+def _to_int(raw: str | None) -> int | None:
     parsed = _to_float(raw)
     return None if parsed is None else int(parsed)
 
@@ -720,7 +721,7 @@ class _TextExtractor(HTMLParser):
             self.parts.append(data.replace("\r", " ").replace("\n", " "))
 
 
-_RUNNING_HEADER = re.compile(r"^(table\s+of\s+contents|index)$", re.I)
+_RUNNING_HEADER = re.compile(r"^(table\s+of\s+contents|index)$", re.IGNORECASE)
 
 
 def html_to_text(html: str) -> str:
@@ -734,7 +735,7 @@ def html_to_text(html: str) -> str:
     try:
         extractor.feed(html)
         extractor.close()
-    except Exception as exc:  # noqa: BLE001 — html.parser can raise on malformed markup
+    except Exception as exc:
         raise EdgarError(
             ErrorCode.PARSE_FAILED, f"Filing HTML could not be parsed: {exc}"
         ) from exc
@@ -755,7 +756,7 @@ SECTION_PATTERNS: dict[str, dict[str, Any]] = {
         "label": "Item 1. Business",
         "start": re.compile(
             rf"^items?\s*1\s*(?:and\s*2\s*)?{_D}\s*(?:description\s+of\s+)?business\b",
-            re.I | re.M,
+            re.IGNORECASE | re.MULTILINE,
         ),
         # 1A is the normal end; 1B/1C/2 cover smaller reporting companies, which may
         # omit Risk Factors. Each must be followed by its own title so a stray "Item 2"
@@ -763,17 +764,17 @@ SECTION_PATTERNS: dict[str, dict[str, Any]] = {
         "end": re.compile(
             rf"^item\s*(?:1a\s*{_D}\s*risk\s+factors|1b\s*{_D}\s*unresolved"
             rf"|1c\s*{_D}\s*cybersecurity|2\s*{_D}\s*properties)\b",
-            re.I | re.M,
+            re.IGNORECASE | re.MULTILINE,
         ),
     },
     "20-F": {
         "label": "Item 4. Information on the Company",
         "start": re.compile(
-            rf"^item\s*4\s*{_D}\s*information\s+on\s+the\s+company\b", re.I | re.M
+            rf"^item\s*4\s*{_D}\s*information\s+on\s+the\s+company\b", re.IGNORECASE | re.MULTILINE
         ),
         "end": re.compile(
             rf"^item\s*(?:4\s*a\s*{_D}\s*unresolved|5\s*{_D}\s*operating\s+and\s+financial)\b",
-            re.I | re.M,
+            re.IGNORECASE | re.MULTILINE,
         ),
         # Item 4 opens with corporate history; the sub-heading that holds the business
         # description is "4.B Business Overview" — or "B.", "4.2", or no number at all
@@ -784,7 +785,7 @@ SECTION_PATTERNS: dict[str, dict[str, Any]] = {
             re.compile(
                 r"^(?:(?:item\s*)?(?:4\s*\.?\s*)?(?:b|2)\s*[.):\-–—]?\s*)?"
                 r"business\s+overview\b",
-                re.I | re.M,
+                re.IGNORECASE | re.MULTILINE,
             ),
         ),
     },
@@ -800,7 +801,7 @@ SECTION_PATTERNS: dict[str, dict[str, Any]] = {
             # a TOC page number on the previous line would then become the match start.
             r"^(?:\d+(?:\.\d+)* ?[.:\-–—]? ?)?description\s+of\s+"
             r"(?:the\s+|our\s+|[\w.&\- ]{1,40}?[’']s\s+)?business$",
-            re.I | re.M,
+            re.IGNORECASE | re.MULTILINE,
         ),
         "end": re.compile(
             r"^(?:\d+(?:\.\d+)* ?[.:\-–—]? ?)?(?:risk\s+factors"
@@ -808,7 +809,7 @@ SECTION_PATTERNS: dict[str, dict[str, Any]] = {
             r"|risks\s+and\s+uncertainties|significant\s+developments\b[^\n]*"
             r"|general\s+development\s+of\s+(?:the\s+)?business|dividends(?:\s+and\s+distributions)?"
             r"|(?:description\s+of\s+)?capital\s+structure|legal\s+proceedings[^\n]*)$",
-            re.I | re.M,
+            re.IGNORECASE | re.MULTILINE,
         ),
     },
 }
@@ -826,7 +827,7 @@ _MIN_SECTION_CHARS = 3000
 # entirely of locators ("4.B Business overview | ... pages 14-38"). The length floor
 # alone cannot catch a long index, so the span's share of prose is checked too.
 _PROSE_LINE_MIN = 80
-_PAGE_REF = re.compile(r"\bpages?\s+\d|\||\.{4,}|…{2,}|^\d{1,4}$", re.I)
+_PAGE_REF = re.compile(r"\bpages?\s+\d|\||\.{4,}|…{2,}|^\d{1,4}$", re.IGNORECASE)
 _MIN_PROSE_SHARE = 0.5
 
 
@@ -865,7 +866,7 @@ def extract_section(text: str, form: str) -> dict[str, Any]:
     # short or not prose. The first pairing that passes BOTH tests wins.
     pairs.sort(key=lambda p: p[1] - p[0], reverse=True)
     reason = "headings_not_found"
-    best: Optional[tuple[int, int]] = None
+    best: tuple[int, int] | None = None
     for s, e in pairs:
         span = text[s:e]
         if len(span) < _MIN_SECTION_CHARS:
@@ -908,7 +909,7 @@ def extract_section(text: str, form: str) -> dict[str, Any]:
 # The AIF's own title line, near the top: optionally preceded by a fiscal year, and
 # STARTING the line. An MD&A that "should be read with the Company's Annual
 # Information Form" mentions the title mid-sentence and must not pass.
-_AIF_TITLE = re.compile(r"^(?:\d{4}\s+)?annual\s+information\s+form\b", re.I)
+_AIF_TITLE = re.compile(r"^(?:\d{4}\s+)?annual\s+information\s+form\b", re.IGNORECASE)
 _AIF_TITLE_WITHIN_LINES = 40
 
 
@@ -932,12 +933,12 @@ def parse_filing_index(html: str) -> list[dict[str, Any]]:
     viewer is a JavaScript app, not the document.
     """
     rows: list[dict[str, Any]] = []
-    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.S | re.I):
+    for tr in re.findall(r"<tr[^>]*>(.*?)</tr>", html, flags=re.DOTALL | re.IGNORECASE):
         cells = [
             " ".join(re.sub(r"<[^>]+>", " ", c).replace("&nbsp;", " ").split())
-            for c in re.findall(r"<td[^>]*>(.*?)</td>", tr, flags=re.S | re.I)
+            for c in re.findall(r"<td[^>]*>(.*?)</td>", tr, flags=re.DOTALL | re.IGNORECASE)
         ]
-        href = re.search(r'href="([^"]+)"', tr, flags=re.I)
+        href = re.search(r'href="([^"]+)"', tr, flags=re.IGNORECASE)
         if len(cells) < 4 or href is None:
             continue
         path = href.group(1)

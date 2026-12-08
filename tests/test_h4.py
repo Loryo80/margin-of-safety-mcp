@@ -56,10 +56,10 @@ def test_load_draw_rejects_bad_seed_and_count(monkeypatch):
 
 # ------------------------------------------------------------------ amortissements, OE de Buffett, numerateur de P
 
-from datetime import date  # noqa: E402
+from datetime import date
 
-from value_machine.quant import financials_10y as f10  # noqa: E402
-from value_machine.quant import parser_xbrl as px  # noqa: E402
+from value_machine.quant import financials_10y as f10
+from value_machine.quant import parser_xbrl as px
 
 START, END, ACC = "2024-01-01", "2024-12-31", "k24"
 
@@ -174,7 +174,7 @@ def test_depreciation_chain_priority():
 
 # ------------------------------------------------------------------ ligne de signaux a T (Task 3)
 
-from types import SimpleNamespace  # noqa: E402
+from types import SimpleNamespace
 
 
 def _cf3(da=7):
@@ -343,10 +343,10 @@ def test_cap_floor_flag():
 
 # ---------------------------------------------------------------- cohortes, analyse, decision (synthetique)
 
-from datetime import timedelta  # noqa: E402
+from datetime import timedelta
 
-from value_machine.backtest import h3  # noqa: E402
-from value_machine.providers.prices.pit import Bar  # noqa: E402
+from value_machine.backtest import h3
+from value_machine.providers.prices.pit import Bar
 
 
 def _world4(n=120, signal_works=True, years=h4.YEARS):

@@ -16,11 +16,12 @@ answer that looks whole.
 from __future__ import annotations
 
 import asyncio
-from datetime import date, datetime, timedelta, timezone
-from typing import Any, Iterable, Optional
+from collections.abc import Iterable
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from . import parsers, provider
-from .errors import ErrorCode, EdgarError
+from .errors import EdgarError, ErrorCode
 
 # ---------------------------------------------------------------------------------
 # Constants with a reason
@@ -222,7 +223,7 @@ def _archive_dir(cik: int | str, accession: str) -> str:
     return f"Archives/edgar/data/{plain}/{_accession_nodash(accession)}"
 
 
-def _raw_ownership_path(primary_document: Optional[str]) -> Optional[str]:
+def _raw_ownership_path(primary_document: str | None) -> str | None:
     """Strip SEC's XSL rendering prefix to get the machine-readable XML.
 
     ``filings.recent.primaryDocument`` for a Form 4 is usually
@@ -243,7 +244,7 @@ def _raw_ownership_path(primary_document: Optional[str]) -> Optional[str]:
 # Filing selection
 # ---------------------------------------------------------------------------------
 
-def _parse_iso_date(raw: Optional[str]) -> Optional[date]:
+def _parse_iso_date(raw: str | None) -> date | None:
     if not raw:
         return None
     try:
@@ -255,8 +256,8 @@ def _parse_iso_date(raw: Optional[str]) -> Optional[date]:
 def _select(
     filings: Iterable[dict[str, Any]],
     *,
-    forms: Optional[set[str]] = None,
-    since: Optional[date] = None,
+    forms: set[str] | None = None,
+    since: date | None = None,
 ) -> list[dict[str, Any]]:
     """Filter the flat filing list by form type and filing date (both inclusive)."""
     selected = []
@@ -271,7 +272,7 @@ def _select(
 
 
 def _today() -> date:
-    return datetime.now(timezone.utc).date()
+    return datetime.now(UTC).date()
 
 
 # ---------------------------------------------------------------------------------
@@ -445,7 +446,7 @@ def _role_summary(owners: list[dict[str, Any]]) -> list[str]:
     return sorted(set(roles))
 
 
-def _owner_key(txn: dict[str, Any]) -> Optional[str]:
+def _owner_key(txn: dict[str, Any]) -> str | None:
     """The identity a buyer/seller COUNT keys on: the filing's owner group.
 
     Falls back to `owner` so a transaction dict assembled elsewhere (or by an older
@@ -504,7 +505,7 @@ def _conversion_sell_rows(transactions: list[dict[str, Any]]) -> set[int]:
     return converted
 
 
-def _dominant_security(transactions: list[dict[str, Any]]) -> Optional[str]:
+def _dominant_security(transactions: list[dict[str, Any]]) -> str | None:
     """The security these totals are ABOUT, or None when only one appears.
 
     A Form 4 filed by an issuer as a large holder OF ANOTHER company is indexed under
@@ -554,7 +555,7 @@ def _insider_summary(transactions: list[dict[str, Any]]) -> dict[str, Any]:
     converted = _conversion_sell_rows(transactions)
     dominant = _dominant_security(transactions)
 
-    def _excluded_as(index: int, txn: dict[str, Any]) -> Optional[str]:
+    def _excluded_as(index: int, txn: dict[str, Any]) -> str | None:
         if index in converted:
             return "exercise_and_sell"
         # No director/officer/10%-owner role means the filing names no insider OF THIS
@@ -650,7 +651,7 @@ async def _ownership_document(cik: int, filing: dict[str, Any]) -> dict[str, Any
 
 async def filings(
     ticker: str,
-    forms: Optional[list[str]] = None,
+    forms: list[str] | None = None,
     months: float = 6.0,
     limit: int = 40,
     response_format: str = "concise",
@@ -659,7 +660,7 @@ async def filings(
     identity = await resolve_ticker(ticker)
     submissions = await _submissions(identity["cik_padded"])
 
-    requested: Optional[set[str]] = None
+    requested: set[str] | None = None
     unrecognized: list[str] = []
     if forms:
         requested = {f.strip().upper() for f in forms if f and f.strip()}
@@ -813,7 +814,7 @@ async def _locate_business_section(cik: int, filing: dict[str, Any]) -> dict[str
     ordered = list({r["path"]: r for r in described + conventional + exhibits}.values())
     candidates = ordered[:_MAX_AIF_CANDIDATES]
     checked: list[dict[str, Any]] = []
-    section_miss: Optional[EdgarError] = None
+    section_miss: EdgarError | None = None
     for row in candidates:
         try:
             html = await provider.get_provider().fetch(
@@ -935,7 +936,7 @@ MAX_FACT_PERIODS = 120
 
 async def company_facts(
     ticker: str,
-    concepts: Optional[list[str]] = None,
+    concepts: list[str] | None = None,
     taxonomy: str = "us-gaap",
     periods: int = 8,
     response_format: str = "concise",
@@ -1025,7 +1026,7 @@ async def company_facts(
 # Tool: 13F institution holdings
 # ---------------------------------------------------------------------------------
 
-def _thirteen_f_value_usd(value_raw: Optional[int], filed: Optional[date]) -> Optional[int]:
+def _thirteen_f_value_usd(value_raw: int | None, filed: date | None) -> int | None:
     """Convert a 13F ``value`` column to whole dollars.
 
     Pre-2023-01-03 filings report THOUSANDS; from that date, dollars. See
@@ -1384,7 +1385,7 @@ def _holdings_delta(current: dict[str, Any], prior: dict[str, Any]) -> dict[str,
 
 async def selftest() -> dict[str, Any]:
     """Exercise the real network path end to end: fetch, parse, resolve."""
-    started = datetime.now(timezone.utc)
+    started = datetime.now(UTC)
     mapping = await _ticker_map()
     probe = mapping.get("AAPL")
     if probe is None or probe.get("cik") != 320193:
@@ -1394,7 +1395,7 @@ async def selftest() -> dict[str, Any]:
             f"320193 (got {probe!r}). A known-answer check failing means the map's "
             "shape changed even though parsing succeeded.",
         )
-    elapsed = (datetime.now(timezone.utc) - started).total_seconds()
+    elapsed = (datetime.now(UTC) - started).total_seconds()
     return {
         "status": "ok",
         "probed": "GET www.sec.gov/files/company_tickers.json -> parse -> resolve AAPL",

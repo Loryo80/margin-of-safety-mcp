@@ -24,8 +24,8 @@ confident nonsense:
 from __future__ import annotations
 
 import asyncio
-from datetime import date, datetime, timedelta, timezone
-from typing import Any, Optional
+from datetime import UTC, date, datetime, timedelta
+from typing import Any
 
 from . import parsers, provider
 from .errors import ErrorCode, FredError
@@ -118,10 +118,10 @@ _DEFAULT_PERCENTILE_YEARS = 5.0
 
 
 def _today() -> date:
-    return datetime.now(timezone.utc).date()
+    return datetime.now(UTC).date()
 
 
-def _parse_date(raw: Optional[str]) -> Optional[date]:
+def _parse_date(raw: str | None) -> date | None:
     if not raw:
         return None
     try:
@@ -151,7 +151,7 @@ def _validate_series_id(series_id: str) -> str:
 # ---------------------------------------------------------------------------------
 
 async def _observations(
-    series_id: str, start: Optional[date], end: Optional[date]
+    series_id: str, start: date | None, end: date | None
 ) -> list[dict[str, Any]]:
     """Fetch observations on whichever path the CONFIGURATION selects.
 
@@ -182,7 +182,7 @@ async def _observations(
     return parsers.parse_observations_csv(payload)
 
 
-async def _metadata(series_id: str) -> Optional[dict[str, Any]]:
+async def _metadata(series_id: str) -> dict[str, Any] | None:
     """Series metadata, or None when no key is configured.
 
     None means UNKNOWN, and every caller must treat it that way — the whole point of
@@ -210,7 +210,7 @@ def _observed(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
 
 def _nearest_observation(
     rows: list[dict[str, Any]], target: date
-) -> Optional[dict[str, Any]]:
+) -> dict[str, Any] | None:
     """The real observation whose date is NEAREST ``target``, on either side.
 
     Nearest rather than "most recent at or before", and the difference is not
@@ -228,8 +228,8 @@ def _nearest_observation(
     legitimately reference an observation slightly after the target. Anything needing
     true vintages must read `realtime_start`, which the API path carries.)
     """
-    best: Optional[dict[str, Any]] = None
-    best_distance: Optional[int] = None
+    best: dict[str, Any] | None = None
+    best_distance: int | None = None
     for row in rows:
         row_date = _parse_date(row.get("date"))
         if row_date is None:
@@ -349,7 +349,7 @@ def _percentile(rows: list[dict[str, Any]], years: float) -> dict[str, Any]:
 
 
 def _staleness(
-    latest_date: Optional[date], metadata: Optional[dict[str, Any]]
+    latest_date: date | None, metadata: dict[str, Any] | None
 ) -> dict[str, Any]:
     """Is the latest observation as recent as this series' schedule implies?
 
@@ -500,7 +500,7 @@ async def series(
 
 
 async def snapshot(
-    groups: Optional[list[str]] = None,
+    groups: list[str] | None = None,
     percentile_years: float = _DEFAULT_PERCENTILE_YEARS,
 ) -> dict[str, Any]:
     """The macro dashboard: level, changes and percentile for each curated series.
@@ -625,7 +625,7 @@ async def search(text: str, limit: int = 10) -> dict[str, Any]:
 
 async def selftest() -> dict[str, Any]:
     """Exercise the ACTIVE path with a real request and a known-answer check."""
-    started = datetime.now(timezone.utc)
+    started = datetime.now(UTC)
     source = provider.describe_source()
     rows = await _observations("DGS10", _today() - timedelta(days=45), None)
     observed = _observed(rows)
@@ -657,7 +657,7 @@ async def selftest() -> dict[str, Any]:
         "latest": {"date": latest["date"], "value": latest["value"]},
         "observations_in_45d": len(observed),
         "gaps_in_45d": len(rows) - len(observed),
-        "elapsed_seconds": round((datetime.now(timezone.utc) - started).total_seconds(), 3),
+        "elapsed_seconds": round((datetime.now(UTC) - started).total_seconds(), 3),
         "means": (
             "The configured path answered and parsed just now. Note this probes the "
             "path CONFIGURATION selects — with no key it proves the keyless endpoint "
@@ -684,13 +684,13 @@ _INTERPRETATION_NOTE = (
 POINT_IN_TIME_LOOKBACK_DAYS = 30
 
 
-def last_observation_before(rows: list[dict[str, Any]], t: date) -> Optional[tuple[float, date]]:
+def last_observation_before(rows: list[dict[str, Any]], t: date) -> tuple[float, date] | None:
     """Derniere observation REELLE de date strictement anterieure a ``t``.
 
     Strictement : FRED publie DGS10 du jour D le soir de D+1 ; la valeur du jour T n'est
     pas connue a T. Contrairement a `_nearest_observation`, jamais une valeur posterieure.
     Plus vieille que POINT_IN_TIME_LOOKBACK_DAYS -> None (serie interrompue)."""
-    best: Optional[tuple[float, date]] = None
+    best: tuple[float, date] | None = None
     for row in _observed(rows):
         d = _parse_date(row.get("date"))
         if d is None or d >= t or (t - d).days > POINT_IN_TIME_LOOKBACK_DAYS:
@@ -700,7 +700,7 @@ def last_observation_before(rows: list[dict[str, Any]], t: date) -> Optional[tup
     return best
 
 
-async def observation_before(series_id: str, t: date) -> Optional[tuple[float, date]]:
+async def observation_before(series_id: str, t: date) -> tuple[float, date] | None:
     """(valeur, date) de ``series_id`` connue a ``t`` (voir last_observation_before)."""
     sid = _validate_series_id(series_id)
     rows = await _observations(sid, t - timedelta(days=POINT_IN_TIME_LOOKBACK_DAYS), t)

@@ -18,7 +18,7 @@ CATEGORIES = ("regulatory_legal", "technology_disruption", "capital_intensity", 
 SECTIONS = ("1A", "7", "DEF14A")
 MAX_FACTS = 12
 
-_BLOCK = re.compile(r"```json[ \t]*\r?\n(.*?)```", re.S)
+_BLOCK = re.compile(r"```json[ \t]*\r?\n(.*?)```", re.DOTALL)
 
 
 class ReplyError(ValueError):

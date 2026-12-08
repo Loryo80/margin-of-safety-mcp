@@ -10,7 +10,7 @@ from datetime import date
 import pytest
 
 from value_machine.providers.sec_edgar import service
-from value_machine.providers.sec_edgar.errors import ErrorCode, EdgarError
+from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
 
 
 @pytest.fixture(autouse=True)

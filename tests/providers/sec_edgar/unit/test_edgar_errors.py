@@ -3,7 +3,12 @@ a second envelope shape would earn a second trap and a second guard.
 """
 from __future__ import annotations
 
-from value_machine.providers.sec_edgar.errors import ErrorCode, EdgarError, is_error, make_error
+from value_machine.providers.sec_edgar.errors import (
+    EdgarError,
+    ErrorCode,
+    is_error,
+    make_error,
+)
 
 
 def test_envelope_shape_matches_the_house_contract():

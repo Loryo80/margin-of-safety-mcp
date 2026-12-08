@@ -5,8 +5,15 @@ import json
 import pytest
 
 from value_machine.qual import batcher, mgmt_verifier, moat_verifier, quotes, reply
-from value_machine.qual.moat_verifier import (DUPLICATE_QUOTE, INJECTION, POLARITY_SUSPECT,
-                                              UNVERIFIED, VERIFIED, ZERO, verify_moat)
+from value_machine.qual.moat_verifier import (
+    DUPLICATE_QUOTE,
+    INJECTION,
+    POLARITY_SUSPECT,
+    UNVERIFIED,
+    VERIFIED,
+    ZERO,
+    verify_moat,
+)
 
 ITEM1 = (
     "Item 1. Business\n"
@@ -378,7 +385,7 @@ def test_synthetic_contresens_case_end_to_end():
 
 def test_polarity_list_is_the_frozen_one():
     assert moat_verifier.POLARITY_WORDS == frozenset(
-        "not no never cannot unable lack lacks little minimal without commodity commodities undifferentiated".split())
+        ["not", "no", "never", "cannot", "unable", "lack", "lacks", "little", "minimal", "without", "commodity", "commodities", "undifferentiated"])
 
 
 def test_two_valid_blocks_refused():

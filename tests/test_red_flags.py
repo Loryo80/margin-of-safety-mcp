@@ -220,6 +220,7 @@ def test_8k_window_extends_to_the_analysis_date():
 
 def test_capex_surge_prior_window_counts_fiscal_years():
     from datetime import date as _d
+
     from value_machine.quant import financials_10y as _f10
     from value_machine.quant import red_flags as _rf
     ends = [_d(2015, 1, 3)] + [_d(2015 + k, 12, 31) for k in range(10)]

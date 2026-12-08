@@ -18,7 +18,7 @@ def _lf_bytes(path: Path) -> bytes:
 def _h2_cases() -> dict[str, str]:
     text = REGISTER.read_text(encoding="utf-8")
     section = text.split("### H2.7", 1)[1].split("### H2.8", 1)[0]
-    rows = re.findall(r"^\| ([A-Z0-9]+) \| (wide|narrow|none) \|", section, flags=re.M)
+    rows = re.findall(r"^\| ([A-Z0-9]+) \| (wide|narrow|none) \|", section, flags=re.MULTILINE)
     return dict(rows)
 
 

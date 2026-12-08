@@ -18,7 +18,7 @@ CUTTER_VERSION = 1
 MIN_SECTION_CHARS = 2000          # REGISTER H2.1
 MIN_PROSE_SHARE = 0.5             # amendement H2-A1 (avant tout run LLM)
 
-_F = re.I | re.M
+_F = re.IGNORECASE | re.MULTILINE
 
 ITEM_SPECS: dict[str, dict] = {
     "1": {

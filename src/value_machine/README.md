@@ -128,6 +128,28 @@ ils ne sont pas distribues dans le depot public (resultats tires des prix).
 - `vm h4 signals` doit etre lance depuis la racine du depot, avec le code installe = `./src`
   (garde d'identite du code). Codes : 0 ok, 2 erreur d'outil, 3 donnee manquante / config.
 
+## Publier une version du serveur MCP
+
+Le depot public `Loryo80/margin-of-safety-mcp` est un EXPORT de ce depot (jamais un push de
+celui-ci, qui n'a pas de remote). Chaque etape publique se fait avec l'accord de l'utilisateur.
+
+1. Version : changer ensemble `pyproject.toml`, `uv.lock` (`uv lock`), `server.json` (2 champs),
+   `mcpb/manifest.json`, le repli de `__init__.py`, et ajouter l'entree du `CHANGELOG.md`.
+   `tests/test_mcpb_manifest.py` refuse des versions discordantes.
+2. Suite verte (`uv run --no-sync pytest`) et `scripts/public_guard.py` a 0 violation ; commit.
+3. Export : `uv run --no-sync python scripts/export_public.py <dossier vide hors du depot>`,
+   puis deplacer le `.git` du clone public (`Desktop/margin-of-safety-mcp`) dans l'export et
+   remplacer le clone par l'export ; `git status` ne doit montrer que les changements attendus ;
+   suite verte dans la copie ; commit (auteur : adresse noreply GitHub) et push.
+4. Extension : `uv run --no-sync python scripts/build_mcpb.py` -> `dist/margin-of-safety-mcp-<version>.mcpb` ;
+   essai par `uv run --directory <paquet dezippe> --frozen --no-dev margin-of-safety-mcp --version`.
+5. Release : `gh release create v<version> dist/margin-of-safety-mcp-<version>.mcpb -R Loryo80/margin-of-safety-mcp --target main`,
+   notes en anglais avec l'empreinte SHA-256 du `.mcpb` ; verifier
+   `uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp@v<version> margin-of-safety-mcp --version`.
+
+Avant tout export : aucune citation longue d'un texte protege (les lettres de Berkshire sont
+exclues pour cette raison ; la garde publique ne detecte pas ce cas).
+
 ## Configuration (`.env`)
 
 | Variable | Usage |

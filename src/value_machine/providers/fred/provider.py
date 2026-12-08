@@ -34,7 +34,7 @@ import os
 import time
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Optional
+from typing import Any
 
 import httpx
 from dotenv import load_dotenv
@@ -42,6 +42,7 @@ from dotenv import load_dotenv
 from value_machine import credentials, disk_cache
 
 from .errors import ErrorCode, FredError
+
 
 def _find_dotenv() -> Path | None:
     """`.env` of the source checkout this file lives in, else None.
@@ -145,7 +146,7 @@ _STALE_FALLBACK_CODES = frozenset(
 )
 
 
-def api_key() -> Optional[str]:
+def api_key() -> str | None:
     """The configured FRED API key, or None.
 
     Loaded from the repo-root .env if the environment does not already carry it —
@@ -169,7 +170,7 @@ def api_key() -> Optional[str]:
     return credentials.lookup("FRED_API_KEY")
 
 
-def dotenv_path() -> Optional[Path]:
+def dotenv_path() -> Path | None:
     """The `.env` actually loaded, or None. For diagnostics only."""
     return _DOTENV_RESOLVED
 
@@ -217,7 +218,7 @@ class _CacheEntry:
 class FredProvider:
     """Async gateway; construct once and share (see :func:`get_provider`)."""
 
-    _client: Optional[httpx.AsyncClient] = None
+    _client: httpx.AsyncClient | None = None
     _cache: dict[str, _CacheEntry] = field(default_factory=dict)
     _semaphore: asyncio.Semaphore = field(
         default_factory=lambda: asyncio.Semaphore(_MAX_CONCURRENCY)
@@ -265,7 +266,7 @@ class FredProvider:
         path: str,
         *,
         host: str,
-        params: Optional[dict[str, Any]] = None,
+        params: dict[str, Any] | None = None,
         fresh_ttl: float,
     ) -> str:
         """Fetch ``path`` from the named host with ``params``, returning body text.
@@ -331,7 +332,7 @@ class FredProvider:
 
     async def _fetch_live(self, url: str, params: dict[str, Any]) -> str:
         client = await self._get_client()
-        last_exc: Optional[FredError] = None
+        last_exc: FredError | None = None
 
         async with self._semaphore:
             for attempt in range(_MAX_RETRIES):
@@ -397,20 +398,20 @@ class FredProvider:
         raise last_exc
 
 
-def _parse_retry_after(resp: httpx.Response) -> Optional[int]:
+def _parse_retry_after(resp: httpx.Response) -> int | None:
     raw = resp.headers.get("Retry-After")
     if raw and raw.isdigit():
         return int(raw)
     return None
 
 
-def _backoff_delay(attempt: int, exc: Optional[FredError]) -> float:
+def _backoff_delay(attempt: int, exc: FredError | None) -> float:
     if exc is not None and exc.fields.get("retry_after"):
         return float(exc.fields["retry_after"])
     return min(2.0**attempt, 8.0)
 
 
-_provider: Optional[FredProvider] = None
+_provider: FredProvider | None = None
 
 
 def get_provider() -> FredProvider:

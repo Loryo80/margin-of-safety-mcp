@@ -395,5 +395,9 @@ def test_package_version_fallback(monkeypatch):
         calls.append(name)
         raise metadata.PackageNotFoundError(name)
     monkeypatch.setattr(metadata, "version", fake)
-    assert value_machine._read_version() == "0.1.0"
+    import tomllib
+    from pathlib import Path
+    pyproject = Path(__file__).resolve().parents[1] / "pyproject.toml"
+    expected = tomllib.loads(pyproject.read_text(encoding="utf-8"))["project"]["version"]
+    assert value_machine._read_version() == expected  # repli du source = version du paquet
     assert calls == ["value-machine", "margin-of-safety-mcp"]

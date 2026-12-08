@@ -5,6 +5,15 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-08
+
+### Changed
+
+- SEC requests are retried longer on server errors (HTTP 5xx, timeouts): 5 attempts with
+  waits of 2, 4, 8 and 16 seconds (30 s in all) instead of 3 attempts over 3 seconds, so a
+  passing HTTP 504 from SEC (seen on the company facts endpoint) no longer fails the call.
+  `SEC_EDGAR_MAX_RETRIES` still overrides the number of attempts.
+
 ## [0.1.0] - 2026-12-08
 
 First public release (matches `pyproject.toml` and `server.json`).

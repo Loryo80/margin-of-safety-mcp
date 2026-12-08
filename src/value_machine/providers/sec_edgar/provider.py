@@ -83,7 +83,8 @@ _STALE_TTL = float(os.environ.get("SEC_EDGAR_STALE_TTL", str(6 * 3600)))  # 6h f
 # unreachable only while the body runs at least once. A 0 here made the loop never execute
 # and raised a bare AssertionError, which the _tool boundary turns into a message-less
 # "UPSTREAM_ERROR: Unexpected error:" — a config typo presenting as an unexplained fault.
-_MAX_RETRIES = max(1, int(os.environ.get("SEC_EDGAR_MAX_RETRIES", "3")))
+# 5 essais, attentes 2+4+8+16 = 30 s : absorbe un 504 passager de la SEC (0.1.1).
+_MAX_RETRIES = max(1, int(os.environ.get("SEC_EDGAR_MAX_RETRIES", "5")))
 RATE_THRESHOLD_BACKOFF = float(os.environ.get("SEC_EDGAR_RATE_BACKOFF", "660"))  # SEC : ~10 min
 
 # Per-surface freshness, keyed to how fast the underlying thing actually changes —
@@ -364,7 +365,7 @@ def _parse_retry_after(resp: httpx.Response) -> Optional[int]:
 def _backoff_delay(attempt: int, exc: Optional[EdgarError]) -> float:
     if exc is not None and exc.fields.get("retry_after"):
         return float(exc.fields["retry_after"])
-    return min(2.0**attempt, 8.0)  # 1, 2, 4, 8s cap
+    return min(2.0 ** (attempt + 1), 16.0)  # 2, 4, 8, 16 s (cap 16 s)
 
 
 # Process-wide singleton so cache/pacing are shared across all tool calls.

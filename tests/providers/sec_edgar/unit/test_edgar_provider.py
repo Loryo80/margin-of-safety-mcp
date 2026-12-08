@@ -203,3 +203,45 @@ async def test_a_403_rate_threshold_is_retried_as_rate_limited(fresh, monkeypatc
 
 async def _noop():
     return None
+
+
+class _Resp5xx:
+    def __init__(self, status, text=""):
+        self.status_code, self.text, self.headers = status, text, {}
+
+
+def _gateway(fresh, monkeypatch, failures: int):
+    """SEC renvoie 504 `failures` fois puis 200 ; rend (compteur d'appels, attentes)."""
+    seen = {"n": 0}
+    waits: list[float] = []
+
+    async def fake_get(url):
+        seen["n"] += 1
+        return _Resp5xx(504) if seen["n"] <= failures else _Resp5xx(200, "ok")
+
+    class Client:
+        is_closed = False
+        get = staticmethod(fake_get)
+
+    async def fake_sleep(s):
+        waits.append(s)
+    monkeypatch.setattr(provider.asyncio, "sleep", fake_sleep)
+    monkeypatch.setattr(fresh, "_pace", lambda: _noop())
+    monkeypatch.setattr(fresh, "_get_client", lambda: _wrap(Client()))
+    return seen, waits
+
+
+async def test_a_504_burst_of_about_30_seconds_is_absorbed(fresh, monkeypatch):
+    """0.1.1 : un 504 passager de la SEC (vu sur companyfacts) ne doit pas faire echouer
+    l'appel ; 5 essais, attentes 2, 4, 8, 16 s (30 s en tout)."""
+    seen, waits = _gateway(fresh, monkeypatch, failures=4)
+    assert await fresh._fetch_live("https://data.sec.gov/x") == "ok"
+    assert seen["n"] == 5 and waits == [2.0, 4.0, 8.0, 16.0]
+
+
+async def test_a_lasting_504_still_fails_after_five_attempts(fresh, monkeypatch):
+    seen, waits = _gateway(fresh, monkeypatch, failures=99)
+    with pytest.raises(EdgarError) as exc:
+        await fresh._fetch_live("https://data.sec.gov/x")
+    assert exc.value.code is ErrorCode.UPSTREAM_ERROR and "504" in exc.value.message
+    assert seen["n"] == 5 and sum(waits) == 30.0

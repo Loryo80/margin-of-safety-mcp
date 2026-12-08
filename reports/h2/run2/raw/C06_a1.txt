@@ -1,0 +1,12 @@
+Grades: intangible_assets 1, switching_costs 1, network_effect 0, cost_advantage 0, efficient_scale 0. The text says no single patent is significant, so the patent grade stays low. The supply agreements show no switching cost, so that grade stays low too.
+
+```json
+{"batch": "C06", "results": [
+ {"case_id": "C06", "accession": "0000026172-26-000009", "pillars": {
+   "intangible_assets": {"score": 1, "quote": "We own or control a significant number of patents and trademarks relating to the products we manufacture."},
+   "switching_costs": {"score": 1, "quote": "We have long-term supply agreements with PACCAR for our heavy-duty and medium-duty engines and aftertreatment, driveline and brake systems."},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 0, "quote": ""},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

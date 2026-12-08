@@ -1,0 +1,26 @@
+Extracted evidence from the D30 Business section. Switching costs, network effect and efficient scale have no clear self-attributed evidence, so those lists are empty.
+
+```json
+{"batch": "D30", "results": [
+ {"case_id": "D30", "accession": "0000920148-26-000111", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "The Company has filed and obtained numerous patents in the U.S. and internationally and regularly files additional patent applications, when appropriate, to further protect its proprietary technologies."},
+     {"strength": 2, "quote": "Adheres to rigorous quality standards, with 26 regional and specialty laboratories holding ISO 15189 certification and one laboratory holding ISO 13485 certification."}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 3, "quote": "Operates the world’s largest automated clinical trial sample collection kit production with 5.5 sigma precision to enable consistent, protocol-specific specimen collections."},
+     {"strength": 2, "quote": "the Company believes that the operational and economic efficiencies provided by its integrated service and logistics network, large-scale automated testing, and ongoing introduction of new technologies will position the Company to compete effectively with other providers of laboratory services."}
+   ],
+   "efficient_scale": []
+  },
+  "counter": [
+   {"pillar": "intangible_assets", "quote": "The Company believes, however, that no single patent, technology, trademark, intellectual property asset, or license is material to its business as a whole."},
+   {"pillar": "efficient_scale", "quote": "The clinical laboratory business is intensely competitive, and the Company believes that both competition and consolidation in the clinical laboratory business will continue."},
+   {"pillar": "efficient_scale", "quote": "CMS has estimated that, as of March 2024 (the most recent data available to the Company as of the filing of this report), there were nearly 320,000 clinical laboratories of all types"},
+   {"pillar": "efficient_scale", "quote": "BLS competes against these small and large businesses, as well as in-house departments of pharmaceutical, biotechnology, and diagnostic companies"}
+  ]
+ }
+]}
+```

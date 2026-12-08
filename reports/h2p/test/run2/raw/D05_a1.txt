@@ -1,0 +1,21 @@
+Item 1 gives this company some brand and reputation evidence and a little switching-cost evidence, but no network-effect or cost-advantage statements. The market-structure text is mixed, so I left efficient scale empty and used the "one of several tools" sentence as a counter.
+
+```json
+{"batch": "D05", "results": [
+ {"case_id": "D05", "accession": "0000064040-26-000013", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "The portfolio includes industry leading financial technology solutions like Wall Street Office, Enterprise Data Manager, Information Mosaic, and iLevel."},
+     {"strength": 1, "quote": "Ratings is well-positioned to capitalize on opportunities, driven by continuing regulatory changes, through its global network, well-established position in corporate markets and strong investor reputation."}
+   ],
+   "switching_costs": [
+     {"strength": 1, "quote": "Subscription revenue also includes software and hosted product offerings which provide maintenance and continuous access to our platforms over the contract term."},
+     {"strength": 1, "quote": "Market Intelligence is a global provider of multi-asset-class data and analytics integrated with purpose-built workflow solutions."}
+   ],
+   "network_effect": [],
+   "cost_advantage": [],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "They are one of several tools investors can use when making decisions about purchasing bonds and other fixed income investments."}
+  ]}
+]}
+```

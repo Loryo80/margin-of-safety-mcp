@@ -1,0 +1,28 @@
+I read the C20 batch file and coded the Item 1 text. Most pillars have thin support: efficient_scale is empty, and network_effect rests on one data-compounding sentence.
+
+```json
+{"batch": "C20", "results": [
+ {"case_id": "C20", "accession": "0000008670-26-000030", "evidence": {
+   "intangible_assets": [
+     {"strength": 3, "quote": "ADP TotalSource is the largest PEO certified by the Internal Revenue Service as meeting the requirements to operate as a Certified Professional Employer Organization under the Internal Revenue Code."},
+     {"strength": 2, "quote": "The ADP Trust Bank is the sole trustee of ADP Client Trust, our grantor trust which holds U.S. client funds"}
+   ],
+   "switching_costs": [
+     {"strength": 3, "quote": "Based on our retention levels in fiscal 2026, our client retention is estimated at approximately 13 years in Employer Services, and approximately 6 years in PEO."},
+     {"strength": 2, "quote": "Our business is typically characterized by long-term client relationships that result in recurring revenue."}
+   ],
+   "network_effect": [
+     {"strength": 1, "quote": "AI is only as good as the data it is trained on, and this advantage compounds over time."}
+   ],
+   "cost_advantage": [
+     {"strength": 2, "quote": "Our clients benefit from our unmatched global footprint and scale in the HCM industry."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "The industries in which we operate are highly competitive and we are one of the largest providers of HCM solutions in the world."},
+   {"pillar": "efficient_scale", "quote": "Our PEO business competes with other PEOs providing similar services"},
+   {"pillar": "intangible_assets", "quote": "Third-party licenses, patents, trademarks, and franchises are not material to our business as a whole."},
+   {"pillar": "cost_advantage", "quote": "Competition for business outsourcing solutions is primarily based on product and service quality, reputation, ease of use and accessibility of technology, breadth of offerings, and price."}
+  ]}
+]}
+```

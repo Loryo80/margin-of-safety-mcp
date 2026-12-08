@@ -1,0 +1,26 @@
+Read the C15 batch file (Costco FY2026 Item 1). Evidence is drawn from the text only, with no strength-3 items because no statement gives a share, rank or explicit leading position.
+
+```json
+{"batch": "C15", "results": [
+ {"case_id": "C15", "accession": "0000909832-26-000093", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "We have invested significantly in the development and protection of our well-recognized brands, including the Costco Wholesale trademarks and our private-label brand, Kirkland Signature."},
+     {"strength": 2, "quote": "We believe that Kirkland Signature products are high quality, offered at prices that are generally lower than national brands, and help lower costs, differentiate our merchandise offerings, and generally earn higher margins."}
+   ],
+   "switching_costs": [
+     {"strength": 1, "quote": "Our member renewal rate was 92.3% in the U.S. and Canada and 89.8% worldwide at the end of 2026."},
+     {"strength": 1, "quote": "These members earn an Executive reward, generally 2% on qualified purchases, subject to an annual maximum value, redeemable at Costco warehouses."}
+   ],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 2, "quote": "When combined with the operating efficiencies achieved by volume purchasing, efficient distribution and reduced handling of merchandise in no-frills, self-service warehouse facilities, these volumes and turnover enable us to operate profitably at significantly lower gross margins (net sales less merchandise costs) than most other retailers."},
+     {"strength": 2, "quote": "We carry less than 4,000 active stock keeping units (SKUs) per warehouse in our core warehouse business, significantly less than other broadline retailers."},
+     {"strength": 2, "quote": "By strictly controlling the entrances and exits and using a membership format, we believe our inventory losses (shrinkage) are well below those of typical retail operations."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "Many of the metropolitan areas in the U.S. and certain of our Other International locations have multiple competing clubs."},
+   {"pillar": "efficient_scale", "quote": "Our industry is highly competitive, based on factors such as price, merchandise quality and selection, location, convenience, distribution strategy, and customer service."}
+  ]}
+]}
+```

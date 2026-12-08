@@ -1,0 +1,18 @@
+{
+  "mcpServers": {
+    "margin-of-safety": {
+      "command": "uvx",
+      "args": [
+        "--from",
+        "git+https://github.com/Loryo80/margin-of-safety-mcp",
+        "margin-of-safety-mcp"
+      ],
+      "env": {
+        "SEC_USER_AGENT": "${SEC_USER_AGENT:-}",
+        "FRED_API_KEY": "${FRED_API_KEY:-}",
+        "ALPACA_API_KEY": "${ALPACA_API_KEY:-}",
+        "ALPACA_SECRET_KEY": "${ALPACA_SECRET_KEY:-}"
+      }
+    }
+  }
+}

@@ -1,0 +1,16 @@
+The file has 8 facts from the DEF14A section, all in the governance_control and compensation_alignment categories.
+
+```json
+{"batch": "GOOGL-DEF14A-3", "results": [
+ {"case_id": "GOOGL-DEF14A-3", "accession": "0001308179-26-000342", "facts": [
+   {"category": "governance_control", "section": "DEF14A", "quote": "each holder of shares of Alphabet Class B common stock is entitled to ten (10) votes for each share of Class B common stock held as of the Record Date"},
+   {"category": "governance_control", "section": "DEF14A", "quote": "Holders of Alphabet Class C capital stock have no voting power as to any items of business that will be voted on at the Annual Meeting."},
+   {"category": "governance_control", "section": "DEF14A", "quote": "On the Record Date, we had 6,659,444,154 shares of Class A common stock and Class B common stock issued and outstanding, consisting of 5,823,665,113 shares of Class A common stock and 835,779,041 shares of Class B common stock."},
+   {"category": "governance_control", "section": "DEF14A", "quote": "Our Board believes that oversight of risks associated with the development and deployment of AI is already being carried out effectively at the full Board level."},
+   {"category": "governance_control", "section": "DEF14A", "quote": "Established in October 2025, the Risk and Compliance Committee assists our Board in its oversight of our principal legal, policy, reputational, and operational risks, including those related to AI, as needed."},
+   {"category": "compensation_alignment", "section": "DEF14A", "quote": "Aggregate Awards granted to any non-employee member of the Board of Directors in respect of any calendar year, solely with respect to his or her service as a non-employee member of the Board of Directors, may not exceed $1,500,000"},
+   {"category": "compensation_alignment", "section": "DEF14A", "quote": "Alphabet may not reprice any Option without the approval of the stockholders of Alphabet."},
+   {"category": "compensation_alignment", "section": "DEF14A", "quote": "to recoup compensation of whatever kind paid by the Company at any time to a Participant under the Plan"}
+ ]}
+]}
+```

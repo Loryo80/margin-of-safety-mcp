@@ -1,0 +1,17 @@
+.venv/
+.env
+__pycache__/
+*.pyc
+/data/
+.cache/
+scratch/
+*.duckdb
+*.duckdb.wal
+*.sqlite
+*.pkl
+.claude/settings.local.json
+.claude/worktrees/
+.superpowers/
+reports/h4/partial/
+/dossiers/
+/journal/

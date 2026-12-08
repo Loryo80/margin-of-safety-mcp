@@ -1,0 +1,18 @@
+{
+  "realtime_start": "2026-07-25",
+  "realtime_end": "2026-07-25",
+  "observation_start": "1600-01-01",
+  "observation_end": "9999-12-31",
+  "units": "lin",
+  "count": 8,
+  "observations": [
+    {"realtime_start": "2026-07-25", "realtime_end": "2026-07-25", "date": "2026-07-01", "value": "4.48"},
+    {"realtime_start": "2026-07-25", "realtime_end": "2026-07-25", "date": "2026-07-02", "value": "4.49"},
+    {"realtime_start": "2026-07-25", "realtime_end": "2026-07-25", "date": "2026-07-03", "value": "."},
+    {"realtime_start": "2026-07-25", "realtime_end": "2026-07-25", "date": "2026-07-06", "value": "4.48"},
+    {"realtime_start": "2026-07-25", "realtime_end": "2026-07-25", "date": "2026-07-07", "value": "4.55"},
+    {"realtime_start": "2026-07-25", "realtime_end": "2026-07-25", "date": "2026-07-13", "value": "4.62"},
+    {"realtime_start": "2026-07-25", "realtime_end": "2026-07-25", "date": "2026-07-14", "value": "4.58"},
+    {"realtime_start": "2026-07-25", "realtime_end": "2026-07-25", "date": "2026-07-15", "value": "4.55"}
+  ]
+}

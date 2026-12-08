@@ -1,0 +1,25 @@
+Scored D27 (Best Buy, accession 0000764478-26-000009) from Item 1 only. The text supports intangible assets and a cost-scale point, and gives no evidence for switching costs, network effects or efficient scale.
+
+```json
+{"batch": "D27", "results": [
+ {"case_id": "D27", "accession": "0000764478-26-000009", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "We believe our intellectual property has significant value and is an important factor in the marketing of our company"},
+     {"strength": 2, "quote": "We have secured domestic and international trademark and service mark registrations for many of our brands."},
+     {"strength": 1, "quote": "We have also secured patents for many of our inventions."}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 2, "quote": "we are focused on maintaining efficient operations and leveraging the economies of scale available to us through our global vendor partnerships"}
+   ],
+   "efficient_scale": []
+  },
+  "counter": [
+   {"pillar": "cost_advantage", "quote": "Some of our competitors have lower cost operating structures and seek to compete for sales primarily on price."},
+   {"pillar": "cost_advantage", "quote": "We carefully monitor pricing offered by other retailers and service providers, as maintaining price competitiveness is one of our ongoing priorities."},
+   {"pillar": "efficient_scale", "quote": "Our competitors are primarily multi-channel retailers, e-commerce businesses, technology service providers, traditional store-based retailers, vendors and mobile network carriers who offer their products and services directly to customers."}
+  ]
+ }
+]}
+```

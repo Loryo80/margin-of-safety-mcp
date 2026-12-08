@@ -1,0 +1,26 @@
+Whirlpool's Item 1 gives clear intangible-asset evidence (brand portfolio, trademarks) and some cost-position evidence (regional scale, local production). It shows no switching-cost, network-effect or efficient-scale advantage, and it describes intense competition.
+
+```json
+{"batch": "D10", "results": [
+ {"case_id": "D10", "accession": "0000106640-26-000009", "evidence": {
+   "intangible_assets": [
+     {"strength": 3, "quote": "We have the best brand portfolio in the industry, with multiple brands with more than $1 billion in revenue."},
+     {"strength": 2, "quote": "Our sales are led by two global iconic brands: Whirlpool and KitchenAid."},
+     {"strength": 2, "quote": "We consider the trademarks, copyrights, patents, and trade secrets we own, and the licenses we hold, in the aggregate, to be a valuable asset."}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 2, "quote": "Our regional scale enables our local-for-local production model as we continue to focus on producing as efficiently as possible."},
+     {"strength": 2, "quote": "approximately 80% of the major appliances we sell in the U.S. are produced in the U.S. and approximately 96% of the steel we use in the U.S. is domestically sourced."},
+     {"strength": 2, "quote": "We have a history of delivering substantial gains through reduced complexity in all aspects of our business"}
+   ],
+   "efficient_scale": []
+ },
+ "counter": [
+   {"pillar": "switching_costs", "quote": "our customer base includes large, sophisticated trade customers who have many choices and demand competitive products, services and prices"},
+   {"pillar": "efficient_scale", "quote": "Competition in the major home appliance industry is intense, including competitors such as BSH (Bosch), Electrolux, Haier, Hisense, LG, Mabe, Midea, Panasonic and Samsung"},
+   {"pillar": "cost_advantage", "quote": "These actions have increased the cost of certain raw materials and components, impacting our cost of products sold"}
+ ]}
+]}
+```

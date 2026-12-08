@@ -1,0 +1,24 @@
+Read D17.json. The text shows brand and trademark strength and a $2.1 billion cost-savings program. It shows no switching costs, network effects or efficient scale, and it lists customer leverage and competition as counter-evidence.
+
+```json
+{"batch": "D17", "results": [
+ {"case_id": "D17", "accession": "0000093556-26-000009", "evidence": {
+   "intangible_assets": [
+     {"strength": 3, "quote": "The segment is a worldwide leader in the tools and outdoor markets and carries iconic brands in the industry, including DEWALT®, CRAFTSMAN®, STANLEY®, BLACK+DECKER® and CUB CADET®."},
+     {"strength": 2, "quote": "The Company has numerous trademarks that are used in its businesses worldwide."},
+     {"strength": 2, "quote": "Significant trademarks in the Engineered Fastening segment include STANLEY®, NELSON®, POP®, Avdel®, Tucker®, NPR®, Spiralock®, Integra®, and Optia®."}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 2, "quote": "The Company completed this program as of the end of 2025 and generated approximately $2.1 billion of pre-tax run-rate savings, exceeding the original program target."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "intangible_assets", "quote": "No business segment is solely dependent, to any significant degree, on patents, licenses, franchises or concessions, and the loss of one or several of these patents, licenses, franchises or concessions would not have a material adverse effect on any of the Company's businesses."},
+   {"pillar": "switching_costs", "quote": "Certain large customers offer private label brands (“house brands”) that compete across a wide spectrum of the Company’s Tools & Outdoor segment product offerings."},
+   {"pillar": "switching_costs", "quote": "the increasing size and importance of individual customers create a certain degree of exposure to potential sales volume loss"},
+   {"pillar": "efficient_scale", "quote": "The Company encounters active competition in the Tools & Outdoor and Engineered Fastening segments from both larger and smaller companies that offer the same or similar products and services or that produce different products appropriate for the same uses."}
+  ]}
+]}
+```

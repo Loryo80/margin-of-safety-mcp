@@ -1,0 +1,26 @@
+Batch C01 (Goodyear, accession 0001628280-26-006708) read. Evidence is thin: the text shows brand recognition, patent and trademark counts, and a cost-reduction program, while stating that patents are not individually material and that tires are sold under highly competitive conditions.
+
+```json
+{"batch": "C01", "results": [
+ {"case_id": "C01", "accession": "0001628280-26-006708", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "Goodyear, Cooper and Mickey Thompson branded tires enjoy a high recognition factor and have a reputation for performance and product design."},
+     {"strength": 2, "quote": "We own approximately 1,400 product, process and equipment patents issued by the United States Patent Office and approximately 3,500 patents issued or granted in other countries around the world."},
+     {"strength": 2, "quote": "We own, control or use approximately 1,300 different trademarks, including several using the word “Goodyear” or the word “Cooper.”"}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 2, "quote": "Executing cost reduction actions driving an annual, run-rate benefit of approximately $1.5 billion, including actions related to our manufacturing footprint, plant optimization, further improvement of our purchasing leverage"},
+     {"strength": 1, "quote": "We manufacture our products in 49 manufacturing facilities in 19 countries, including the United States, and we have marketing operations in almost every country around the world."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "New tires are sold under highly competitive conditions throughout the world."},
+   {"pillar": "intangible_assets", "quote": "The Kelly, Mastercraft, Roadmaster, Debica, Sava, Fulda, Avon and Remington brands and various house brand tire lines offered by us, and tires manufactured and sold by us to private brand customers, compete primarily on the basis of value and price."},
+   {"pillar": "intangible_assets", "quote": "While such patents and patent applications as a group are important, we do not consider any patent or patent application to be of such importance that the loss or expiration thereof would materially affect Goodyear or any business segment."},
+   {"pillar": "switching_costs", "quote": "We compete with other tire manufacturers on the basis of product design, performance, price and terms, reputation, warranty terms, customer service and consumer convenience."},
+   {"pillar": "cost_advantage", "quote": "Raw material costs were higher in 2025 as compared to 2024."}
+  ]}
+]}
+```

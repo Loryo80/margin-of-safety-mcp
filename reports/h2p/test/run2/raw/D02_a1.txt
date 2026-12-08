@@ -1,0 +1,22 @@
+The Business section gives clear brand and patent evidence for intangible assets, but nothing for switching costs, network effects, cost advantage or efficient scale. The counter-evidence is mostly about competition, private label and customer concentration.
+
+```json
+{"batch": "D02", "results": [
+ {"case_id": "D02", "accession": "0000091419-26-000050", "evidence": {
+   "intangible_assets": [
+     {"strength": 3, "quote": "Our branded food and beverage products include a strong portfolio of trusted, iconic, market-leading brands that are sold to consumers primarily through retail outlets in North America."},
+     {"strength": 2, "quote": "We own many granted and pending patents worldwide, in addition to utilizing trade secrets and other proprietary know-how, processes, and technologies that are not registered."},
+     {"strength": 2, "quote": "We consider all of our owned and licensed intellectual property, taken as a whole, to be essential to our business."}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "Our business is highly competitive as all of our brands compete with other branded products as well as private label products."},
+   {"pillar": "intangible_assets", "quote": "private label held a 14.0 dollar average market share during the 52 weeks ended April 19, 2026"},
+   {"pillar": "cost_advantage", "quote": "Green coffee, along with certain other raw materials, is sourced solely from foreign countries"},
+   {"pillar": "switching_costs", "quote": "Although the loss of any large customer for an extended length of time could negatively impact our sales and profits"}
+  ]}
+]}
+```

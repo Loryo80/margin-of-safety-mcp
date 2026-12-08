@@ -1,0 +1,26 @@
+Evidence is thin for this filing: the text gives only generic patent, licence and cost-process statements, and nothing on switching costs, network effects or efficient scale. I graded all five as weak (strength 1) or left them empty, and listed five counter-statements.
+
+```json
+{"batch": "C30", "results": [
+ {"case_id": "C30", "accession": "0000018230-26-000008", "evidence": {
+   "intangible_assets": [
+     {"strength": 1, "quote": "We own a number of patents and trademarks, which have been obtained over a period of years and relate to the products we manufacture and the services we provide."},
+     {"strength": 1, "quote": "The agreement further grants the dealer a non-exclusive license to use the company’s trademarks, service marks and brand names."},
+     {"strength": 1, "quote": "Caterpillar Insurance Company is licensed to conduct property and casualty insurance business in 50 states, the District of Columbia and Guam"}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 1, "quote": "We maintain global strategic sourcing models to meet our global facilities’ production needs while building long-term supplier relationships and leveraging enterprise spend."},
+     {"strength": 1, "quote": "We machine and assemble some of the components used in our machines, engines and power generation units and to support our after-market dealer parts sales."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "switching_costs", "quote": "These sales and service agreements are terminable at will by either party primarily upon 90 days written notice."},
+   {"pillar": "intangible_assets", "quote": "We do not regard our business as being dependent upon any single patent or group of patents."},
+   {"pillar": "efficient_scale", "quote": "The competitive environment for construction machinery is characterized by some global competitors and many regional and specialized local competitors."},
+   {"pillar": "cost_advantage", "quote": "Outside the United States, certain competitors enjoy competitive advantages inherent to operating in their home countries or regions."},
+   {"pillar": "efficient_scale", "quote": "Caterpillar products and services are sold worldwide into a variety of highly competitive markets."}
+  ]}
+]}
+```

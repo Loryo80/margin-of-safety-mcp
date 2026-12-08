@@ -1,0 +1,12 @@
+Intangible assets 1, switching costs 1, network effect 0, cost advantage 2, efficient scale 2. The text claims a cost advantage and sole HBI production in the Great Lakes region, but names no patents, brands or switching barriers for customers.
+
+```json
+{"batch": "C09", "results": [
+ {"case_id": "C09", "accession": "0000764065-26-000025", "pillars": {
+   "intangible_assets": {"score": 1, "quote": "we have developed advanced high-strength steel grades that we believe provide weight savings similar to aluminum"},
+   "switching_costs": {"score": 1, "quote": "long-standing relationships with automotive manufacturers and their other suppliers will provide us with an advantage"},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 2, "quote": "Our focus remains on realizing our inherent cost advantage in flat-rolled steel while continuing to optimize our footprint."},
+   "efficient_scale": {"score": 2, "quote": "We are the first and the only producer of HBI in the Great Lakes region."}}}
+]}
+```

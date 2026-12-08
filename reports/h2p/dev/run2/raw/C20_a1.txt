@@ -1,0 +1,28 @@
+Batch C20 (ADP) is scored from the Item 1 text only. Efficient scale has no qualifying quote, and the strongest intangible-asset evidence is the "largest PEO" certification statement.
+
+```json
+{"batch": "C20", "results": [
+ {"case_id": "C20", "accession": "0000008670-26-000030", "evidence": {
+   "intangible_assets": [
+     {"strength": 3, "quote": "ADP TotalSource is the largest PEO certified by the Internal Revenue Service as meeting the requirements to operate as a Certified Professional Employer Organization under the Internal Revenue Code."},
+     {"strength": 2, "quote": "we are one of the few companies in the world to have implemented Binding Corporate Rules"},
+     {"strength": 2, "quote": "authorized us to open ADP Trust Company, National Association"}
+   ],
+   "switching_costs": [
+     {"strength": 2, "quote": "Based on our retention levels in fiscal 2026, our client retention is estimated at approximately 13 years in Employer Services, and approximately 6 years in PEO."},
+     {"strength": 2, "quote": "Our business is typically characterized by long-term client relationships that result in recurring revenue."}
+   ],
+   "network_effect": [
+     {"strength": 2, "quote": "AI is only as good as the data it is trained on, and this advantage compounds over time."}
+   ],
+   "cost_advantage": [
+     {"strength": 1, "quote": "Our clients benefit from our unmatched global footprint and scale in the HCM industry."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "The industries in which we operate are highly competitive and we are one of the largest providers of HCM solutions in the world."},
+   {"pillar": "intangible_assets", "quote": "Third-party licenses, patents, trademarks, and franchises are not material to our business as a whole."},
+   {"pillar": "efficient_scale", "quote": "Competition for business outsourcing solutions is primarily based on product and service quality, reputation, ease of use and accessibility of technology, breadth of offerings, and price."}
+  ]}
+]}
+```

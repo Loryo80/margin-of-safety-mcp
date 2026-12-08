@@ -1,0 +1,544 @@
+"""normalizer : regles comptables centralisees (REGISTER + PROJECT_PLAN 4.1)."""
+from __future__ import annotations
+
+import gzip
+import json
+from datetime import date
+from itertools import pairwise
+from pathlib import Path
+
+import pytest
+
+from value_machine.quant import normalizer as nz
+from value_machine.quant import parser_xbrl as px
+
+FIXTURE = Path(__file__).parent / "fixtures" / "googl_companyfacts.json.gz"
+
+
+@pytest.fixture(scope="module")
+def googl() -> px.CompanyFacts:
+    return px.load_company_facts(json.loads(gzip.decompress(FIXTURE.read_bytes())))
+
+
+# ------------------------------------------------------------------ taux d'impot (gele)
+
+@pytest.mark.parametrize("tax,pretax,expected", [
+    (21, 100, 0.21),
+    (16, 100, 0.16),
+    (5, 100, 0.10),      # borne basse
+    (50, 100, 0.35),     # borne haute
+    (-3, 100, 0.10),     # credit d'impot avec resultat positif : borne, pas defaut
+    (10, 0, 0.21),       # RAI nul : anormal -> defaut
+    (10, -50, 0.21),     # RAI negatif : anormal -> defaut
+    (None, 100, 0.21),   # donnee absente -> defaut
+    (10, None, 0.21),
+])
+def test_normalized_tax_rate(tax, pretax, expected):
+    assert nz.normalized_tax_rate(tax, pretax) == pytest.approx(expected)
+
+
+def test_tax_parameters_match_the_register():
+    assert (nz.TAX_FLOOR, nz.TAX_CAP, nz.TAX_DEFAULT) == (0.10, 0.35, 0.21)
+
+
+# ------------------------------------------------------------------ cash excedentaire, NOPAT
+
+def test_excess_cash_adds_short_term_securities():
+    assert nz.excess_cash(10, 5) == 15
+    assert nz.excess_cash(10, 0) == 10         # titres tagues a zero : vrai zero
+    assert nz.excess_cash(10, None) is None    # titres non tagues : inconnu, jamais "cash seul"
+    assert nz.excess_cash(None, 5) is None
+
+
+def test_nopat_uses_ebit_and_normalized_tax():
+    assert nz.nopat(100, 0.21) == pytest.approx(79)
+    assert nz.nopat(None, 0.21) is None
+
+
+# ------------------------------------------------------------------ actions diluees (piege 1)
+
+def test_implied_shares_from_net_income_over_eps():
+    r = nz.implied_diluted_shares(net_income=1_000.0, eps_diluted=2.50)
+    assert r.value == pytest.approx(400)
+    assert r.max_rounding_error == pytest.approx(0.005 / 2.50)
+
+
+def test_implied_shares_refuse_an_eps_too_small_for_cent_rounding():
+    """EPS arrondi au cent : a 0.50 $ l'erreur possible est 1 %, au-dela de la tolerance H1."""
+    assert nz.implied_diluted_shares(net_income=100.0, eps_diluted=0.50).value is None
+    assert nz.implied_diluted_shares(net_income=100.0, eps_diluted=0.0).value is None
+    assert nz.implied_diluted_shares(net_income=None, eps_diluted=2.0).value is None
+
+
+def test_googl_total_diluted_shares_before_fy2022_come_from_the_original_10k(googl):
+    shares = nz.diluted_shares_by_year(googl)
+    s2021 = shares[date(2021, 12, 31)]
+    assert s2021.method == "implied_ni_over_eps"
+    # 76 033 M$ / 112.20 $ : base AVANT split, telle que deposee debut 2022.
+    assert s2021.value == pytest.approx(76_033e6 / 112.20)
+    assert s2021.accession == px.annual_series(googl, "NetIncomeLoss", unit="USD")[date(2021, 12, 31)].accession
+
+
+def test_googl_implied_shares_agree_with_the_tagged_total_when_both_exist(googl):
+    """Controle croise : la methode implicite reproduit le total tague (FY2023-2025)."""
+    tagged = px.annual_series(googl, "WeightedAverageNumberOfDilutedSharesOutstanding", unit="shares", policy="latest_filed")
+    ni = px.annual_series(googl, "NetIncomeLoss", unit="USD")
+    eps = px.annual_series(googl, "EarningsPerShareDiluted", unit="USD/shares")
+    for year in (2023, 2024, 2025):
+        end = date(year, 12, 31)
+        implied = nz.implied_diluted_shares(ni[end].value, eps[end].value).value
+        assert implied == pytest.approx(tagged[end].value, rel=0.005), year
+
+
+def test_googl_uses_the_tag_when_the_original_10k_carries_it(googl):
+    s = nz.diluted_shares_by_year(googl)[date(2025, 12, 31)]
+    assert (s.method, s.value) == ("tagged", 12_230_000_000)
+
+
+# ------------------------------------------------------------------ splits (piege 6)
+
+def test_split_factors_are_detected_from_overlapping_years():
+    filings = {
+        # depot -> {exercice: EPS}
+        "f2022": (date(2022, 2, 2), {2020: 58.61, 2021: 112.20}),
+        "f2023": (date(2023, 2, 3), {2020: 2.93, 2021: 5.61, 2022: 4.56}),
+        "f2024": (date(2024, 1, 31), {2021: 5.61, 2022: 4.56, 2023: 5.80}),
+    }
+    events = nz.detect_splits(filings)
+    assert [(e.after_filing, e.ratio) for e in events] == [("f2023", 20)]
+
+
+def test_a_restatement_is_not_a_split():
+    filings = {
+        "a": (date(2022, 2, 1), {2020: 10.0, 2021: 12.0}),
+        "b": (date(2023, 2, 1), {2021: 12.6, 2022: 13.0}),   # +5 % : retraitement
+    }
+    assert nz.detect_splits(filings) == []
+
+
+def test_a_reverse_split_is_detected():
+    filings = {
+        "a": (date(2022, 2, 1), {2020: 0.50, 2021: 0.60}),
+        "b": (date(2023, 2, 1), {2021: 6.00, 2022: 7.00}),   # 1 pour 10
+    }
+    [e] = nz.detect_splits(filings)
+    assert e.ratio == pytest.approx(0.1)
+
+
+def test_disagreeing_overlaps_are_not_a_split():
+    filings = {
+        "a": (date(2022, 2, 1), {2020: 40.0, 2021: 60.0}),
+        "b": (date(2023, 2, 1), {2020: 2.0, 2021: 6.0}),     # x20 et x10 : incoherent
+    }
+    assert nz.detect_splits(filings) == []
+
+
+def test_googl_split_factor_to_latest_basis(googl):
+    factors = nz.split_factors_to_latest(googl)
+    assert factors[date(2021, 12, 31)] == 20        # 10-K FY2021 : avant split
+    assert factors[date(2022, 12, 31)] == 1         # 10-K FY2022 : apres split
+    assert factors[date(2016, 12, 31)] == 20
+
+
+def test_googl_split_factors_respect_as_of(googl):
+    """Avant le depot du 10-K FY2022, le split n'etait pas encore dans les comptes."""
+    factors = nz.split_factors_to_latest(googl, as_of=date(2022, 12, 31))
+    assert factors[date(2021, 12, 31)] == 1
+
+
+def test_googl_fy2016_shares_fall_back_to_the_first_later_10k_with_its_real_date(googl):
+    """10-K FY2016 : BPA tague par classe seulement. Le premier 10-K posterieur qui donne
+    resultat net ET BPA pour 2016 est celui de FY2018 (depose 2019-02-05)."""
+    s = nz.diluted_shares_by_year(googl)[date(2016, 12, 31)]
+    assert s.method == "implied_ni_over_eps_later_filing"
+    assert s.filed == date(2019, 2, 5)
+    ni = px.fact_in_filing(googl, "NetIncomeLoss", unit="USD", end=date(2016, 12, 31), accession=s.accession)
+    assert s.value == pytest.approx(ni.value / 27.85)
+
+
+def test_googl_fy2015_shares_stay_unavailable(googl):
+    """2015 : le BPA de la classe C differait (paiement d'ajustement). Aucun 10-K ne
+    donne un BPA unique : pas de valeur, jamais une estimation."""
+    s = nz.diluted_shares_by_year(googl)[date(2015, 12, 31)]
+    assert (s.value, s.method) == (None, "unavailable")
+
+
+def test_googl_shares_on_one_basis_show_no_fake_twentyfold_jump(googl):
+    shares = nz.diluted_shares_by_year(googl)
+    factors = nz.split_factors_by_filing(googl)
+    adj = {
+        end.year: s.value * nz.factor_for(googl, s.accession, s.filed, factors)
+        for end, s in shares.items() if s.value is not None and end.year >= 2016
+    }
+    years = sorted(adj)
+    for a, b in pairwise(years):
+        assert 0.9 < adj[b] / adj[a] < 1.1, (a, b, adj[a], adj[b])
+
+
+def test_a_non_integer_ratio_is_a_restatement_not_a_split():
+    """x2.5 coherent sur deux exercices (spin-off, retraitement massif) : pas un split."""
+    filings = {
+        "a": (date(2022, 2, 1), {2020: 25.0, 2021: 30.0}),
+        "b": (date(2023, 2, 1), {2020: 10.0, 2021: 12.0}),
+    }
+    assert nz.detect_splits(filings) == []
+
+
+def _eps(val, end, filed, accn):
+    return {"val": val, "start": f"{end[:4]}-01-01", "end": end, "filed": filed, "form": "10-K", "accn": accn}
+
+
+def test_factor_for_a_filing_without_eps_uses_the_last_prior_eps_filing_only():
+    """Un depot sans BPA, depose AVANT le 10-K qui montre le split, reste en base
+    pre-split (facteur du depot anterieur), jamais celui d'un depot futur."""
+    cf = px.load_company_facts({"facts": {"us-gaap": {"EarningsPerShareDiluted": {"units": {"USD/shares": [
+        _eps(40.0, "2020-12-31", "2021-02-01", "A"), _eps(60.0, "2021-12-31", "2022-02-01", "B"),
+        _eps(2.0, "2020-12-31", "2023-02-01", "C"), _eps(3.0, "2021-12-31", "2023-02-01", "C"),
+    ]}}}}})
+    factors = nz.split_factors_by_filing(cf)
+    assert factors == {"A": 20, "B": 20, "C": 1}
+    assert nz.factor_for(cf, "X", date(2022, 6, 1), factors) == 20
+    assert nz.factor_for(cf, "Y", date(2023, 6, 1), factors) == 1
+    assert nz.factor_for(cf, "Z", date(2020, 6, 1), factors) is None   # H3-A3 : champ inconnu, titre garde
+
+
+# ------------------------------------------------------------------ dette (REGISTER)
+
+END = "2024-12-31"
+
+
+def _bs(filings: dict[str, tuple[str, dict[str, float]]]) -> px.CompanyFacts:
+    """filings : accession -> (date de depot, {tag: valeur au 31/12/2024})."""
+    gaap: dict = {}
+    for accn, (filed, tags) in filings.items():
+        for tag, val in {**tags, "Liabilities": 1}.items():
+            gaap.setdefault(tag, {"units": {"USD": []}})["units"]["USD"].append(
+                {"val": val, "end": END, "filed": filed, "form": "10-K", "accn": accn, "fy": 2024, "fp": "FY"})
+    return px.load_company_facts({"facts": {"us-gaap": gaap}})
+
+
+def _debt(tags, accn="A1", filed="2025-02-01", **kw):
+    return nz.debt_in_filing(_bs({accn: (filed, tags)}), date(2024, 12, 31), accn, date.fromisoformat(filed), **kw)
+
+
+def test_debt_excl_finance_leases_adds_every_component():
+    d = _debt({"LongTermDebtNoncurrent": 100, "LongTermDebtCurrent": 10, "FinanceLeaseLiability": 7,
+               "CommercialPaper": 3, "LongTermDebtAndCapitalLeaseObligations": 999,
+               "OperatingLeaseLiability": 5000})
+    assert (d.value, d.method, d.assumed_zero) == (120, "excl_finance_leases", ())
+
+
+def test_debt_incl_finance_leases_uses_the_combined_current_tag_first():
+    d = _debt({"LongTermDebtAndCapitalLeaseObligations": 100,
+               "LongTermDebtAndCapitalLeaseObligationsCurrent": 12,
+               "LongTermDebtCurrent": 900, "FinanceLeaseLiabilityCurrent": 900, "ShortTermBorrowings": 4})
+    assert (d.value, d.method) == (116, "incl_finance_leases")
+
+
+def test_debt_incl_finance_leases_falls_back_to_current_parts():
+    d = _debt({"LongTermDebtAndCapitalLeaseObligations": 100, "LongTermDebtCurrent": 10,
+               "FinanceLeaseLiabilityCurrent": 2, "CommercialPaper": 0})
+    assert (d.value, d.assumed_zero) == (112, ())
+
+
+def test_short_term_borrowings_take_priority_over_commercial_paper():
+    d = _debt({"LongTermDebtNoncurrent": 100, "LongTermDebtCurrent": 0, "FinanceLeaseLiability": 0,
+               "ShortTermBorrowings": 8, "CommercialPaper": 5})
+    assert d.value == 108
+
+
+def test_untagged_optional_components_count_zero_and_are_listed():
+    d = _debt({"LongTermDebtNoncurrent": 100})
+    assert d.value == 100
+    assert d.assumed_zero == ("ShortTermBorrowings|CommercialPaper", "LongTermDebtCurrent", "FinanceLeaseLiability")
+    d = _debt({"LongTermDebtAndCapitalLeaseObligations": 100})
+    assert d.assumed_zero == ("ShortTermBorrowings|CommercialPaper", "LongTermDebtCurrent",
+                              "FinanceLeaseLiabilityCurrent")
+
+
+def test_debt_without_a_noncurrent_tag_is_unavailable_not_zero():
+    d = _debt({"LongTermDebtCurrent": 10, "CommercialPaper": 3, "FinanceLeaseLiability": 7})
+    assert (d.value, d.method) == (None, "unavailable")
+
+
+def test_debt_never_mixes_filings():
+    """Un composant tague dans un AUTRE depot n'est jamais additionne."""
+    cf = _bs({"A1": ("2025-02-01", {"LongTermDebtNoncurrent": 100}),
+              "A2": ("2026-02-01", {"LongTermDebtNoncurrent": 100, "LongTermDebtCurrent": 50})})
+    d = nz.debt_in_filing(cf, date(2024, 12, 31), "A1", date(2025, 2, 1))
+    assert d.value == 100 and "LongTermDebtCurrent" in d.assumed_zero
+
+
+def test_debt_by_year_falls_back_to_the_first_later_filing_with_its_date():
+    cf = _bs({"A1": ("2025-02-01", {"LongTermDebtCurrent": 10}),
+              "A2": ("2026-02-01", {"LongTermDebtNoncurrent": 100, "LongTermDebtCurrent": 10}),
+              "A3": ("2027-02-01", {"LongTermDebtNoncurrent": 999})})
+    ends = {date(2024, 12, 31): ("A1", date(2025, 2, 1))}
+    d = nz.debt_by_year(cf, ends)[date(2024, 12, 31)]
+    assert (d.value, d.method, d.accession, d.filed) == (110, "excl_finance_leases_later_filing", "A2",
+                                                        date(2026, 2, 1))
+    assert nz.debt_by_year(cf, ends, as_of=date(2025, 12, 31))[date(2024, 12, 31)].value is None
+
+
+def test_googl_debt_matches_the_printed_10k_for_every_ground_truth_year(googl):
+    """FY2021-2025 : composantes imprimees (notes + location-financement + CP), voir H1."""
+    from value_machine.quant import financials_10y as f10
+    rows = {r.fiscal_year_end.year: r for r in f10.build_financials(googl)}
+    printed = {2021: 14_930, 2022: 14_999, 2023: 14_616, 2024: 15_859, 2025: 51_043}
+    assert {y: round(rows[y]["debt"] / 1e6) for y in printed} == printed
+
+
+def test_debt_by_year_accepts_a_same_day_amendment_but_never_an_earlier_filing():
+    cf = _bs({"A0": ("2025-01-15", {"LongTermDebtNoncurrent": 7}),        # anterieur : jamais lu
+              "A1": ("2025-02-01", {"LongTermDebtCurrent": 10}),
+              "A1b": ("2025-02-01", {"LongTermDebtNoncurrent": 100, "LongTermDebtCurrent": 10})})
+    d = nz.debt_by_year(cf, {date(2024, 12, 31): ("A1", date(2025, 2, 1))})[date(2024, 12, 31)]
+    assert (d.value, d.accession) == (110, "A1b")
+
+
+@pytest.mark.parametrize("tags,expected", [
+    ({"LongTermDebtNoncurrent": 100, "FinanceLeaseLiabilityNoncurrent": 6, "FinanceLeaseLiability": 9}, 106),
+    ({"LongTermDebtNoncurrent": 100, "FinanceLeaseLiability": 9, "FinanceLeaseLiabilityCurrent": 2}, 107),
+    ({"LongTermDebtNoncurrent": 100}, 100),                                   # aucune location-financement
+    ({"LongTermDebtNoncurrent": 100, "FinanceLeaseLiability": 9}, None),      # part non courante inconnue
+    ({"LongTermDebtAndCapitalLeaseObligations": 100, "LongTermDebtCurrent": 5}, 100),
+])
+def test_noncurrent_debt_includes_noncurrent_finance_leases(tags, expected):
+    assert _debt(tags).noncurrent == expected
+
+
+def test_googl_noncurrent_debt():
+    from value_machine.quant import financials_10y as f10
+    cf = px.load_company_facts(json.loads(gzip.decompress(FIXTURE.read_bytes())))
+    rows = {r.fiscal_year_end.year: r for r in f10.build_financials(cf)}
+    # FY2023 : ligne imprimee "Long-term debt" (location-financement incluse) ; FY2025 : 46 547 + 2 059
+    assert rows[2023]["debt_noncurrent"] == 13_253e6
+    assert rows[2025]["debt_noncurrent"] == (46_547 + 2_059) * 1e6
+
+
+# ------------------------------------------------------------------ splits : arrondi au cent
+
+def test_a_split_is_detected_despite_cent_rounding_of_small_eps():
+    """NVIDIA 10:1 (2024) : 1.74 -> 0.17 (10.24) et 11.93 -> 1.19 (10.03)."""
+    assert nz._split_ratio({"a": 1.74, "b": 11.93}, {"a": 0.17, "b": 1.19}) == 10.0
+
+
+def test_rounding_cannot_hide_a_real_restatement():
+    assert nz._split_ratio({"a": 1.74, "b": 11.93}, {"a": 0.17, "b": 1.25}) is None
+
+
+def test_an_ambiguous_ratio_from_tiny_eps_is_refused():
+    # 0.55 -> 0.05 : 11 ? 10 ? 12 ? (0.55/10 = 0.055, 0.55/11 = 0.05, 0.55/12 = 0.046)
+    assert nz._split_ratio({"a": 0.55}, {"a": 0.05}) is None
+
+
+def test_two_for_one_is_not_confused_with_no_split():
+    assert nz._split_ratio({"a": 4.00, "b": 3.00}, {"a": 2.00, "b": 1.50}) == 2.0
+    assert nz._split_ratio({"a": 4.00}, {"a": 4.01}) is None
+
+
+def test_a_reverse_split_with_rounding():
+    assert nz._split_ratio({"a": 0.33, "b": 1.27}, {"a": 3.30, "b": 12.70}) == pytest.approx(0.1)
+
+
+def test_nvda_two_splits_give_one_continuous_share_basis():
+    """NVIDIA : 4:1 (juillet 2021) puis 10:1 (juin 2024), BPA post-split arrondis au cent."""
+    cf = px.load_company_facts(json.loads(gzip.decompress(
+        (Path(__file__).parent / "fixtures" / "nvda_splits_companyfacts.json.gz").read_bytes())))
+    events = nz.detect_splits(px.annual_filings(cf, nz.EPS_DILUTED_TAG, unit="USD/shares"))
+    assert sorted(e.ratio for e in events) == [4.0, 10.0]
+    shares = nz.diluted_shares_by_year(cf)
+    factors = nz.split_factors_by_filing(cf)
+    latest = {end: s.value * nz.factor_for(cf, s.accession, s.filed, factors)
+              for end, s in shares.items() if s.value is not None and end.year >= 2016}
+    vals = [latest[k] for k in sorted(latest)]
+    assert all(0.85 < b / a < 1.15 for a, b in pairwise(vals)), vals
+
+
+# ------------------------------------------------------------------ faits dimensionnels
+
+from value_machine.providers.sec_edgar.instance import InstanceFact
+
+LOC = "us-gaap:BalanceSheetLocationAxis"
+D = date(2026, 6, 30)
+
+
+def fact(name, value, member=None, *, end=D, taxonomy="us-gaap", unit="USD", axis=LOC):
+    dims = ((axis, member),) if member else ()
+    return InstanceFact(name, taxonomy, value, unit, None, end, dims)
+
+
+def test_finance_lease_split_from_balance_sheet_location():
+    facts = [fact("FinanceLeaseLiability", 66_594), fact("FinanceLeaseLiability", 66_594),
+             fact("FinanceLeaseLiability", 4_290, "us-gaap:OtherCurrentLiabilitiesMember"),
+             fact("FinanceLeaseLiability", 62_304, "us-gaap:OtherNoncurrentLiabilitiesMember")]
+    assert nz.finance_lease_split(facts, D) == (4_290, 62_304)
+
+
+def test_finance_lease_split_prefers_plain_current_noncurrent_elements():
+    facts = [fact("FinanceLeaseLiability", 10), fact("FinanceLeaseLiabilityCurrent", 3),
+             fact("FinanceLeaseLiabilityNoncurrent", 7),
+             fact("FinanceLeaseLiability", 99, "us-gaap:OtherNoncurrentLiabilitiesMember")]
+    assert nz.finance_lease_split(facts, D) == (3, 7)
+
+
+@pytest.mark.parametrize("facts", [
+    [fact("FinanceLeaseLiability", 10, "us-gaap:OtherCurrentLiabilitiesMember")],             # pas de total
+    [fact("FinanceLeaseLiability", 100), fact("FinanceLeaseLiability", 10, "us-gaap:OtherCurrentLiabilitiesMember"),
+     fact("FinanceLeaseLiability", 80, "us-gaap:OtherNoncurrentLiabilitiesMember")],            # 90 != 100
+    [fact("FinanceLeaseLiability", 100), fact("FinanceLeaseLiability", 100, "us-gaap:PropertyMember")],  # ni l'un ni l'autre
+    [fact("FinanceLeaseLiability", 100), fact("FinanceLeaseLiability", 100, "us-gaap:OtherNoncurrentLiabilitiesMember",
+                                              axis="us-gaap:LeaseArrangementTypeAxis")],       # autre axe
+    [fact("FinanceLeaseLiability", 100), fact("FinanceLeaseLiability", 101),                    # total ambigu
+     fact("FinanceLeaseLiability", 10, "us-gaap:OtherCurrentLiabilitiesMember"),
+     fact("FinanceLeaseLiability", 90, "us-gaap:OtherNoncurrentLiabilitiesMember")],
+    [fact("FinanceLeaseLiability", 100),                                                         # membre non classable
+     fact("FinanceLeaseLiability", 10, "us-gaap:OtherCurrentLiabilitiesMember"),
+     fact("FinanceLeaseLiability", 90, "us-gaap:OtherNoncurrentLiabilitiesMember"),
+     fact("FinanceLeaseLiability", 5, "us-gaap:PropertyMember")],
+    [fact("FinanceLeaseLiability", 100, taxonomy="abc"),
+     fact("FinanceLeaseLiability", 100, "us-gaap:OtherNoncurrentLiabilitiesMember", taxonomy="abc")],  # extension
+    [fact("FinanceLeaseLiability", 100, end=date(2025, 6, 30)),
+     fact("FinanceLeaseLiability", 100, "us-gaap:OtherNoncurrentLiabilitiesMember", end=date(2025, 6, 30))],
+])
+def test_finance_lease_split_refuses_what_it_cannot_prove(facts):
+    assert nz.finance_lease_split(facts, D) is None
+
+
+def test_finance_lease_split_tolerance_is_half_a_percent():
+    base = [fact("FinanceLeaseLiability", 1000), fact("FinanceLeaseLiability", 100, "us-gaap:OtherCurrentLiabilitiesMember")]
+    assert nz.finance_lease_split(base + [fact("FinanceLeaseLiability", 905, "us-gaap:OtherNoncurrentLiabilitiesMember")], D)
+    assert nz.finance_lease_split(base + [fact("FinanceLeaseLiability", 906, "us-gaap:OtherNoncurrentLiabilitiesMember")],
+                                  D) is None
+
+
+def test_complete_noncurrent_debt_only_fills_the_gap():
+    facts = [fact("FinanceLeaseLiability", 66_594),
+             fact("FinanceLeaseLiability", 4_290, "us-gaap:OtherCurrentLiabilitiesMember"),
+             fact("FinanceLeaseLiability", 62_304, "us-gaap:OtherNoncurrentLiabilitiesMember")]
+    gap = nz.DebtResult(106_888, "excl_finance_leases", "A", D, (), None, 31_067)
+    done = nz.complete_noncurrent_debt(gap, facts, D)
+    assert (done.noncurrent, done.noncurrent_source, done.value) == (93_371, "instance_dimensional", 106_888)
+    known = nz.DebtResult(1, "excl_finance_leases", "A", D, (), 5, 3)
+    assert nz.complete_noncurrent_debt(known, facts, D) is known
+    incl = nz.DebtResult(1, "incl_finance_leases", "A", D, (), None, None)
+    assert nz.complete_noncurrent_debt(incl, facts, D) is incl
+    assert nz.complete_noncurrent_debt(gap, [], D) is gap
+
+
+# ------------------------------------------------------------------ dette : voie 3 (amendement)
+
+def test_debt_route_3_sums_noncurrent_components():
+    """Rubrik FY2026 : 'Convertible senior notes, net' 1 130 721 k$ = ConvertibleLongTermNotesPayable."""
+    d = _debt({"ConvertibleLongTermNotesPayable": 1_130.7, "OtherLongTermDebtNoncurrent": 0,
+               "SeniorLongTermNotes": 50, "LongTermDebtCurrent": 5, "OperatingLeaseLiability": 37})
+    assert (d.value, d.method, d.noncurrent) == (pytest.approx(1_185.7), "noncurrent_components", pytest.approx(1_180.7))
+
+
+def test_debt_route_3_counts_an_alternative_family_once_or_refuses():
+    assert _debt({"ConvertibleLongTermNotesPayable": 100, "ConvertibleDebtNoncurrent": 100}).value == 100
+    d = _debt({"ConvertibleLongTermNotesPayable": 100, "ConvertibleDebtNoncurrent": 90})
+    assert (d.value, d.method) == (None, "ambiguous_components")
+
+
+def test_debt_route_3_never_overrides_a_total_noncurrent_line():
+    d = _debt({"LongTermDebtNoncurrent": 100, "ConvertibleLongTermNotesPayable": 40})
+    assert (d.value, d.method) == (100, "excl_finance_leases")
+    d = _debt({"LongTermDebtAndCapitalLeaseObligations": 100, "ConvertibleLongTermNotesPayable": 40})
+    assert (d.value, d.method) == (100, "incl_finance_leases")
+
+
+def test_debt_route_3_adds_finance_leases_like_route_1():
+    d = _debt({"LongTermLineOfCredit": 20, "FinanceLeaseLiability": 9, "FinanceLeaseLiabilityCurrent": 2})
+    assert (d.value, d.noncurrent) == (29, 27)
+
+
+def test_debt_route_3_includes_current_convertibles_nvda_fy2016():
+    """NVIDIA FY2016 : ConvertibleDebtNoncurrent 0, ConvertibleDebtCurrent 1 413, LongTermDebt 1 413."""
+    d = _debt({"ConvertibleDebtNoncurrent": 0, "ConvertibleDebtCurrent": 1413, "LongTermDebt": 1413})
+    assert (d.value, d.method, d.noncurrent) == (1413, "noncurrent_components", 0)
+
+
+def test_debt_route_3_refuses_when_components_miss_the_total():
+    d = _debt({"ConvertibleDebtNoncurrent": 0, "LongTermDebt": 1413})
+    assert (d.value, d.method) == (None, "components_disagree_with_total")
+    d = _debt({"ConvertibleDebtNoncurrent": 1000, "LongTermDebt": 1004})        # 0.4 % : tolere
+    assert d.value == 1000
+    d = _debt({"ConvertibleDebtNoncurrent": 1000, "LongTermDebt": 1006})        # 0.6 % : refuse
+    assert d.method == "components_disagree_with_total"
+
+
+# ------------------------------------------------------------------ absent ou zero (instance)
+
+def _inst(name, value, end=date(2025, 12, 31), dims=(), unit="USD", start=None, taxonomy="us-gaap"):
+    from value_machine.providers.sec_edgar.instance import InstanceFact
+    return InstanceFact(name, taxonomy, value, unit, start, end, dims)
+
+
+BS_END = date(2025, 12, 31)
+
+
+def test_no_borrowings_when_the_instance_has_none_or_only_zeros():
+    facts = [_inst("LongTermDebt", 0.0), _inst("LineOfCredit", 0.0),                 # Powell, Meta
+             _inst("AvailableForSaleSecuritiesDebtSecuritiesCurrent", 9e9),             # titres, pas dette
+             _inst("LineOfCreditFacilityMaximumBorrowingCapacity", 7e8),                # capacite, pas dette
+             _inst("LongTermDebt", 5e8, dims=(("us-gaap:X", "us-gaap:Y"),)),            # dimensionnel : ignore
+             _inst("LongTermDebt", 5e8, end=date(2024, 12, 31))]                        # autre date
+    assert nz.no_borrowings_reported(facts, BS_END)
+
+
+@pytest.mark.parametrize("name", ["LongTermDebt", "ConvertibleNotesPayable", "SeniorNotes",
+                                  "DebtInstrumentFaceAmount", "CommercialPaper", "TermLoanBorrowings"])
+def test_any_nonzero_borrowing_fact_blocks_the_zero(name):
+    assert not nz.no_borrowings_reported([_inst(name, 1.0)], BS_END)
+    assert not nz.no_borrowings_reported([_inst(name, 1.0, taxonomy="http://example.com/ext")], BS_END)
+
+
+def test_no_securities_reported():
+    assert nz.no_securities_reported([_inst("ShortTermInvestments", 0.0), _inst("Cash", 5.0)], BS_END)
+    for name in ("ShortTermInvestments", "MarketableSecuritiesCurrent", "TimeDeposits",
+                 "CashCashEquivalentsAndMarketableSecurities"):
+        assert not nz.no_securities_reported([_inst(name, 3.0)], BS_END)
+
+
+def test_debt_in_filing_with_proof_of_no_borrowings_keeps_finance_leases():
+    """Everpure FY2026 : aucun emprunt, location-financement 2.9 M$."""
+    d = _debt({"FinanceLeaseLiability": 2.9, "FinanceLeaseLiabilityCurrent": 1.0}, no_borrowings=True)
+    assert (d.value, d.method, d.noncurrent) == (pytest.approx(2.9), "none_reported_instance", pytest.approx(1.9))
+    assert _debt({"FinanceLeaseLiability": 2.9}).method == "unavailable"
+    assert _debt({"LongTermDebtNoncurrent": 10}, no_borrowings=True).method == "excl_finance_leases"
+
+
+def test_no_minority_interest_reported():
+    assert nz.no_minority_interest_reported([], D)
+    assert not nz.no_minority_interest_reported([fact("MinorityInterest", 5)], D)
+    assert nz.no_minority_interest_reported([fact("MinorityInterest", 0)], D)
+    # un fait dimensionnel ne bloque pas (non dimensionnel seulement, A5.3)
+    assert nz.no_minority_interest_reported([fact("MinorityInterest", 5, "us-gaap:OtherMember")], D)
+    # autre date : ignore
+    assert nz.no_minority_interest_reported([fact("MinorityInterest", 5, end=date(2025, 6, 30))], D)
+    # nom exact seulement
+    assert nz.no_minority_interest_reported([fact("MinorityInterestOwnershipPercentage", 5)], D)
+
+
+def test_no_preferred_reported():
+    assert nz.no_preferred_reported([], D)
+    assert not nz.no_preferred_reported([fact("PreferredStockValue", 3)], D)
+    assert nz.no_preferred_reported([fact("PreferredStockSharesAuthorized", 1000)], D)
+    assert nz.no_preferred_reported([fact("PreferredStockValue", 0)], D)
+    assert nz.no_preferred_reported([fact("PreferredStockValue", 3, "us-gaap:OtherMember")], D)
+
+
+def test_no_preferred_ignores_other_dates_units_and_non_value_names():
+    assert nz.no_preferred_reported([fact("PreferredStockValue", 3, end=date(2025, 6, 30))], D)
+    assert nz.no_preferred_reported([fact("PreferredStockValue", 3, unit="EUR")], D)
+    assert nz.no_preferred_reported([fact("PreferredStockSharesIssued", 3)], D)          # sans "Value"
+    assert nz.no_preferred_reported([fact("CommonStockValue", 3)], D)                    # sans "PreferredStock"
+    assert not nz.no_preferred_reported([fact("PreferredStockValueOutstanding", 3)], D)
+    assert not nz.no_preferred_reported([fact("TemporaryEquityPreferredStockValue", 3)], D)  # nom contenant
+    assert not nz.no_preferred_reported([fact("PreferredStockValue", -3)], D)           # != 0, pas > 0
+
+
+def test_no_minority_interest_ignores_other_units_and_negative_blocks():
+    assert nz.no_minority_interest_reported([fact("MinorityInterest", 5, unit="EUR")], D)
+    assert not nz.no_minority_interest_reported([fact("MinorityInterest", -5)], D)

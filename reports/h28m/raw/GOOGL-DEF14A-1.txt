@@ -1,0 +1,20 @@
+Extracted 12 facts from the DEF14A section (governance, compensation and related-party items). Quotes are copied from the file text, and the JSON block below is the result.
+
+```json
+{"batch": "GOOGL-DEF14A-1", "results": [
+ {"case_id": "GOOGL-DEF14A-1", "accession": "0001308179-26-000342", "facts": [
+   {"category": "governance_control", "section": "DEF14A", "quote": "Each share of Class B common stock is entitled to ten (10) votes with respect to each director nominee and ten (10) votes with respect to each of the proposals to be voted on."},
+   {"category": "governance_control", "section": "DEF14A", "quote": "Holders of Class C capital stock have no voting power as to any items of business that will be voted on at our Annual Meeting."},
+   {"category": "governance_control", "section": "DEF14A", "quote": "The holders of the shares of Class A common stock and Class B common stock are voting as a single class on all matters."},
+   {"category": "governance_control", "section": "DEF14A", "quote": "The Class B common stock is convertible at any time by the holder into shares of Class A common stock on a share-for-share basis upon written notice to the transfer agent."},
+   {"category": "governance_control", "section": "DEF14A", "quote": "the current structure, which separates the Chair and Chief Executive Officer roles, is appropriate at this time"},
+   {"category": "compensation_alignment", "section": "DEF14A", "quote": "The PSU payout depends on Alphabet’s relative total shareholder return relative to S&P 100 companies (TSR)."},
+   {"category": "compensation_alignment", "section": "DEF14A", "quote": "The performance-based portion of the award also includes a grant of Waymo and Wing Bet Performance Units (BPUs) with a target value of approximately $130,000,000 and $45,000,000, respectively."},
+   {"category": "compensation_alignment", "section": "DEF14A", "quote": "In 2025, the Compensation Committee discontinued the SVP bonus program and granted a combination of GSUs and PSUs to Anat, Ruth, Philipp, and Kent."},
+   {"category": "compensation_alignment", "section": "DEF14A", "quote": "On February 5, 2026, Sundar earned 200% of his target PSU award (totaling 1,348,607 shares, inclusive of share-settled dividends) upon certification by the Compensation Committee"},
+   {"category": "related_party", "section": "DEF14A", "quote": "In December 2015, we entered into an agreement to license a portion of our hangar space at Moffett Airfield (the Airfield) to LTA Research & Exploration LLC (LTA), which is owned by an entity affiliated with Sergey."},
+   {"category": "related_party", "section": "DEF14A", "quote": "Larry, Sergey, and Eric E. Schmidt each own one-third interests in BCH, through their respective affiliated entities."},
+   {"category": "related_party", "section": "DEF14A", "quote": "L. John Doerr is the Chair of KPCB and a managing member of certain KPCB funds, and he does not have a material interest in any of the transactions described herein."}
+ ]}
+]}
+```

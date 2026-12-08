@@ -1,0 +1,25 @@
+Read D08.json. Evidence is drawn from the Alcoa Item 1 text; switching costs, network effects and efficient scale have no supporting quote, so those lists are empty.
+
+```json
+{"batch": "D08", "results": [
+ {"case_id": "D08", "accession": "0001193125-26-077167", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "As of December 31, 2025, Alcoa’s worldwide patent portfolio consisted of approximately 370 granted patents and approximately 220 pending patent applications."},
+     {"strength": 2, "quote": "The Company also has a number of domestic and international registered trademarks that have significant recognition within the markets that are served"}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 3, "quote": "We had an average cost position in the first quartile of global alumina production in 2025, as determined by CRU independent commodity intelligence."},
+     {"strength": 2, "quote": "We are the largest alumina producer outside of China and the largest supplier of third-party alumina outside of China."},
+     {"strength": 2, "quote": "Our refineries are strategically located near low-cost bauxite mines, which provide a long-term supply of bauxite to our refineries."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "The alumina market is global and highly competitive, with many active suppliers, producers, and commodity traders."},
+   {"pillar": "intangible_assets", "quote": "Aluminum metal is a commodity traded on the London Metal Exchange (LME) and priced daily."},
+   {"pillar": "cost_advantage", "quote": "Increased production costs in recent years caused by lower bauxite grades in Australia could place our Alumina segment in the second quartile until new mine regions are accessed."},
+   {"pillar": "efficient_scale", "quote": "We compete with a variety of both U.S. and non-U.S. companies in all major markets across the aluminum supply chain."}
+  ]}
+]}
+```

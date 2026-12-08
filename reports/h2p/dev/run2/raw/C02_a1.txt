@@ -1,0 +1,25 @@
+Read the C02 batch file. Evidence is strongest for intangible assets (brand scale and trademark share) and switching costs (bottler purchase obligations). Network effect, cost advantage and efficient scale have no qualifying statements in the text.
+
+```json
+{"batch": "C02", "results": [
+ {"case_id": "C02", "accession": "0001628280-26-010047", "evidence": {
+   "intangible_assets": [
+     {"strength": 3, "quote": "Trademark Coca-Cola accounted for 47% of our worldwide unit case volume in both 2025 and 2024."},
+     {"strength": 3, "quote": "We own and market several of the world’s largest nonalcoholic sparkling soft drink brands, including Coca-Cola, Sprite, Coca-Cola Zero Sugar, Fanta and Diet Coke/Coca-Cola Light."},
+     {"strength": 2, "quote": "We also own numerous trademarks that are very important to our business."}
+   ],
+   "switching_costs": [
+     {"strength": 2, "quote": "The bottler is obligated to purchase its entire requirement of concentrates or syrups for the designated Company Trademark Beverages from the Company or Company-authorized suppliers."}
+   ],
+   "network_effect": [],
+   "cost_advantage": [],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "The commercial beverage industry is highly competitive and consists of numerous companies, ranging from small or emerging to very large and well established."},
+   {"pillar": "switching_costs", "quote": "in many countries, a concentrated retail sector with powerful buyers able to freely choose among Company products, products of competitive beverage suppliers and individual retailers’ own store or private-label beverage brands"},
+   {"pillar": "efficient_scale", "quote": "Our competitive challenges include strong competitors in all geographic regions"},
+   {"pillar": "intangible_assets", "quote": "In addition, in some markets, we compete against retailers that have developed their own store or private-label beverage brands."},
+   {"pillar": "intangible_assets", "quote": "We also compete against numerous regional and local companies and, increasingly, against smaller companies that are developing microbrands and selling them directly to consumers through e-commerce retailers and other e-commerce platforms."}
+  ]}
+]}
+```

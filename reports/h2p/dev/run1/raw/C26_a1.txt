@@ -1,0 +1,25 @@
+Read the C26 batch file (Visa, accession 0001403161-26-000134). The text supports intangible assets, network effect and efficient scale. It gives no switching-cost or cost-advantage evidence, so those pillars are empty.
+
+```json
+{"batch": "C26", "results": [
+ {"case_id": "C26", "accession": "0001403161-26-000134", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "We own and manage the Visa brand, which stands for acceptance, security, convenience, speed and reliability."},
+     {"strength": 2, "quote": "we own many patents and patent applications related to our business"}
+   ],
+   "switching_costs": [],
+   "network_effect": [
+     {"strength": 2, "quote": "in order to connect billions of buyers and sellers through secure and seamless digital payments"}
+   ],
+   "cost_advantage": [],
+   "efficient_scale": [
+     {"strength": 2, "quote": "We have the largest money movement platform in the world — by transactions, volumes and endpoints"},
+     {"strength": 2, "quote": "Visa is one of the largest retail electronic funds transfer networks used throughout the world"}
+   ]},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "Existing and emerging competitors compete with Visa’s network and payment solutions for consumers and for participation by financial institutions and sellers."},
+   {"pillar": "switching_costs", "quote": "We face competition from companies that provide alternatives to our value-added services."},
+   {"pillar": "efficient_scale", "quote": "In certain countries, the evolving regulatory landscape is creating local networks or enabling additional processing competition."}
+  ]}
+]}
+```

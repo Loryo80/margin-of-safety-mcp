@@ -1,0 +1,24 @@
+Evidence is limited to three intangible-asset items, one weak switching-cost item, and four counter-statements. Network effect, cost advantage and efficient scale have no qualifying self-advantage statements in this text.
+
+```json
+{"batch": "D14", "results": [
+ {"case_id": "D14", "accession": "0001408198-26-000011", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "In the United Kingdom, MSCI Limited (a subsidiary of MSCI Inc.) is authorized by the Financial Conduct Authority (FCA) as a benchmark administrator for applicable MSCI indexes."},
+     {"strength": 2, "quote": "In the European Union, MSCI Deutschland GmbH (a subsidiary of MSCI Inc.) is authorized by Germany’s Federal Financial Supervisory Authority (BaFin) and by the European Securities and Markets Authority (ESMA) as a benchmark administrator for applicable MSCI indexes."},
+     {"strength": 1, "quote": "We have also at times filed patent applications to seek to protect our proprietary rights."}
+   ],
+   "switching_costs": [
+     {"strength": 1, "quote": "reduces the operational burden on clients to independently source this information and populate it in our Analytics products."}
+   ],
+   "network_effect": [],
+   "cost_advantage": [],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "Many industry participants compete with us by offering one or more indexes in similar categories."},
+   {"pillar": "efficient_scale", "quote": "Competition also exists from industry participants, including asset managers and investment banks, that create their own indexes, often in cooperation with index providers who provide some form of calculation agent service."},
+   {"pillar": "efficient_scale", "quote": "Our Analytics offerings compete with those from a range of competitors, including Axioma (part of SimCorp), BlackRock Solutions, Bloomberg, and FactSet Research Systems Inc."},
+   {"pillar": "switching_costs", "quote": "Additionally, some of the larger broker-dealers have developed proprietary analytics tools for their clients."}
+  ]}
+]}
+```

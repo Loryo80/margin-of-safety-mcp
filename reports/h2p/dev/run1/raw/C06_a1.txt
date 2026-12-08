@@ -1,0 +1,26 @@
+The Business section gives limited evidence for these pillars. I found support for intangible assets, switching costs and a weak cost-advantage point. Network effect and efficient scale have nothing, and the counter-evidence is mostly about weak contract lock-in and open competition.
+
+```json
+{"batch": "C06", "results": [
+ {"case_id": "C06", "accession": "0000026172-26-000009", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "We own or control a significant number of patents and trademarks relating to the products we manufacture."},
+     {"strength": 1, "quote": "The Engine segment manufactures and markets a broad range of diesel, natural gas and gasoline-powered engines under the Cummins brand name, as well as certain customer brand names, for the heavy-duty truck, medium-duty truck and bus, light-duty automotive and off-highway markets."}
+   ],
+   "switching_costs": [
+     {"strength": 2, "quote": "We have long-term supply agreements with PACCAR for our heavy-duty and medium-duty engines and aftertreatment, driveline and brake systems."}
+   ],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 1, "quote": "These segments share technology, customers, strategic partners, brand recognition and our distribution network in order to compete more efficiently and effectively in their respective markets."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "switching_costs", "quote": "Agreements with most OEMs contain bilateral termination provisions giving either party the right to terminate in the event of a material breach, change of control or insolvency or bankruptcy of the other party."},
+   {"pillar": "intangible_assets", "quote": "we do not believe any patent, group of patents or trademark (other than our leading brand house trademarks) is significant to our business."},
+   {"pillar": "switching_costs", "quote": "Many of these open orders are historically subject to month-to-month releases and are subject to cancellation on reasonable notice without cancellation charges and therefore are not considered firm."},
+   {"pillar": "switching_costs", "quote": "Truck OEMs may also elect to produce their own engines, and we must provide competitive products to win and keep their business."},
+   {"pillar": "efficient_scale", "quote": "In each of our reportable segments, we compete worldwide with a number of other manufacturers and distributors that produce and sell similar products."}
+  ]}
+]}
+```

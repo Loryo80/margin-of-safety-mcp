@@ -1,0 +1,27 @@
+Read D23 (General Motors, accession 0001467858-26-000013). The text supports intangible assets, a limited switching-cost point and a manufacturing-scale point. It shows no network-effect evidence and no clear efficient-scale evidence.
+
+```json
+{"batch": "D23", "results": [
+ {"case_id": "D23", "accession": "0001467858-26-000013", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "We are constantly innovating and hold a significant number of patents, copyrights, trade secrets, and other intellectual property that protect those innovations in numerous countries."},
+     {"strength": 2, "quote": "Additionally, we hold a number of trademarks and service marks that are very important to our identity and recognition in the marketplace."},
+     {"strength": 2, "quote": "Our strong product portfolio exemplifies our deep design and engineering expertise, iconic brands, award winning vehicles, and clear outlook for the future, leading the U.S. auto industry in sales."}
+   ],
+   "switching_costs": [
+     {"strength": 1, "quote": "Our dealers are authorized to service GM vehicles under our limited warranty, and those repairs are made almost exclusively with GM parts."}
+   ],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 2, "quote": "We have a network of 50 U.S. manufacturing plants and parts facilities in 19 states, which includes 11 vehicle assembly plants."}
+   ],
+   "efficient_scale": []
+  },
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "Market leadership in individual countries in which we compete varies widely."},
+   {"pillar": "cost_advantage", "quote": "Meeting or exceeding the many safety standards is costly as global compliance and non-governmental assessment requirements continue to evolve and grow more complex"},
+   {"pillar": "switching_costs", "quote": "The principal factors that determine consumer vehicle preferences in the markets in which we operate include overall vehicle design, price, quality, available options, safety, reliability, fuel economy or range, and functionality."}
+  ]
+ }
+]}
+```

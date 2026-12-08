@@ -1,0 +1,12 @@
+Intangible assets 3 (205 U.S. patents plus 577 foreign), network effect 1 (generic community claim), switching costs, cost advantage and efficient scale 0.
+
+```json
+{"batch": "C16", "results": [
+ {"case_id": "C16", "accession": "0001639825-26-000038", "pillars": {
+   "intangible_assets": {"score": 3, "quote": "As of June 30, 2026, we held 205 U.S.-issued patents and had 103 U.S. patent applications pending."},
+   "switching_costs": {"score": 0, "quote": ""},
+   "network_effect": {"score": 1, "quote": "the world’s most supportive fitness community allows us to improve Member outcomes and sets us apart in the market for connected, technology-enabled fitness and wellness"},
+   "cost_advantage": {"score": 0, "quote": ""},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

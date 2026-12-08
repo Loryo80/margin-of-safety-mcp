@@ -1,0 +1,13 @@
+Two pillars have verified evidence in this Dover Item 1: intangible assets (patents and trademarks, graded 2) and cost advantage (group scale, graded 2). Efficient scale gets a strength-3 item for "market leaders that compete with only a few companies." Network effect has no support in the text, so it is empty.
+
+```json
+{"batch": "D16", "results": [
+ {"case_id": "D16", "accession": "0000029905-26-000009", "evidence": {
+   "intangible_assets": [{"strength": 2, "quote": "Our businesses own many patents, trademarks, licenses and other forms of intellectual property, which have been created, registered or acquired over a number of years"}],
+   "switching_costs": [{"strength": 2, "quote": "Such components typically serve demanding applications where value-in-use and costs and risks of switching far exceed the cost of the component itself."}, {"strength": 1, "quote": "our marking and coding equipment, plastics and polymer processing equipment and aluminum can-making equipment all derive a significant share of revenue and profits from sale of consumables, parts and services into their large installed base"}],
+   "network_effect": [],
+   "cost_advantage": [{"strength": 2, "quote": "We believe the centralized scale of the corporation provides a distinct competitive advantage to our individual operating businesses through (i) driving efficiency gains and economies of scale of shared global resources across the corporation"}, {"strength": 2, "quote": "Our shared service model allows us to leverage scale across Dover, increase process efficiencies through technology and specialization, and reduce risk through centralized controls."}],
+   "efficient_scale": [{"strength": 3, "quote": "In general, most of our businesses are market leaders that compete with only a few companies"}]},
+  "counter": [{"pillar": "intangible_assets", "quote": "the loss or expiration of any one of these rights or relationships is not likely to materially affect our results on a consolidated basis"}, {"pillar": "efficient_scale", "quote": "they participate in markets with a diverse and fragmented customer base and where there is a significant demand for aftermarket equipment and parts from a large installed base"}, {"pillar": "cost_advantage", "quote": "Although cost increases in commodities may be recovered through increased prices to customers, our operating results are exposed to such fluctuations."}]}
+]}
+```

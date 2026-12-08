@@ -1,0 +1,24 @@
+Read D24 (Genuine Parts Company). The text supports intangible assets (NAPA brand, company brands), a modest cost-advantage claim (distribution location and efficiencies), and a counter on efficient scale because the markets are described as fragmented and highly competitive. Switching costs and network effects are not stated in the text.
+
+```json
+{"batch": "D24", "results": [
+ {"case_id": "D24", "accession": "0000040987-26-000003", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "Our competitive advantages include our strong brands, global footprint with leading positions in key markets, robust supply chain and distribution capabilities, and advanced technology solutions."},
+     {"strength": 2, "quote": "In North America, most products are distributed under the NAPA brand, which serves as a key competitive advantage."},
+     {"strength": 2, "quote": "The NAPA brand is integral to our North America and International operations, serving as a symbol of quality and reliability."}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 1, "quote": "These services and supply chain efficiencies enable us to deliver the cost savings that our customers need and expect."},
+     {"strength": 1, "quote": "Our stores are positioned close to key commercial customers, primarily repair shops and auto care centers, enabling frequent deliveries and efficient order fulfillment."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "Our Global Automotive and Industrial businesses operate in highly competitive markets, with a wide range of national, regional and local businesses."},
+   {"pillar": "efficient_scale", "quote": "We are positioned competitively in attractive and fragmented industries that create value for shareholders."},
+   {"pillar": "intangible_assets", "quote": "While we promote NAPA lines, we are not obligated to purchase specific quantities and may also source competitive products from various suppliers."}
+  ]}
+]}
+```

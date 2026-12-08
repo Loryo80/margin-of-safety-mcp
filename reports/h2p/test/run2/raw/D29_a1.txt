@@ -1,0 +1,21 @@
+Read the D29 batch file (Campbell's Item 1). The text shows a trademark portfolio, a patent statement, and several competition and cost-pressure statements. Nothing supports switching costs, network effects, cost advantage or efficient scale.
+
+```json
+{"batch": "D29", "results": [
+ {"case_id": "D29", "accession": "0000016732-26-000026", "evidence": {
+   "intangible_assets": [
+     {"strength": 3, "quote": "we owned over 2,600 trademark registrations and applications in over 130 countries"},
+     {"strength": 2, "quote": "We believe our trademarks are of material importance to our business."},
+     {"strength": 1, "quote": "Although we own a number of valuable patents, we do not regard any segment of our business as being dependent upon any single patent or group of related patents."}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "We operate in a highly competitive industry and experience competition in all of our categories."},
+   {"pillar": "intangible_assets", "quote": "Private label products are generally sold at lower prices than branded products."},
+   {"pillar": "cost_advantage", "quote": "Many of these items are subject to price fluctuations from a number of factors"}
+  ]}
+]}
+```

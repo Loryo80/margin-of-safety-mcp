@@ -1,0 +1,25 @@
+The Business section gives moderate intellectual-property evidence (strength 2 each), a weak custom-components point and a weak cloud-ecosystem point (strength 1). It states no efficient-scale or network-effect advantage, and it has several counter-statements on price competition and minority share.
+
+```json
+{"batch": "SMOKE1", "results": [
+ {"case_id": "SMOKE1", "accession": "0000320193-26-000026", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "The Company currently holds a broad collection of intellectual property rights relating to certain aspects of its hardware, software and services."},
+     {"strength": 2, "quote": "Over time, the Company has accumulated a large portfolio of issued and registered intellectual property rights around the world."}
+   ],
+   "switching_costs": [
+     {"strength": 1, "quote": "The Company’s cloud services store and keep customers’ content up-to-date and available across multiple Apple devices and Windows personal computers"}
+   ],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 1, "quote": "The Company uses some custom components that are not commonly used by its competitors"}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "The Company has a minority market share in the global smartphone, personal computer, tablet and wearables markets, and some of the markets in which the Company competes have from time to time experienced little to no growth or contracted overall."},
+   {"pillar": "cost_advantage", "quote": "Certain competitors have the resources, experience or cost structures to provide products and services at little or no profit or even at a loss."},
+   {"pillar": "switching_costs", "quote": "The markets for the Company’s products and services are highly competitive and are characterized by aggressive price competition, downward pressure on gross margins, continual improvement in product performance, and price sensitivity on the part of consumers and businesses."},
+   {"pillar": "intangible_assets", "quote": "No single intellectual property right is solely responsible for protecting the Company’s products and services."}
+  ]}
+]}
+```

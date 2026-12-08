@@ -1,0 +1,12 @@
+Grades for C03: intangible_assets 2, the other four pillars 0. The trademarks sentence is a material feature, and the text gives no scale figure or switching-cost, network, cost-advantage or efficient-scale evidence for this company.
+
+```json
+{"batch": "C03", "results": [
+ {"case_id": "C03", "accession": "0000080424-26-000103", "pillars": {
+   "intangible_assets": {"score": 2, "quote": "The trademarks are important to the overall marketing and branding of our products."},
+   "switching_costs": {"score": 0, "quote": ""},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 0, "quote": ""},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

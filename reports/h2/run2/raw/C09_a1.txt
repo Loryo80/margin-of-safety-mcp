@@ -1,0 +1,12 @@
+Grades: intangible_assets 0, switching_costs 0, network_effect 0, cost_advantage 2, efficient_scale 1.
+
+```json
+{"batch": "C09", "results": [
+ {"case_id": "C09", "accession": "0000764065-26-000025", "pillars": {
+   "intangible_assets": {"score": 0, "quote": ""},
+   "switching_costs": {"score": 0, "quote": ""},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 2, "quote": "strengthened our cost position by incorporating one of the lowest cost flat-rolled steelmaking assets in North America within our footprint"},
+   "efficient_scale": {"score": 1, "quote": "Significant capital investments in equipment, technology and other resources that would effectively replicate our processes would be required for certain competitors to meet all the demands required of the automotive industry."}}}
+]}
+```

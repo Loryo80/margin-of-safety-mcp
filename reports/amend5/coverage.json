@@ -1,0 +1,6323 @@
+{
+ "as_of": "2026-12-04",
+ "changed_known_values": [],
+ "code_commit": "69636ac52c041b3dca19e2bbe887bb2f2b26c238",
+ "errors": {},
+ "rows": {
+  "BRO": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": [
+     {
+      "fiscal_year_end": "2016-12-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 2927132000
+     },
+     {
+      "fiscal_year_end": "2017-12-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 3164851000
+     },
+     {
+      "fiscal_year_end": "2019-12-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 4272542000
+     },
+     {
+      "fiscal_year_end": "2020-12-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 5212269000
+     },
+     {
+      "fiscal_year_end": "2021-12-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 5598550000
+     },
+     {
+      "fiscal_year_end": "2022-12-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 9366900000
+     },
+     {
+      "fiscal_year_end": "2023-12-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 9304600000
+     },
+     {
+      "fiscal_year_end": "2024-12-31",
+      "method": "total_minus_equity",
+      "value": 11175000000
+     },
+     {
+      "fiscal_year_end": "2025-12-31",
+      "method": "total_minus_equity",
+      "value": 17418000000
+     }
+    ]
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -1166395000.0,
+      "ncav_old": -1166395000,
+      "net_income": 257491000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 2927132000
+     },
+     "before": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 257491000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2016-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -922695000.0,
+      "ncav_old": -922695000,
+      "net_income": 399630000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 3164851000
+     },
+     "before": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 399630000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2017-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": -1520789000.0,
+      "ncav_old": -1520789000,
+      "net_income": 344255000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 3688100000
+     },
+     "before": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -1520789000,
+      "net_income": 344255000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 3688100000
+     },
+     "fiscal_year_end": "2018-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -1777740000.0,
+      "ncav_old": -1777740000,
+      "net_income": 398514000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 4272542000
+     },
+     "before": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 398514000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2019-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -2254020000.0,
+      "ncav_old": -2254020000,
+      "net_income": 480483000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 5212269000
+     },
+     "before": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 480483000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2020-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -2268266000.0,
+      "ncav_old": -2268266000,
+      "net_income": 587104000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 5598550000
+     },
+     "before": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 587104000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2021-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -4370900000.0,
+      "ncav_old": -4370900000,
+      "net_income": 671800000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 9366900000
+     },
+     "before": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 671800000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2022-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -4174700000.0,
+      "ncav_old": -4174700000,
+      "net_income": 870500000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 9304600000
+     },
+     "before": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 870500000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2023-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -4251000000.0,
+      "ncav_old": -4251000000,
+      "net_income": 993000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 11175000000
+     },
+     "before": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 993000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2024-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -8804000000.0,
+      "ncav_old": -8804000000,
+      "net_income": 989000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 17418000000
+     },
+     "before": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 989000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2025-12-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "CAT": {
+   "gained": {
+    "net_income": [
+     {
+      "fiscal_year_end": "2016-12-31",
+      "method": "basic_available",
+      "value": -67000000
+     },
+     {
+      "fiscal_year_end": "2017-12-31",
+      "method": "basic_available",
+      "value": 754000000
+     },
+     {
+      "fiscal_year_end": "2018-12-31",
+      "method": "basic_available",
+      "value": 6147000000
+     },
+     {
+      "fiscal_year_end": "2019-12-31",
+      "method": "basic_available",
+      "value": 6093000000
+     },
+     {
+      "fiscal_year_end": "2020-12-31",
+      "method": "basic_available",
+      "value": 2998000000
+     },
+     {
+      "fiscal_year_end": "2021-12-31",
+      "method": "basic_available",
+      "value": 6489000000
+     },
+     {
+      "fiscal_year_end": "2022-12-31",
+      "method": "basic_available",
+      "value": 6705000000
+     },
+     {
+      "fiscal_year_end": "2023-12-31",
+      "method": "basic_available",
+      "value": 10335000000
+     },
+     {
+      "fiscal_year_end": "2024-12-31",
+      "method": "basic_available",
+      "value": 10792000000
+     },
+     {
+      "fiscal_year_end": "2025-12-31",
+      "method": "basic_available",
+      "value": 8884000000
+     }
+    ],
+    "total_liabilities": []
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": -29524000000.0,
+      "ncav_old": -29524000000,
+      "net_income": -67000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 0.0,
+      "total_liabilities": 61491000000
+     },
+     "before": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -29524000000,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": null,
+      "total_liabilities": 61491000000
+     },
+     "fiscal_year_end": "2016-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": -26952000000.0,
+      "ncav_old": -26952000000,
+      "net_income": 754000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 0.0,
+      "total_liabilities": 63196000000
+     },
+     "before": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -26952000000,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": null,
+      "total_liabilities": 63196000000
+     },
+     "fiscal_year_end": "2017-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": -25826000000.0,
+      "ncav_old": -25826000000,
+      "net_income": 6147000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 0.0,
+      "total_liabilities": 64429000000
+     },
+     "before": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -25826000000,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": null,
+      "total_liabilities": 64429000000
+     },
+     "fiscal_year_end": "2018-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": -24631000000.0,
+      "ncav_old": -24631000000,
+      "net_income": 6093000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 0.0,
+      "total_liabilities": 63824000000
+     },
+     "before": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -24631000000,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": null,
+      "total_liabilities": 63824000000
+     },
+     "fiscal_year_end": "2019-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": -23482000000.0,
+      "ncav_old": -23482000000,
+      "net_income": 2998000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 0.0,
+      "total_liabilities": 62946000000
+     },
+     "before": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -23482000000,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": null,
+      "total_liabilities": 62946000000
+     },
+     "fiscal_year_end": "2020-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": -22822000000.0,
+      "ncav_old": -22822000000,
+      "net_income": 6489000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 0.0,
+      "total_liabilities": 66277000000
+     },
+     "before": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -22822000000,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": null,
+      "total_liabilities": 66277000000
+     },
+     "fiscal_year_end": "2021-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": -22267000000.0,
+      "ncav_old": -22267000000,
+      "net_income": 6705000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 0.0,
+      "total_liabilities": 66052000000
+     },
+     "before": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -22267000000,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": null,
+      "total_liabilities": 66052000000
+     },
+     "fiscal_year_end": "2022-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": -21024000000.0,
+      "ncav_old": -21024000000,
+      "net_income": 10335000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 0.0,
+      "total_liabilities": 67973000000
+     },
+     "before": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -21024000000,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": null,
+      "total_liabilities": 67973000000
+     },
+     "fiscal_year_end": "2023-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": -22588000000.0,
+      "ncav_old": -22588000000,
+      "net_income": 10792000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 0.0,
+      "total_liabilities": 68270000000
+     },
+     "before": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -22588000000,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": null,
+      "total_liabilities": 68270000000
+     },
+     "fiscal_year_end": "2024-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": -24782000000.0,
+      "ncav_old": -24782000000,
+      "net_income": 8884000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 0.0,
+      "total_liabilities": 77267000000
+     },
+     "before": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -24782000000,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": null,
+      "total_liabilities": 77267000000
+     },
+     "fiscal_year_end": "2025-12-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "CCL": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": [
+     {
+      "fiscal_year_end": "2016-11-30",
+      "method": "total_minus_equity_no_nci",
+      "value": 16339000000
+     },
+     {
+      "fiscal_year_end": "2017-11-30",
+      "method": "total_minus_equity_no_nci",
+      "value": 16562000000
+     },
+     {
+      "fiscal_year_end": "2018-11-30",
+      "method": "total_minus_equity_no_nci",
+      "value": 17958000000
+     },
+     {
+      "fiscal_year_end": "2019-11-30",
+      "method": "total_minus_equity_no_nci",
+      "value": 19693000000
+     },
+     {
+      "fiscal_year_end": "2020-11-30",
+      "method": "total_minus_equity_no_nci",
+      "value": 33038000000
+     },
+     {
+      "fiscal_year_end": "2021-11-30",
+      "method": "total_minus_equity_no_nci",
+      "value": 41200000000
+     },
+     {
+      "fiscal_year_end": "2022-11-30",
+      "method": "total_minus_equity_no_nci",
+      "value": 44638000000
+     },
+     {
+      "fiscal_year_end": "2023-11-30",
+      "method": "total_minus_equity_no_nci",
+      "value": 42238000000
+     },
+     {
+      "fiscal_year_end": "2024-11-30",
+      "method": "total_minus_equity_no_nci",
+      "value": 39806000000
+     },
+     {
+      "fiscal_year_end": "2025-11-30",
+      "method": "total_minus_equity_no_nci",
+      "value": 39403000000
+     }
+    ]
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2016-11-30",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -14650000000.0,
+      "ncav_old": -14650000000,
+      "net_income": 2779000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 16339000000
+     },
+     "before": {
+      "fiscal_year_end": "2016-11-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2779000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2016-11-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2017-11-30",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -14966000000.0,
+      "ncav_old": -14966000000,
+      "net_income": 2606000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 16562000000
+     },
+     "before": {
+      "fiscal_year_end": "2017-11-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2606000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2017-11-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-11-30",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -15733000000.0,
+      "ncav_old": -15733000000,
+      "net_income": 3152000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 17958000000
+     },
+     "before": {
+      "fiscal_year_end": "2018-11-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 3152000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2018-11-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-11-30",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -17634000000.0,
+      "ncav_old": -17634000000,
+      "net_income": 2990000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 19693000000
+     },
+     "before": {
+      "fiscal_year_end": "2019-11-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2990000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2019-11-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-11-30",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -22475000000.0,
+      "ncav_old": -22475000000,
+      "net_income": -10236000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 33038000000
+     },
+     "before": {
+      "fiscal_year_end": "2020-11-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": -10236000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2020-11-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-11-30",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -31067000000.0,
+      "ncav_old": -31067000000,
+      "net_income": -9501000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 41200000000
+     },
+     "before": {
+      "fiscal_year_end": "2021-11-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": -9501000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2021-11-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-11-30",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -37146000000.0,
+      "ncav_old": -37146000000,
+      "net_income": -6093000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 44638000000
+     },
+     "before": {
+      "fiscal_year_end": "2022-11-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": -6093000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2022-11-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-11-30",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -36972000000.0,
+      "ncav_old": -36972000000,
+      "net_income": -74000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 42238000000
+     },
+     "before": {
+      "fiscal_year_end": "2023-11-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": -74000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2023-11-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-11-30",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -36428000000.0,
+      "ncav_old": -36428000000,
+      "net_income": 2009000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 39806000000
+     },
+     "before": {
+      "fiscal_year_end": "2024-11-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2009000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2024-11-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-11-30",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -35184000000.0,
+      "ncav_old": -35184000000,
+      "net_income": 2831000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 39403000000
+     },
+     "before": {
+      "fiscal_year_end": "2025-11-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2831000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2025-11-30"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "CINF": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": []
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 591000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 13326000000
+     },
+     "before": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 591000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 13326000000
+     },
+     "fiscal_year_end": "2016-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1045000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 13600000000
+     },
+     "before": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1045000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 13600000000
+     },
+     "fiscal_year_end": "2017-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 287000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 14102000000
+     },
+     "before": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 287000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 14102000000
+     },
+     "fiscal_year_end": "2018-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1997000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 15544000000
+     },
+     "before": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1997000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 15544000000
+     },
+     "fiscal_year_end": "2019-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1216000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 16753000000
+     },
+     "before": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1216000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 16753000000
+     },
+     "fiscal_year_end": "2020-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2946000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 18282000000
+     },
+     "before": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2946000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 18282000000
+     },
+     "fiscal_year_end": "2021-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": -486000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 19205000000
+     },
+     "before": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": -486000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 19205000000
+     },
+     "fiscal_year_end": "2022-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1843000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 20671000000
+     },
+     "before": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1843000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 20671000000
+     },
+     "fiscal_year_end": "2023-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2292000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 22566000000
+     },
+     "before": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2292000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 22566000000
+     },
+     "fiscal_year_end": "2024-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2393000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 25091000000
+     },
+     "before": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2393000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 25091000000
+     },
+     "fiscal_year_end": "2025-12-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "COST": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": []
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2017-09-03",
+      "liabilities_method": "chain",
+      "ncav": -7951000000,
+      "ncav_old": -7951000000,
+      "net_income": 2679000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 25268000000
+     },
+     "before": {
+      "fiscal_year_end": "2017-09-03",
+      "liabilities_method": "chain",
+      "ncav": -7951000000,
+      "ncav_old": -7951000000,
+      "net_income": 2679000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 25268000000
+     },
+     "fiscal_year_end": "2017-09-03"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-09-02",
+      "liabilities_method": "chain",
+      "ncav": -7438000000,
+      "ncav_old": -7438000000,
+      "net_income": 3134000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 27727000000
+     },
+     "before": {
+      "fiscal_year_end": "2018-09-02",
+      "liabilities_method": "chain",
+      "ncav": -7438000000,
+      "ncav_old": -7438000000,
+      "net_income": 3134000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 27727000000
+     },
+     "fiscal_year_end": "2018-09-02"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-09-01",
+      "liabilities_method": "chain",
+      "ncav": -6331000000,
+      "ncav_old": -6331000000,
+      "net_income": 3659000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 29816000000
+     },
+     "before": {
+      "fiscal_year_end": "2019-09-01",
+      "liabilities_method": "chain",
+      "ncav": -6331000000,
+      "ncav_old": -6331000000,
+      "net_income": 3659000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 29816000000
+     },
+     "fiscal_year_end": "2019-09-01"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-08-30",
+      "liabilities_method": "chain",
+      "ncav": -8731000000,
+      "ncav_old": -8731000000,
+      "net_income": 4002000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 36851000000
+     },
+     "before": {
+      "fiscal_year_end": "2020-08-30",
+      "liabilities_method": "chain",
+      "ncav": -8731000000,
+      "ncav_old": -8731000000,
+      "net_income": 4002000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 36851000000
+     },
+     "fiscal_year_end": "2020-08-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-08-29",
+      "liabilities_method": "chain",
+      "ncav": -11685000000,
+      "ncav_old": -11685000000,
+      "net_income": 5007000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 41190000000
+     },
+     "before": {
+      "fiscal_year_end": "2021-08-29",
+      "liabilities_method": "chain",
+      "ncav": -11685000000,
+      "ncav_old": -11685000000,
+      "net_income": 5007000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 41190000000
+     },
+     "fiscal_year_end": "2021-08-29"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-08-28",
+      "liabilities_method": "chain",
+      "ncav": -10823000000,
+      "ncav_old": -10823000000,
+      "net_income": 5844000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 43519000000
+     },
+     "before": {
+      "fiscal_year_end": "2022-08-28",
+      "liabilities_method": "chain",
+      "ncav": -10823000000,
+      "ncav_old": -10823000000,
+      "net_income": 5844000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 43519000000
+     },
+     "fiscal_year_end": "2022-08-28"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-09-03",
+      "liabilities_method": "chain",
+      "ncav": -8057000000,
+      "ncav_old": -8057000000,
+      "net_income": 6292000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 43936000000
+     },
+     "before": {
+      "fiscal_year_end": "2023-09-03",
+      "liabilities_method": "chain",
+      "ncav": -8057000000,
+      "ncav_old": -8057000000,
+      "net_income": 6292000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 43936000000
+     },
+     "fiscal_year_end": "2023-09-03"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-09-01",
+      "liabilities_method": "chain",
+      "ncav": -11963000000,
+      "ncav_old": -11963000000,
+      "net_income": 7367000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 46209000000
+     },
+     "before": {
+      "fiscal_year_end": "2024-09-01",
+      "liabilities_method": "chain",
+      "ncav": -11963000000,
+      "ncav_old": -11963000000,
+      "net_income": 7367000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 46209000000
+     },
+     "fiscal_year_end": "2024-09-01"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-08-31",
+      "liabilities_method": "chain",
+      "ncav": -9555000000,
+      "ncav_old": -9555000000,
+      "net_income": 8099000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 47935000000
+     },
+     "before": {
+      "fiscal_year_end": "2025-08-31",
+      "liabilities_method": "chain",
+      "ncav": -9555000000,
+      "ncav_old": -9555000000,
+      "net_income": 8099000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 47935000000
+     },
+     "fiscal_year_end": "2025-08-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2026-08-30",
+      "liabilities_method": "chain",
+      "ncav": -6660000000,
+      "ncav_old": -6660000000,
+      "net_income": 9226000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 53242000000
+     },
+     "before": {
+      "fiscal_year_end": "2026-08-30",
+      "liabilities_method": "chain",
+      "ncav": -6660000000,
+      "ncav_old": -6660000000,
+      "net_income": 9226000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 53242000000
+     },
+     "fiscal_year_end": "2026-08-30"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "EL": {
+   "gained": {
+    "net_income": [
+     {
+      "fiscal_year_end": "2021-06-30",
+      "method": "basic_available",
+      "value": 2870000000
+     },
+     {
+      "fiscal_year_end": "2022-06-30",
+      "method": "basic_available",
+      "value": 2390000000
+     },
+     {
+      "fiscal_year_end": "2023-06-30",
+      "method": "basic_available",
+      "value": 1006000000
+     },
+     {
+      "fiscal_year_end": "2024-06-30",
+      "method": "basic_available",
+      "value": 390000000
+     },
+     {
+      "fiscal_year_end": "2025-06-30",
+      "method": "basic_available",
+      "value": -1133000000
+     },
+     {
+      "fiscal_year_end": "2026-06-30",
+      "method": "basic_available",
+      "value": 182000000
+     }
+    ],
+    "total_liabilities": [
+     {
+      "fiscal_year_end": "2017-06-30",
+      "method": "total_minus_equity",
+      "value": 7166000000
+     },
+     {
+      "fiscal_year_end": "2018-06-30",
+      "method": "total_minus_equity",
+      "value": 7857000000
+     },
+     {
+      "fiscal_year_end": "2020-06-30",
+      "method": "total_minus_equity",
+      "value": 13819000000
+     },
+     {
+      "fiscal_year_end": "2024-06-30",
+      "method": "total_minus_equity",
+      "value": 16363000000
+     },
+     {
+      "fiscal_year_end": "2025-06-30",
+      "method": "total_minus_equity",
+      "value": 16027000000
+     },
+     {
+      "fiscal_year_end": "2026-06-30",
+      "method": "total_minus_equity",
+      "value": 15956000000
+     }
+    ]
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2017-06-30",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -2202000000.0,
+      "ncav_old": -2202000000,
+      "net_income": 1249000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 7166000000
+     },
+     "before": {
+      "fiscal_year_end": "2017-06-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1249000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2017-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-06-30",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -1689000000.0,
+      "ncav_old": -1689000000,
+      "net_income": 1108000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 7857000000
+     },
+     "before": {
+      "fiscal_year_end": "2018-06-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1108000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2018-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-06-30",
+      "liabilities_method": "chain",
+      "ncav": -1533000000.0,
+      "ncav_old": -1533000000,
+      "net_income": 1785000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 8745000000
+     },
+     "before": {
+      "fiscal_year_end": "2019-06-30",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -1533000000,
+      "net_income": 1785000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 8745000000
+     },
+     "fiscal_year_end": "2019-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-06-30",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -4927000000.0,
+      "ncav_old": -4927000000,
+      "net_income": 684000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 13819000000
+     },
+     "before": {
+      "fiscal_year_end": "2020-06-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 684000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2020-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-06-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2870000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 0.0,
+      "total_liabilities": null
+     },
+     "before": {
+      "fiscal_year_end": "2021-06-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2021-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-06-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2390000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 0.0,
+      "total_liabilities": null
+     },
+     "before": {
+      "fiscal_year_end": "2022-06-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2022-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-06-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1006000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 0.0,
+      "total_liabilities": null
+     },
+     "before": {
+      "fiscal_year_end": "2023-06-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2023-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-06-30",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -8441000000.0,
+      "ncav_old": -8441000000,
+      "net_income": 390000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 0.0,
+      "total_liabilities": 16363000000
+     },
+     "before": {
+      "fiscal_year_end": "2024-06-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2024-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-06-30",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -8958000000.0,
+      "ncav_old": -8958000000,
+      "net_income": -1133000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 0.0,
+      "total_liabilities": 16027000000
+     },
+     "before": {
+      "fiscal_year_end": "2025-06-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2025-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2026-06-30",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -8344000000.0,
+      "ncav_old": -8344000000,
+      "net_income": 182000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 0.0,
+      "total_liabilities": 15956000000
+     },
+     "before": {
+      "fiscal_year_end": "2026-06-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2026-06-30"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "EXR": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": []
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 366127000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 4495280000
+     },
+     "before": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 366127000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 4495280000
+     },
+     "fiscal_year_end": "2016-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 505007000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 4731330000
+     },
+     "before": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 505007000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 4731330000
+     },
+     "fiscal_year_end": "2017-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 435832000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5062556000
+     },
+     "before": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 435832000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5062556000
+     },
+     "fiscal_year_end": "2018-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 441406000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5610683000
+     },
+     "before": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 441406000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5610683000
+     },
+     "fiscal_year_end": "2019-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 481073000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 6459724000
+     },
+     "before": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 481073000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 6459724000
+     },
+     "fiscal_year_end": "2020-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 867271000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 6688501000
+     },
+     "before": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 867271000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 6688501000
+     },
+     "fiscal_year_end": "2021-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 907905000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 8089184000
+     },
+     "before": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 907905000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 8089184000
+     },
+     "fiscal_year_end": "2022-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 801968000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 12042313000
+     },
+     "before": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 801968000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 12042313000
+     },
+     "fiscal_year_end": "2023-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 853186000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 13988564000
+     },
+     "before": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 853186000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 13988564000
+     },
+     "fiscal_year_end": "2024-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 972260000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 14940010000
+     },
+     "before": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 972260000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 14940010000
+     },
+     "fiscal_year_end": "2025-12-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "FFIV": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": [
+     {
+      "fiscal_year_end": "2017-09-30",
+      "method": "total_minus_equity",
+      "value": 1251408000
+     },
+     {
+      "fiscal_year_end": "2018-09-30",
+      "method": "total_minus_equity",
+      "value": 1319984000
+     },
+     {
+      "fiscal_year_end": "2020-09-30",
+      "method": "total_minus_equity",
+      "value": 2445652000
+     },
+     {
+      "fiscal_year_end": "2021-09-30",
+      "method": "total_minus_equity",
+      "value": 2637067000
+     },
+     {
+      "fiscal_year_end": "2022-09-30",
+      "method": "total_minus_equity",
+      "value": 2807216000
+     },
+     {
+      "fiscal_year_end": "2023-09-30",
+      "method": "total_minus_equity",
+      "value": 2448101000
+     },
+     {
+      "fiscal_year_end": "2024-09-30",
+      "method": "total_minus_equity",
+      "value": 2483626000
+     },
+     {
+      "fiscal_year_end": "2025-09-30",
+      "method": "total_minus_equity",
+      "value": 2727493000
+     },
+     {
+      "fiscal_year_end": "2026-09-30",
+      "method": "total_minus_equity",
+      "value": 3056877000
+     }
+    ]
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2017-09-30",
+      "liabilities_method": "total_minus_equity",
+      "ncav": 207900000,
+      "ncav_old": 207900000,
+      "net_income": 420761000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 1251408000
+     },
+     "before": {
+      "fiscal_year_end": "2017-09-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 420761000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2017-09-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-09-30",
+      "liabilities_method": "total_minus_equity",
+      "ncav": 97674000,
+      "ncav_old": 97674000,
+      "net_income": 453689000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 1319984000
+     },
+     "before": {
+      "fiscal_year_end": "2018-09-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 453689000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2018-09-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-09-30",
+      "liabilities_method": "chain",
+      "ncav": -117192000,
+      "ncav_old": -117192000,
+      "net_income": 427734000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 1628778000
+     },
+     "before": {
+      "fiscal_year_end": "2019-09-30",
+      "liabilities_method": "chain",
+      "ncav": -117192000,
+      "ncav_old": -117192000,
+      "net_income": 427734000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 1628778000
+     },
+     "fiscal_year_end": "2019-09-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-09-30",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -652176000,
+      "ncav_old": -652176000,
+      "net_income": 307441000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 2445652000
+     },
+     "before": {
+      "fiscal_year_end": "2020-09-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 307441000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2020-09-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-09-30",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -1025967000,
+      "ncav_old": -1025967000,
+      "net_income": 331241000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 2637067000
+     },
+     "before": {
+      "fiscal_year_end": "2021-09-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 331241000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2021-09-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-09-30",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -894992000,
+      "ncav_old": -894992000,
+      "net_income": 322160000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 2807216000
+     },
+     "before": {
+      "fiscal_year_end": "2022-09-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 322160000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2022-09-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-09-30",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -599328000,
+      "ncav_old": -599328000,
+      "net_income": 394948000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 2448101000
+     },
+     "before": {
+      "fiscal_year_end": "2023-09-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 394948000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2023-09-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-09-30",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -374155000,
+      "ncav_old": -374155000,
+      "net_income": 566778000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 2483626000
+     },
+     "before": {
+      "fiscal_year_end": "2024-09-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 566778000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2024-09-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-09-30",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -208792000,
+      "ncav_old": -208792000,
+      "net_income": 692380000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 2727493000
+     },
+     "before": {
+      "fiscal_year_end": "2025-09-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 692380000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2025-09-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2026-09-30",
+      "liabilities_method": "total_minus_equity",
+      "ncav": 88727000,
+      "ncav_old": 88727000,
+      "net_income": 722149000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 3056877000
+     },
+     "before": {
+      "fiscal_year_end": "2026-09-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 722149000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2026-09-30"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "FITB": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": []
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1489000000,
+      "net_income_method": "chain",
+      "preferred_stock": 1331000000,
+      "total_liabilities": 125945000000
+     },
+     "before": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1489000000,
+      "net_income_method": "chain",
+      "preferred_stock": 1331000000,
+      "total_liabilities": 125945000000
+     },
+     "fiscal_year_end": "2016-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2119000000,
+      "net_income_method": "chain",
+      "preferred_stock": 1331000000,
+      "total_liabilities": 125808000000
+     },
+     "before": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2119000000,
+      "net_income_method": "chain",
+      "preferred_stock": 1331000000,
+      "total_liabilities": 125808000000
+     },
+     "fiscal_year_end": "2017-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2118000000,
+      "net_income_method": "chain",
+      "preferred_stock": 1331000000,
+      "total_liabilities": 129819000000
+     },
+     "before": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2118000000,
+      "net_income_method": "chain",
+      "preferred_stock": 1331000000,
+      "total_liabilities": 129819000000
+     },
+     "fiscal_year_end": "2018-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2419000000,
+      "net_income_method": "chain",
+      "preferred_stock": 1770000000,
+      "total_liabilities": 148166000000
+     },
+     "before": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2419000000,
+      "net_income_method": "chain",
+      "preferred_stock": 1770000000,
+      "total_liabilities": 148166000000
+     },
+     "fiscal_year_end": "2019-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1427000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2116000000,
+      "total_liabilities": 181569000000
+     },
+     "before": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1427000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2116000000,
+      "total_liabilities": 181569000000
+     },
+     "fiscal_year_end": "2020-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2770000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2116000000,
+      "total_liabilities": 188906000000
+     },
+     "before": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2770000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2116000000,
+      "total_liabilities": 188906000000
+     },
+     "fiscal_year_end": "2021-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2446000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2116000000,
+      "total_liabilities": 190125000000
+     },
+     "before": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2446000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2116000000,
+      "total_liabilities": 190125000000
+     },
+     "fiscal_year_end": "2022-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2349000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2116000000,
+      "total_liabilities": 195402000000
+     },
+     "before": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2349000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2116000000,
+      "total_liabilities": 195402000000
+     },
+     "fiscal_year_end": "2023-12-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "GOOGL": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": []
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": 76947000000.0,
+      "ncav_old": 76947000000,
+      "net_income": 19478000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 28461000000
+     },
+     "before": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": 76947000000,
+      "net_income": 19478000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 28461000000
+     },
+     "fiscal_year_end": "2016-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": 79515000000.0,
+      "ncav_old": 79515000000,
+      "net_income": 12662000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 44793000000
+     },
+     "before": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": 79515000000,
+      "net_income": 12662000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 44793000000
+     },
+     "fiscal_year_end": "2017-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": 80512000000.0,
+      "ncav_old": 80512000000,
+      "net_income": 30736000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 55164000000
+     },
+     "before": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": 80512000000,
+      "net_income": 30736000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 55164000000
+     },
+     "fiscal_year_end": "2018-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": 78111000000.0,
+      "ncav_old": 78111000000,
+      "net_income": 34343000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 74467000000
+     },
+     "before": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": 78111000000,
+      "net_income": 34343000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 74467000000
+     },
+     "fiscal_year_end": "2019-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": 77224000000.0,
+      "ncav_old": 77224000000,
+      "net_income": 40269000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 97072000000
+     },
+     "before": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": 77224000000,
+      "net_income": 40269000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 97072000000
+     },
+     "fiscal_year_end": "2020-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": 80510000000.0,
+      "ncav_old": 80510000000,
+      "net_income": 76033000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 107633000000
+     },
+     "before": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": 80510000000,
+      "net_income": 76033000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 107633000000
+     },
+     "fiscal_year_end": "2021-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": 55675000000.0,
+      "ncav_old": 55675000000,
+      "net_income": 59972000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 109120000000
+     },
+     "before": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": 55675000000,
+      "net_income": 59972000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 109120000000
+     },
+     "fiscal_year_end": "2022-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": 52517000000.0,
+      "ncav_old": 52517000000,
+      "net_income": 73795000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 119013000000
+     },
+     "before": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": 52517000000,
+      "net_income": 73795000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 119013000000
+     },
+     "fiscal_year_end": "2023-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": 38539000000.0,
+      "ncav_old": 38539000000,
+      "net_income": 100118000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 125172000000
+     },
+     "before": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": 38539000000,
+      "net_income": 100118000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 125172000000
+     },
+     "fiscal_year_end": "2024-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": 26022000000.0,
+      "ncav_old": 26022000000,
+      "net_income": 132170000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 180016000000
+     },
+     "before": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": 26022000000,
+      "net_income": 132170000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 180016000000
+     },
+     "fiscal_year_end": "2025-12-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "HBAN": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": []
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1323000000,
+      "net_income_method": "chain",
+      "preferred_stock": 1203000000,
+      "total_liabilities": 97679000000
+     },
+     "before": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1323000000,
+      "net_income_method": "chain",
+      "preferred_stock": 1203000000,
+      "total_liabilities": 97679000000
+     },
+     "fiscal_year_end": "2018-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1337000000,
+      "net_income_method": "chain",
+      "preferred_stock": 1203000000,
+      "total_liabilities": 97207000000
+     },
+     "before": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1337000000,
+      "net_income_method": "chain",
+      "preferred_stock": 1203000000,
+      "total_liabilities": 97207000000
+     },
+     "fiscal_year_end": "2019-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 817000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2191000000,
+      "total_liabilities": 110045000000
+     },
+     "before": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 817000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2191000000,
+      "total_liabilities": 110045000000
+     },
+     "fiscal_year_end": "2020-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1295000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2167000000,
+      "total_liabilities": 154746000000
+     },
+     "before": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1295000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2167000000,
+      "total_liabilities": 154746000000
+     },
+     "fiscal_year_end": "2021-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2238000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2167000000,
+      "total_liabilities": 165137000000
+     },
+     "before": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2238000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2167000000,
+      "total_liabilities": 165137000000
+     },
+     "fiscal_year_end": "2022-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1951000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2394000000,
+      "total_liabilities": 169970000000
+     },
+     "before": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1951000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2394000000,
+      "total_liabilities": 169970000000
+     },
+     "fiscal_year_end": "2023-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1801000000,
+      "net_income_method": "chain",
+      "preferred_stock": 1989000000,
+      "total_liabilities": 184448000000
+     },
+     "before": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1801000000,
+      "net_income_method": "chain",
+      "preferred_stock": 1989000000,
+      "total_liabilities": 184448000000
+     },
+     "fiscal_year_end": "2024-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2087000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2731000000,
+      "total_liabilities": 200727000000
+     },
+     "before": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2087000000,
+      "net_income_method": "chain",
+      "preferred_stock": 2731000000,
+      "total_liabilities": 200727000000
+     },
+     "fiscal_year_end": "2025-12-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "IT": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": []
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": -963261000,
+      "ncav_old": -963261000,
+      "net_income": 193582000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 2306457000
+     },
+     "before": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": -963261000,
+      "ncav_old": -963261000,
+      "net_income": 193582000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 2306457000
+     },
+     "fiscal_year_end": "2016-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": -3711100000,
+      "ncav_old": -3711100000,
+      "net_income": 3279000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 6299708000
+     },
+     "before": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": -3711100000,
+      "ncav_old": -3711100000,
+      "net_income": 3279000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 6299708000
+     },
+     "fiscal_year_end": "2017-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": -3538978000,
+      "ncav_old": -3538978000,
+      "net_income": 122456000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5350717000
+     },
+     "before": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": -3538978000,
+      "ncav_old": -3538978000,
+      "net_income": 122456000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5350717000
+     },
+     "fiscal_year_end": "2018-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": -4193960000,
+      "ncav_old": -4193960000,
+      "net_income": 233290000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 6212701000
+     },
+     "before": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": -4193960000,
+      "ncav_old": -4193960000,
+      "net_income": 233290000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 6212701000
+     },
+     "fiscal_year_end": "2019-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": -3902481000,
+      "ncav_old": -3902481000,
+      "net_income": 266745000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 6225539000
+     },
+     "before": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": -3902481000,
+      "ncav_old": -3902481000,
+      "net_income": 266745000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 6225539000
+     },
+     "fiscal_year_end": "2020-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": -4425186000,
+      "ncav_old": -4425186000,
+      "net_income": 793560000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 7045266000
+     },
+     "before": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": -4425186000,
+      "ncav_old": -4425186000,
+      "net_income": 793560000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 7045266000
+     },
+     "fiscal_year_end": "2021-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": -4285831000,
+      "ncav_old": -4285831000,
+      "net_income": 807799000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 7071938000
+     },
+     "before": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": -4285831000,
+      "ncav_old": -4285831000,
+      "net_income": 807799000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 7071938000
+     },
+     "fiscal_year_end": "2022-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": -3727399000,
+      "ncav_old": -3727399000,
+      "net_income": 882466000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 7155285000
+     },
+     "before": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": -3727399000,
+      "ncav_old": -3727399000,
+      "net_income": 882466000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 7155285000
+     },
+     "fiscal_year_end": "2023-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2978971000,
+      "ncav_old": -2978971000,
+      "net_income": 1253715000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 7175502000
+     },
+     "before": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2978971000,
+      "ncav_old": -2978971000,
+      "net_income": 1253715000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 7175502000
+     },
+     "fiscal_year_end": "2024-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": -3699155000,
+      "ncav_old": -3699155000,
+      "net_income": 729231000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 7765492000
+     },
+     "before": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": -3699155000,
+      "ncav_old": -3699155000,
+      "net_income": 729231000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 7765492000
+     },
+     "fiscal_year_end": "2025-12-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "KO": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": [
+     {
+      "fiscal_year_end": "2016-12-31",
+      "method": "total_minus_equity",
+      "value": 64050000000
+     },
+     {
+      "fiscal_year_end": "2017-12-31",
+      "method": "total_minus_equity",
+      "value": 68919000000
+     },
+     {
+      "fiscal_year_end": "2018-12-31",
+      "method": "total_minus_equity",
+      "value": 64158000000
+     },
+     {
+      "fiscal_year_end": "2019-12-31",
+      "method": "total_minus_equity",
+      "value": 65283000000
+     },
+     {
+      "fiscal_year_end": "2020-12-31",
+      "method": "total_minus_equity",
+      "value": 66012000000
+     },
+     {
+      "fiscal_year_end": "2021-12-31",
+      "method": "total_minus_equity",
+      "value": 69494000000
+     },
+     {
+      "fiscal_year_end": "2022-12-31",
+      "method": "total_minus_equity",
+      "value": 66937000000
+     },
+     {
+      "fiscal_year_end": "2023-12-31",
+      "method": "total_minus_equity",
+      "value": 70223000000
+     },
+     {
+      "fiscal_year_end": "2024-12-31",
+      "method": "total_minus_equity",
+      "value": 74177000000
+     },
+     {
+      "fiscal_year_end": "2025-12-31",
+      "method": "total_minus_equity",
+      "value": 70541000000
+     }
+    ]
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -30040000000.0,
+      "ncav_old": -30040000000,
+      "net_income": 6527000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 64050000000
+     },
+     "before": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 6527000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2016-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -32374000000.0,
+      "ncav_old": -32374000000,
+      "net_income": 1248000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 68919000000
+     },
+     "before": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1248000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2017-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -33524000000.0,
+      "ncav_old": -33524000000,
+      "net_income": 6434000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 64158000000
+     },
+     "before": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 6434000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2018-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -44872000000.0,
+      "ncav_old": -44872000000,
+      "net_income": 8920000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 65283000000
+     },
+     "before": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 8920000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2019-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -46772000000.0,
+      "ncav_old": -46772000000,
+      "net_income": 7747000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 66012000000
+     },
+     "before": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 7747000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2020-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -46949000000.0,
+      "ncav_old": -46949000000,
+      "net_income": 9771000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 69494000000
+     },
+     "before": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 9771000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2021-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -44346000000.0,
+      "ncav_old": -44346000000,
+      "net_income": 9542000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 66937000000
+     },
+     "before": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 9542000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2022-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -43491000000.0,
+      "ncav_old": -43491000000,
+      "net_income": 10714000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 70223000000
+     },
+     "before": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 10714000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2023-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -48180000000.0,
+      "ncav_old": -48180000000,
+      "net_income": 10631000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 74177000000
+     },
+     "before": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 10631000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2024-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -39497000000.0,
+      "ncav_old": -39497000000,
+      "net_income": 13107000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 70541000000
+     },
+     "before": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 13107000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2025-12-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "LRCX": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": []
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2017-06-25",
+      "liabilities_method": "chain",
+      "ncav": 4007045000,
+      "ncav_old": 4007045000,
+      "net_income": 1697763000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5135453000
+     },
+     "before": {
+      "fiscal_year_end": "2017-06-25",
+      "liabilities_method": "chain",
+      "ncav": 4007045000,
+      "ncav_old": 4007045000,
+      "net_income": 1697763000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5135453000
+     },
+     "fiscal_year_end": "2017-06-25"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-06-24",
+      "liabilities_method": "chain",
+      "ncav": 3250476000,
+      "ncav_old": 3250476000,
+      "net_income": 2380681000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5899435000
+     },
+     "before": {
+      "fiscal_year_end": "2018-06-24",
+      "liabilities_method": "chain",
+      "ncav": 3250476000,
+      "ncav_old": 3250476000,
+      "net_income": 2380681000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5899435000
+     },
+     "fiscal_year_end": "2018-06-24"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-06-30",
+      "liabilities_method": "chain",
+      "ncav": 1282380000,
+      "ncav_old": 1282380000,
+      "net_income": 2191430000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 7278029000
+     },
+     "before": {
+      "fiscal_year_end": "2019-06-30",
+      "liabilities_method": "chain",
+      "ncav": 1282380000,
+      "ncav_old": 1282380000,
+      "net_income": 2191430000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 7278029000
+     },
+     "fiscal_year_end": "2019-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-06-28",
+      "liabilities_method": "chain",
+      "ncav": 1477977000,
+      "ncav_old": 1477977000,
+      "net_income": 2251753000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 9375558000
+     },
+     "before": {
+      "fiscal_year_end": "2020-06-28",
+      "liabilities_method": "chain",
+      "ncav": 1477977000,
+      "ncav_old": 1477977000,
+      "net_income": 2251753000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 9375558000
+     },
+     "fiscal_year_end": "2020-06-28"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-06-27",
+      "liabilities_method": "chain",
+      "ncav": 1787423000,
+      "ncav_old": 1787423000,
+      "net_income": 3908458000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 9864964000
+     },
+     "before": {
+      "fiscal_year_end": "2021-06-27",
+      "liabilities_method": "chain",
+      "ncav": 1787423000,
+      "ncav_old": 1787423000,
+      "net_income": 3908458000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 9864964000
+     },
+     "fiscal_year_end": "2021-06-27"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-06-26",
+      "liabilities_method": "chain",
+      "ncav": 1367969000,
+      "ncav_old": 1367969000,
+      "net_income": 4605286000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 10917266000
+     },
+     "before": {
+      "fiscal_year_end": "2022-06-26",
+      "liabilities_method": "chain",
+      "ncav": 1367969000,
+      "ncav_old": 1367969000,
+      "net_income": 4605286000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 10917266000
+     },
+     "fiscal_year_end": "2022-06-26"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-06-25",
+      "liabilities_method": "chain",
+      "ncav": 2656941000,
+      "ncav_old": 2656941000,
+      "net_income": 4510931000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 10571471000
+     },
+     "before": {
+      "fiscal_year_end": "2023-06-25",
+      "liabilities_method": "chain",
+      "ncav": 2656941000,
+      "ncav_old": 2656941000,
+      "net_income": 4510931000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 10571471000
+     },
+     "fiscal_year_end": "2023-06-25"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-06-30",
+      "liabilities_method": "chain",
+      "ncav": 2677946000,
+      "ncav_old": 2677946000,
+      "net_income": 3827772000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 10205274000
+     },
+     "before": {
+      "fiscal_year_end": "2024-06-30",
+      "liabilities_method": "chain",
+      "ncav": 2677946000,
+      "ncav_old": 2677946000,
+      "net_income": 3827772000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 10205274000
+     },
+     "fiscal_year_end": "2024-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-06-29",
+      "liabilities_method": "chain",
+      "ncav": 3033354000,
+      "ncav_old": 3033354000,
+      "net_income": 5358217000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 11483641000
+     },
+     "before": {
+      "fiscal_year_end": "2025-06-29",
+      "liabilities_method": "chain",
+      "ncav": 3033354000,
+      "ncav_old": 3033354000,
+      "net_income": 5358217000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 11483641000
+     },
+     "fiscal_year_end": "2025-06-29"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2026-06-28",
+      "liabilities_method": "chain",
+      "ncav": 4551883000,
+      "ncav_old": 4551883000,
+      "net_income": 7265396000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 11058822000
+     },
+     "before": {
+      "fiscal_year_end": "2026-06-28",
+      "liabilities_method": "chain",
+      "ncav": 4551883000,
+      "ncav_old": 4551883000,
+      "net_income": 7265396000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 11058822000
+     },
+     "fiscal_year_end": "2026-06-28"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "MAS": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": []
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2306000000,
+      "ncav_old": -2306000000,
+      "net_income": 491000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5240000000
+     },
+     "before": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2306000000,
+      "ncav_old": -2306000000,
+      "net_income": 491000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5240000000
+     },
+     "fiscal_year_end": "2016-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2097000000,
+      "ncav_old": -2097000000,
+      "net_income": 533000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5312000000
+     },
+     "before": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2097000000,
+      "ncav_old": -2097000000,
+      "net_income": 533000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5312000000
+     },
+     "fiscal_year_end": "2017-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2558000000,
+      "ncav_old": -2558000000,
+      "net_income": 734000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5324000000
+     },
+     "before": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2558000000,
+      "ncav_old": -2558000000,
+      "net_income": 734000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5324000000
+     },
+     "fiscal_year_end": "2018-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2372000000,
+      "ncav_old": -2372000000,
+      "net_income": 935000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5083000000
+     },
+     "before": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2372000000,
+      "ncav_old": -2372000000,
+      "net_income": 935000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5083000000
+     },
+     "fiscal_year_end": "2019-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": -1867000000,
+      "ncav_old": -1867000000,
+      "net_income": 1224000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5356000000
+     },
+     "before": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": -1867000000,
+      "ncav_old": -1867000000,
+      "net_income": 1224000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5356000000
+     },
+     "fiscal_year_end": "2020-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2075000000,
+      "ncav_old": -2075000000,
+      "net_income": 410000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5497000000
+     },
+     "before": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2075000000,
+      "ncav_old": -2075000000,
+      "net_income": 410000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5497000000
+     },
+     "fiscal_year_end": "2021-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2483000000,
+      "ncav_old": -2483000000,
+      "net_income": 844000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5429000000
+     },
+     "before": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2483000000,
+      "ncav_old": -2483000000,
+      "net_income": 844000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5429000000
+     },
+     "fiscal_year_end": "2022-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2391000000,
+      "ncav_old": -2391000000,
+      "net_income": 908000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5247000000
+     },
+     "before": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2391000000,
+      "ncav_old": -2391000000,
+      "net_income": 908000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5247000000
+     },
+     "fiscal_year_end": "2023-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2339000000,
+      "ncav_old": -2339000000,
+      "net_income": 822000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5069000000
+     },
+     "before": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2339000000,
+      "ncav_old": -2339000000,
+      "net_income": 822000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5069000000
+     },
+     "fiscal_year_end": "2024-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2285000000,
+      "ncav_old": -2285000000,
+      "net_income": 810000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5125000000
+     },
+     "before": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": -2285000000,
+      "ncav_old": -2285000000,
+      "net_income": 810000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 5125000000
+     },
+     "fiscal_year_end": "2025-12-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "NKE": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": [
+     {
+      "fiscal_year_end": "2017-05-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 10852000000
+     },
+     {
+      "fiscal_year_end": "2018-05-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 12724000000
+     },
+     {
+      "fiscal_year_end": "2019-05-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 14677000000
+     },
+     {
+      "fiscal_year_end": "2020-05-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 23287000000
+     },
+     {
+      "fiscal_year_end": "2021-05-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 24973000000
+     },
+     {
+      "fiscal_year_end": "2022-05-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 25040000000
+     },
+     {
+      "fiscal_year_end": "2023-05-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 23527000000
+     },
+     {
+      "fiscal_year_end": "2024-05-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 23680000000
+     },
+     {
+      "fiscal_year_end": "2025-05-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 23366000000
+     },
+     {
+      "fiscal_year_end": "2026-05-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 23545000000
+     }
+    ]
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2017-05-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": 5209000000.0,
+      "ncav_old": 5209000000,
+      "net_income": 4240000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 10852000000
+     },
+     "before": {
+      "fiscal_year_end": "2017-05-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 4240000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2017-05-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-05-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": 2410000000.0,
+      "ncav_old": 2410000000,
+      "net_income": 1933000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 12724000000
+     },
+     "before": {
+      "fiscal_year_end": "2018-05-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1933000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2018-05-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-05-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": 1848000000.0,
+      "ncav_old": 1848000000,
+      "net_income": 4029000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 14677000000
+     },
+     "before": {
+      "fiscal_year_end": "2019-05-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 4029000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2019-05-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-05-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -2731000000.0,
+      "ncav_old": -2731000000,
+      "net_income": 2539000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 23287000000
+     },
+     "before": {
+      "fiscal_year_end": "2020-05-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2539000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2020-05-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-05-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": 1318000000.0,
+      "ncav_old": 1318000000,
+      "net_income": 5727000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 24973000000
+     },
+     "before": {
+      "fiscal_year_end": "2021-05-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 5727000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2021-05-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-05-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": 3173000000.0,
+      "ncav_old": 3173000000,
+      "net_income": 6046000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 25040000000
+     },
+     "before": {
+      "fiscal_year_end": "2022-05-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 6046000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2022-05-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-05-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": 1675000000.0,
+      "ncav_old": 1675000000,
+      "net_income": 5070000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 23527000000
+     },
+     "before": {
+      "fiscal_year_end": "2023-05-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 5070000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2023-05-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-05-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": 1702000000.0,
+      "ncav_old": 1702000000,
+      "net_income": 5700000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 23680000000
+     },
+     "before": {
+      "fiscal_year_end": "2024-05-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 5700000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2024-05-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-05-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -4000000.0,
+      "ncav_old": -4000000,
+      "net_income": 3219000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 23366000000
+     },
+     "before": {
+      "fiscal_year_end": "2025-05-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 3219000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2025-05-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2026-05-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": 1058000000.0,
+      "ncav_old": 1058000000,
+      "net_income": 3108000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 23545000000
+     },
+     "before": {
+      "fiscal_year_end": "2026-05-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 3108000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2026-05-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "NTRS": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": []
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 990400000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 114156500000
+     },
+     "before": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 990400000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 114156500000
+     },
+     "fiscal_year_end": "2016-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1130500000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 128374300000
+     },
+     "before": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1130500000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 128374300000
+     },
+     "fiscal_year_end": "2017-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1490000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 121704200000
+     },
+     "before": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1490000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 121704200000
+     },
+     "fiscal_year_end": "2018-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1428900000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 125737400000
+     },
+     "before": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1428900000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 125737400000
+     },
+     "fiscal_year_end": "2019-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1141100000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 158315600000
+     },
+     "before": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1141100000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 158315600000
+     },
+     "fiscal_year_end": "2020-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1490600000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 171873000000
+     },
+     "before": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1490600000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 171873000000
+     },
+     "fiscal_year_end": "2021-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1282400000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 143777200000
+     },
+     "before": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1282400000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 143777200000
+     },
+     "fiscal_year_end": "2022-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1053900000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 138885200000
+     },
+     "before": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1053900000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 138885200000
+     },
+     "fiscal_year_end": "2023-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1972300000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 142720000000
+     },
+     "before": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1972300000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 142720000000
+     },
+     "fiscal_year_end": "2024-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1679300000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 164174800000
+     },
+     "before": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1679300000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 164174800000
+     },
+     "fiscal_year_end": "2025-12-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "PTON": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": []
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2018-06-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": -47900000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": null
+     },
+     "before": {
+      "fiscal_year_end": "2018-06-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": -47900000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2018-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-06-30",
+      "liabilities_method": "chain",
+      "ncav": 119700000.0,
+      "ncav_old": 119700000,
+      "net_income": -195600000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 462000000
+     },
+     "before": {
+      "fiscal_year_end": "2019-06-30",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": 119700000,
+      "net_income": -195600000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 462000000
+     },
+     "fiscal_year_end": "2019-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-06-30",
+      "liabilities_method": "chain",
+      "ncav": 854800000.0,
+      "ncav_old": 854800000,
+      "net_income": -71600000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 1303800000
+     },
+     "before": {
+      "fiscal_year_end": "2020-06-30",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": 854800000,
+      "net_income": -71600000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 1303800000
+     },
+     "fiscal_year_end": "2020-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-06-30",
+      "liabilities_method": "chain",
+      "ncav": 86600000.0,
+      "ncav_old": 86600000,
+      "net_income": -189000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 2731500000
+     },
+     "before": {
+      "fiscal_year_end": "2021-06-30",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": 86600000,
+      "net_income": -189000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 2731500000
+     },
+     "fiscal_year_end": "2021-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-06-30",
+      "liabilities_method": "chain",
+      "ncav": -801000000.0,
+      "ncav_old": -801000000,
+      "net_income": -2827700000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 3435600000
+     },
+     "before": {
+      "fiscal_year_end": "2022-06-30",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -801000000,
+      "net_income": -2827700000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 3435600000
+     },
+     "fiscal_year_end": "2022-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-06-30",
+      "liabilities_method": "chain",
+      "ncav": -1425100000.0,
+      "ncav_old": -1425100000,
+      "net_income": -1261700000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 3064200000
+     },
+     "before": {
+      "fiscal_year_end": "2023-06-30",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -1425100000,
+      "net_income": -1261700000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 3064200000
+     },
+     "fiscal_year_end": "2023-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-06-30",
+      "liabilities_method": "chain",
+      "ncav": -1438300000.0,
+      "ncav_old": -1438300000,
+      "net_income": -551900000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 2704300000
+     },
+     "before": {
+      "fiscal_year_end": "2024-06-30",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -1438300000,
+      "net_income": -551900000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 2704300000
+     },
+     "fiscal_year_end": "2024-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-06-30",
+      "liabilities_method": "chain",
+      "ncav": -1101500000.0,
+      "ncav_old": -1101500000,
+      "net_income": -118900000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 2539100000
+     },
+     "before": {
+      "fiscal_year_end": "2025-06-30",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -1101500000,
+      "net_income": -118900000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 2539100000
+     },
+     "fiscal_year_end": "2025-06-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2026-06-30",
+      "liabilities_method": "chain",
+      "ncav": -706200000.0,
+      "ncav_old": -706200000,
+      "net_income": 63200000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 2195600000
+     },
+     "before": {
+      "fiscal_year_end": "2026-06-30",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -706200000,
+      "net_income": 63200000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 2195600000
+     },
+     "fiscal_year_end": "2026-06-30"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "RDDT": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": []
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": -158550000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": null
+     },
+     "before": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": -158550000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2022-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": 1323790000,
+      "ncav_old": 1323790000,
+      "net_income": -90824000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 155897000
+     },
+     "before": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": 1323790000,
+      "ncav_old": 1323790000,
+      "net_income": -90824000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 155897000
+     },
+     "fiscal_year_end": "2023-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": 2017555000,
+      "ncav_old": 2017555000,
+      "net_income": -484276000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 205846000
+     },
+     "before": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": 2017555000,
+      "ncav_old": 2017555000,
+      "net_income": -484276000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 205846000
+     },
+     "fiscal_year_end": "2024-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": 2825850000,
+      "ncav_old": 2825850000,
+      "net_income": 529721000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 310135000
+     },
+     "before": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": 2825850000,
+      "ncav_old": 2825850000,
+      "net_income": 529721000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 310135000
+     },
+     "fiscal_year_end": "2025-12-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "SBUX": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": []
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2017-10-01",
+      "liabilities_method": "chain",
+      "ncav": -3625200000.0,
+      "ncav_old": -3625200000,
+      "net_income": 2884700000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 8908600000
+     },
+     "before": {
+      "fiscal_year_end": "2017-10-01",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -3625200000,
+      "net_income": 2884700000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 8908600000
+     },
+     "fiscal_year_end": "2017-10-01"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-09-30",
+      "liabilities_method": "chain",
+      "ncav": -10486400000.0,
+      "ncav_old": -10486400000,
+      "net_income": 4518300000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 22980600000
+     },
+     "before": {
+      "fiscal_year_end": "2018-09-30",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -10486400000,
+      "net_income": 4518300000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 22980600000
+     },
+     "fiscal_year_end": "2018-09-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-09-29",
+      "liabilities_method": "chain",
+      "ncav": -19796700000.0,
+      "ncav_old": -19796700000,
+      "net_income": 3599200000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 25450600000
+     },
+     "before": {
+      "fiscal_year_end": "2019-09-29",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -19796700000,
+      "net_income": 3599200000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 25450600000
+     },
+     "fiscal_year_end": "2019-09-29"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-09-27",
+      "liabilities_method": "chain",
+      "ncav": -29367500000.0,
+      "ncav_old": -29367500000,
+      "net_income": 928300000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 37173900000
+     },
+     "before": {
+      "fiscal_year_end": "2020-09-27",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -29367500000,
+      "net_income": 928300000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 37173900000
+     },
+     "fiscal_year_end": "2020-09-27"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-10-03",
+      "liabilities_method": "chain",
+      "ncav": -26950700000.0,
+      "ncav_old": -26950700000,
+      "net_income": 4199300000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 36707100000
+     },
+     "before": {
+      "fiscal_year_end": "2021-10-03",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -26950700000,
+      "net_income": 4199300000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 36707100000
+     },
+     "fiscal_year_end": "2021-10-03"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-10-02",
+      "liabilities_method": "chain",
+      "ncav": -29658400000.0,
+      "ncav_old": -29658400000,
+      "net_income": 3281600000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 36677100000
+     },
+     "before": {
+      "fiscal_year_end": "2022-10-02",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -29658400000,
+      "net_income": 3281600000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 36677100000
+     },
+     "fiscal_year_end": "2022-10-02"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-10-01",
+      "liabilities_method": "chain",
+      "ncav": -30129900000.0,
+      "ncav_old": -30129900000,
+      "net_income": 4124500000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 37433300000
+     },
+     "before": {
+      "fiscal_year_end": "2023-10-01",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -30129900000,
+      "net_income": 4124500000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 37433300000
+     },
+     "fiscal_year_end": "2023-10-01"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-09-29",
+      "liabilities_method": "chain",
+      "ncav": -31933500000.0,
+      "ncav_old": -31933500000,
+      "net_income": 3760900000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 38780900000
+     },
+     "before": {
+      "fiscal_year_end": "2024-09-29",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -31933500000,
+      "net_income": 3760900000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 38780900000
+     },
+     "fiscal_year_end": "2024-09-29"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-09-28",
+      "liabilities_method": "chain",
+      "ncav": -32726600000.0,
+      "ncav_old": -32726600000,
+      "net_income": 1856400000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 40108900000
+     },
+     "before": {
+      "fiscal_year_end": "2025-09-28",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -32726600000,
+      "net_income": 1856400000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 40108900000
+     },
+     "fiscal_year_end": "2025-09-28"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2026-09-27",
+      "liabilities_method": "chain",
+      "ncav": -28380300000.0,
+      "ncav_old": -28380300000,
+      "net_income": 2526700000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 36051700000
+     },
+     "before": {
+      "fiscal_year_end": "2026-09-27",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -28380300000,
+      "net_income": 2526700000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 36051700000
+     },
+     "fiscal_year_end": "2026-09-27"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "SRE": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": [
+     {
+      "fiscal_year_end": "2016-12-31",
+      "method": "total_minus_equity",
+      "value": 32545000000
+     },
+     {
+      "fiscal_year_end": "2017-12-31",
+      "method": "total_minus_equity",
+      "value": 35314000000
+     },
+     {
+      "fiscal_year_end": "2018-12-31",
+      "method": "total_minus_equity",
+      "value": 41390000000
+     },
+     {
+      "fiscal_year_end": "2019-12-31",
+      "method": "total_minus_equity",
+      "value": 43860000000
+     },
+     {
+      "fiscal_year_end": "2020-12-31",
+      "method": "total_minus_equity",
+      "value": 41689000000
+     },
+     {
+      "fiscal_year_end": "2021-12-31",
+      "method": "total_minus_equity",
+      "value": 44626000000
+     },
+     {
+      "fiscal_year_end": "2022-12-31",
+      "method": "total_minus_equity",
+      "value": 49318000000
+     },
+     {
+      "fiscal_year_end": "2023-12-31",
+      "method": "total_minus_equity",
+      "value": 53527000000
+     },
+     {
+      "fiscal_year_end": "2024-12-31",
+      "method": "total_minus_equity",
+      "value": 58367000000
+     }
+    ]
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -29435000000,
+      "ncav_old": -29435000000,
+      "net_income": 1370000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 32545000000
+     },
+     "before": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1370000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2016-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -31973000000,
+      "ncav_old": -31973000000,
+      "net_income": 256000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 35314000000
+     },
+     "before": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 256000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2017-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -37745000000.0,
+      "ncav_old": -37745000000,
+      "net_income": 924000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 41390000000
+     },
+     "before": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 924000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2018-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -40521000000.0,
+      "ncav_old": -40521000000,
+      "net_income": 2055000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 43860000000
+     },
+     "before": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2055000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2019-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -37178000000.0,
+      "ncav_old": -37178000000,
+      "net_income": 3764000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 41689000000
+     },
+     "before": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 3764000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2020-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -40251000000.0,
+      "ncav_old": -40251000000,
+      "net_income": 1254000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 44626000000
+     },
+     "before": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1254000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2021-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -43406000000.0,
+      "ncav_old": -43406000000,
+      "net_income": 2094000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 49318000000
+     },
+     "before": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2094000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2022-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -48057000000.0,
+      "ncav_old": -48057000000,
+      "net_income": 3030000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 53527000000
+     },
+     "before": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 3030000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2023-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -53082000000.0,
+      "ncav_old": -53082000000,
+      "net_income": 2817000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 58367000000
+     },
+     "before": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2817000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2024-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1796000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": null
+     },
+     "before": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1796000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2025-12-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "SWKS": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": []
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2017-09-29",
+      "liabilities_method": "chain",
+      "ncav": 2125800000,
+      "ncav_old": 2125800000,
+      "net_income": 1010200000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 507900000
+     },
+     "before": {
+      "fiscal_year_end": "2017-09-29",
+      "liabilities_method": "chain",
+      "ncav": 2125800000,
+      "ncav_old": 2125800000,
+      "net_income": 1010200000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 507900000
+     },
+     "fiscal_year_end": "2017-09-29"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-09-28",
+      "liabilities_method": "chain",
+      "ncav": 1530300000,
+      "ncav_old": 1530300000,
+      "net_income": 918400000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 731900000
+     },
+     "before": {
+      "fiscal_year_end": "2018-09-28",
+      "liabilities_method": "chain",
+      "ncav": 1530300000,
+      "ncav_old": 1530300000,
+      "net_income": 918400000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 731900000
+     },
+     "fiscal_year_end": "2018-09-28"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-09-27",
+      "liabilities_method": "chain",
+      "ncav": 1517300000,
+      "ncav_old": 1517300000,
+      "net_income": 853600000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 717300000
+     },
+     "before": {
+      "fiscal_year_end": "2019-09-27",
+      "liabilities_method": "chain",
+      "ncav": 1517300000,
+      "ncav_old": 1517300000,
+      "net_income": 853600000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 717300000
+     },
+     "fiscal_year_end": "2019-09-27"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-10-02",
+      "liabilities_method": "chain",
+      "ncav": 1375100000,
+      "ncav_old": 1375100000,
+      "net_income": 814800000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 942500000
+     },
+     "before": {
+      "fiscal_year_end": "2020-10-02",
+      "liabilities_method": "chain",
+      "ncav": 1375100000,
+      "ncav_old": 1375100000,
+      "net_income": 814800000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 942500000
+     },
+     "fiscal_year_end": "2020-10-02"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-10-01",
+      "liabilities_method": "chain",
+      "ncav": -428200000,
+      "ncav_old": -428200000,
+      "net_income": 1498300000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 3293600000
+     },
+     "before": {
+      "fiscal_year_end": "2021-10-01",
+      "liabilities_method": "chain",
+      "ncav": -428200000,
+      "ncav_old": -428200000,
+      "net_income": 1498300000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 3293600000
+     },
+     "fiscal_year_end": "2021-10-01"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-09-30",
+      "liabilities_method": "chain",
+      "ncav": -174900000,
+      "ncav_old": -174900000,
+      "net_income": 1275200000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 3404800000
+     },
+     "before": {
+      "fiscal_year_end": "2022-09-30",
+      "liabilities_method": "chain",
+      "ncav": -174900000,
+      "ncav_old": -174900000,
+      "net_income": 1275200000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 3404800000
+     },
+     "fiscal_year_end": "2022-09-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-09-29",
+      "liabilities_method": "chain",
+      "ncav": 835500000,
+      "ncav_old": 835500000,
+      "net_income": 982800000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 2344000000
+     },
+     "before": {
+      "fiscal_year_end": "2023-09-29",
+      "liabilities_method": "chain",
+      "ncav": 835500000,
+      "ncav_old": 835500000,
+      "net_income": 982800000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 2344000000
+     },
+     "fiscal_year_end": "2023-09-29"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-09-27",
+      "liabilities_method": "chain",
+      "ncav": 1394400000,
+      "ncav_old": 1394400000,
+      "net_income": 596000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 1946600000
+     },
+     "before": {
+      "fiscal_year_end": "2024-09-27",
+      "liabilities_method": "chain",
+      "ncav": 1394400000,
+      "ncav_old": 1394400000,
+      "net_income": 596000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 1946600000
+     },
+     "fiscal_year_end": "2024-09-27"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-10-03",
+      "liabilities_method": "chain",
+      "ncav": 917100000,
+      "ncav_old": 917100000,
+      "net_income": 477100000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 2159900000
+     },
+     "before": {
+      "fiscal_year_end": "2025-10-03",
+      "liabilities_method": "chain",
+      "ncav": 917100000,
+      "ncav_old": 917100000,
+      "net_income": 477100000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 2159900000
+     },
+     "fiscal_year_end": "2025-10-03"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2026-10-02",
+      "liabilities_method": "chain",
+      "ncav": 963300000,
+      "ncav_old": 963300000,
+      "net_income": 172100000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 3721100000
+     },
+     "before": {
+      "fiscal_year_end": "2026-10-02",
+      "liabilities_method": "chain",
+      "ncav": 963300000,
+      "ncav_old": 963300000,
+      "net_income": 172100000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 3721100000
+     },
+     "fiscal_year_end": "2026-10-02"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "TJX": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": [
+     {
+      "fiscal_year_end": "2017-01-28",
+      "method": "total_minus_equity_no_nci",
+      "value": 8373209000
+     },
+     {
+      "fiscal_year_end": "2018-02-03",
+      "method": "total_minus_equity_no_nci",
+      "value": 8909706000
+     },
+     {
+      "fiscal_year_end": "2019-02-02",
+      "method": "total_minus_equity_no_nci",
+      "value": 9277423000
+     },
+     {
+      "fiscal_year_end": "2020-02-01",
+      "method": "total_minus_equity_no_nci",
+      "value": 18196791000
+     },
+     {
+      "fiscal_year_end": "2021-01-30",
+      "method": "total_minus_equity_no_nci",
+      "value": 24980871000
+     },
+     {
+      "fiscal_year_end": "2022-01-29",
+      "method": "total_minus_equity_no_nci",
+      "value": 22458466000
+     },
+     {
+      "fiscal_year_end": "2023-01-28",
+      "method": "total_minus_equity_no_nci",
+      "value": 21985000000
+     },
+     {
+      "fiscal_year_end": "2024-02-03",
+      "method": "total_minus_equity_no_nci",
+      "value": 22445000000
+     },
+     {
+      "fiscal_year_end": "2025-02-01",
+      "method": "total_minus_equity_no_nci",
+      "value": 23356000000
+     },
+     {
+      "fiscal_year_end": "2026-01-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 25577000000
+     }
+    ]
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2017-01-28",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -622435000.0,
+      "ncav_old": -622435000,
+      "net_income": 2298234000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 8373209000
+     },
+     "before": {
+      "fiscal_year_end": "2017-01-28",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2298234000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2017-01-28"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-02-03",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -423979000,
+      "ncav_old": -423979000,
+      "net_income": 2607948000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 8909706000
+     },
+     "before": {
+      "fiscal_year_end": "2018-02-03",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 2607948000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2018-02-03"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-02-02",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -808201000,
+      "ncav_old": -808201000,
+      "net_income": 3059798000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 9277423000
+     },
+     "before": {
+      "fiscal_year_end": "2019-02-02",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 3059798000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2019-02-02"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-02-01",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -9306169000,
+      "ncav_old": -9306169000,
+      "net_income": 3272193000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 18196791000
+     },
+     "before": {
+      "fiscal_year_end": "2020-02-01",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 3272193000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2020-02-01"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-01-30",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -9241534000,
+      "ncav_old": -9241534000,
+      "net_income": 90470000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 24980871000
+     },
+     "before": {
+      "fiscal_year_end": "2021-01-30",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 90470000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2021-01-30"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-01-29",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -9199869000,
+      "ncav_old": -9199869000,
+      "net_income": 3282815000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 22458466000
+     },
+     "before": {
+      "fiscal_year_end": "2022-01-29",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 3282815000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2022-01-29"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-01-28",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -9529000000,
+      "ncav_old": -9529000000,
+      "net_income": 3498000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 21985000000
+     },
+     "before": {
+      "fiscal_year_end": "2023-01-28",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 3498000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2023-01-28"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-02-03",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -9781000000,
+      "ncav_old": -9781000000,
+      "net_income": 4474000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 22445000000
+     },
+     "before": {
+      "fiscal_year_end": "2024-02-03",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 4474000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2024-02-03"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-02-01",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -10365000000,
+      "ncav_old": -10365000000,
+      "net_income": 4864000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 23356000000
+     },
+     "before": {
+      "fiscal_year_end": "2025-02-01",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 4864000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2025-02-01"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2026-01-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -10375000000,
+      "ncav_old": -10375000000,
+      "net_income": 5494000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": 25577000000
+     },
+     "before": {
+      "fiscal_year_end": "2026-01-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 5494000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2026-01-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "WEC": {
+   "gained": {
+    "net_income": [
+     {
+      "fiscal_year_end": "2016-12-31",
+      "method": "basic_available",
+      "value": 939000000
+     },
+     {
+      "fiscal_year_end": "2017-12-31",
+      "method": "basic_available",
+      "value": 1203700000
+     },
+     {
+      "fiscal_year_end": "2018-12-31",
+      "method": "basic_available",
+      "value": 1059300000
+     },
+     {
+      "fiscal_year_end": "2019-12-31",
+      "method": "basic_available",
+      "value": 1134000000
+     },
+     {
+      "fiscal_year_end": "2020-12-31",
+      "method": "basic_available",
+      "value": 1199900000
+     },
+     {
+      "fiscal_year_end": "2021-12-31",
+      "method": "basic_available",
+      "value": 1300300000
+     },
+     {
+      "fiscal_year_end": "2022-12-31",
+      "method": "basic_available",
+      "value": 1408100000
+     },
+     {
+      "fiscal_year_end": "2023-12-31",
+      "method": "basic_available",
+      "value": 1331700000
+     },
+     {
+      "fiscal_year_end": "2024-12-31",
+      "method": "basic_available",
+      "value": 1527200000
+     },
+     {
+      "fiscal_year_end": "2025-12-31",
+      "method": "basic_available",
+      "value": 1557500000
+     }
+    ],
+    "total_liabilities": [
+     {
+      "fiscal_year_end": "2016-12-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 21163000000
+     },
+     {
+      "fiscal_year_end": "2017-12-31",
+      "method": "total_minus_equity_no_nci",
+      "value": 22098700000
+     },
+     {
+      "fiscal_year_end": "2022-12-31",
+      "method": "total_minus_equity",
+      "value": 30255500000
+     },
+     {
+      "fiscal_year_end": "2023-12-31",
+      "method": "total_minus_equity",
+      "value": 31868200000
+     },
+     {
+      "fiscal_year_end": "2024-12-31",
+      "method": "total_minus_equity",
+      "value": 34561300000
+     },
+     {
+      "fiscal_year_end": "2025-12-31",
+      "method": "total_minus_equity",
+      "value": 37465500000
+     }
+    ]
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -19024700000,
+      "ncav_old": -18994300000,
+      "net_income": 939000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 30400000,
+      "total_liabilities": 21163000000
+     },
+     "before": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": 30400000,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2016-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "total_minus_equity_no_nci",
+      "ncav": -19915600000,
+      "ncav_old": -19885200000,
+      "net_income": 1203700000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 30400000,
+      "total_liabilities": 22098700000
+     },
+     "before": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": 30400000,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2017-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1059300000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 30400000,
+      "total_liabilities": null
+     },
+     "before": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": 30400000,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2018-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1134000000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 30400000,
+      "total_liabilities": null
+     },
+     "before": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": 30400000,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2019-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1199900000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 30400000,
+      "total_liabilities": null
+     },
+     "before": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": 30400000,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2020-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": 1300300000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 30400000,
+      "total_liabilities": null
+     },
+     "before": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": 30400000,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2021-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -27098200000,
+      "ncav_old": -27067800000,
+      "net_income": 1408100000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 30400000,
+      "total_liabilities": 30255500000
+     },
+     "before": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": 30400000,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2022-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -29102900000,
+      "ncav_old": -29072500000,
+      "net_income": 1331700000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 30400000,
+      "total_liabilities": 31868200000
+     },
+     "before": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": 30400000,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2023-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -31680000000,
+      "ncav_old": -31649600000,
+      "net_income": 1527200000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 30400000,
+      "total_liabilities": 34561300000
+     },
+     "before": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": 30400000,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2024-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "total_minus_equity",
+      "ncav": -34211200000,
+      "ncav_old": -34180800000,
+      "net_income": 1557500000,
+      "net_income_method": "basic_available",
+      "preferred_stock": 30400000,
+      "total_liabilities": 37465500000
+     },
+     "before": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": null,
+      "ncav": null,
+      "ncav_old": null,
+      "net_income": null,
+      "net_income_method": null,
+      "preferred_stock": 30400000,
+      "total_liabilities": null
+     },
+     "fiscal_year_end": "2025-12-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  },
+  "ZBH": {
+   "gained": {
+    "net_income": [],
+    "total_liabilities": []
+   },
+   "years": [
+    {
+     "after": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": -12350900000.0,
+      "ncav_old": -12350900000,
+      "net_income": 305900000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 17014500000
+     },
+     "before": {
+      "fiscal_year_end": "2016-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -12350900000,
+      "net_income": 305900000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 17014500000
+     },
+     "fiscal_year_end": "2016-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": -9713700000.0,
+      "ncav_old": -9713700000,
+      "net_income": 1813800000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 14229000000
+     },
+     "before": {
+      "fiscal_year_end": "2017-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -9713700000,
+      "net_income": 1813800000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 14229000000
+     },
+     "fiscal_year_end": "2017-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": -8423300000.0,
+      "ncav_old": -8423300000,
+      "net_income": -379200000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 12850700000
+     },
+     "before": {
+      "fiscal_year_end": "2018-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -8423300000,
+      "net_income": -379200000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 12850700000
+     },
+     "fiscal_year_end": "2018-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": -7522000000.0,
+      "ncav_old": -7522000000,
+      "net_income": 1131600000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 12245900000
+     },
+     "before": {
+      "fiscal_year_end": "2019-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -7522000000,
+      "net_income": 1131600000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 12245900000
+     },
+     "fiscal_year_end": "2019-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": -7135000000.0,
+      "ncav_old": -7135000000,
+      "net_income": -138900000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 12218300000
+     },
+     "before": {
+      "fiscal_year_end": "2020-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -7135000000,
+      "net_income": -138900000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 12218300000
+     },
+     "fiscal_year_end": "2020-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": -5905000000.0,
+      "ncav_old": -5905000000,
+      "net_income": 401600000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 10790000000
+     },
+     "before": {
+      "fiscal_year_end": "2021-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -5905000000,
+      "net_income": 401600000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 10790000000
+     },
+     "fiscal_year_end": "2021-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": -4611700000.0,
+      "ncav_old": -4611700000,
+      "net_income": 231400000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 9039000000
+     },
+     "before": {
+      "fiscal_year_end": "2022-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -4611700000,
+      "net_income": 231400000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 9039000000
+     },
+     "fiscal_year_end": "2022-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": -4399200000.0,
+      "ncav_old": -4399200000,
+      "net_income": 1024000000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 9008700000
+     },
+     "before": {
+      "fiscal_year_end": "2023-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -4399200000,
+      "net_income": 1024000000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 9008700000
+     },
+     "fiscal_year_end": "2023-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": -4217600000.0,
+      "ncav_old": -4217600000,
+      "net_income": 903800000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 8889100000
+     },
+     "before": {
+      "fiscal_year_end": "2024-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -4217600000,
+      "net_income": 903800000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 8889100000
+     },
+     "fiscal_year_end": "2024-12-31"
+    },
+    {
+     "after": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": -5266100000.0,
+      "ncav_old": -5266100000,
+      "net_income": 705100000,
+      "net_income_method": "chain",
+      "preferred_stock": 0.0,
+      "total_liabilities": 10386000000
+     },
+     "before": {
+      "fiscal_year_end": "2025-12-31",
+      "liabilities_method": "chain",
+      "ncav": null,
+      "ncav_old": -5266100000,
+      "net_income": 705100000,
+      "net_income_method": "chain",
+      "preferred_stock": null,
+      "total_liabilities": 10386000000
+     },
+     "fiscal_year_end": "2025-12-31"
+    }
+   ],
+   "years_only_with": [],
+   "years_only_without": []
+  }
+ },
+ "tickers": [
+  "GOOGL",
+  "COST",
+  "CAT",
+  "KO",
+  "PTON",
+  "ZBH",
+  "NTRS",
+  "FFIV",
+  "MAS",
+  "LRCX",
+  "EL",
+  "SRE",
+  "CINF",
+  "IT",
+  "FITB",
+  "EXR",
+  "BRO",
+  "WEC",
+  "HBAN",
+  "NKE",
+  "TJX",
+  "CCL",
+  "RDDT",
+  "SBUX",
+  "SWKS"
+ ],
+ "totals_gained": {
+  "net_income": 26,
+  "total_liabilities": 79
+ }
+}

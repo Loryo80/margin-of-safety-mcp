@@ -1,0 +1,32 @@
+The C19 section is American Airlines Group's Item 1. Evidence is limited to what the text states; the strongest supports are the AAdvantage loyalty program and the fleet and flight-management fuel-efficiency figures.
+
+```json
+{"batch": "C19", "results": [
+ {"case_id": "C19", "accession": "0000006201-26-000014", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "The AAdvantage program in general, and our co-branded credit card programs in particular, are material assets of our business and have become increasingly important to our company over time."},
+     {"strength": 1, "quote": "In 2025, the AAdvantage program was recognized for Best Customer Service and Best Redemption Ability in the Americas"},
+     {"strength": 1, "quote": "Our approach to safety is guided by our Federal Aviation Administration (FAA)-approved safety management systems (SMS)"}
+   ],
+   "switching_costs": [
+     {"strength": 2, "quote": "Our AAdvantage program was established to enhance passenger loyalty by offering benefits and rewards to travelers for their continued patronage with American and our partners."},
+     {"strength": 1, "quote": "Status members can enjoy additional travel benefits of the AAdvantage program, including complimentary upgrades, checked bags, and Preferred and Main Cabin Extra seats"}
+   ],
+   "network_effect": [
+     {"strength": 1, "quote": "The oneworld Alliance links the networks of member carriers and their respective affiliates to enhance customer service and provide smooth connections to the destinations served by the alliance"}
+   ],
+   "cost_advantage": [
+     {"strength": 2, "quote": "Since 2019, our fleet renewal and optimization efforts have led to an estimated 6.7% improvement in mainline fuel efficiency."},
+     {"strength": 2, "quote": "Our flight management system, which enables pilots to see real-time weather and other information in flight to inform adjustments to their flight paths, saved approximately 12.3 million gallons of fuel in 2025"}
+   ],
+   "efficient_scale": [
+     {"strength": 1, "quote": "and many foreign airports we serve (including LHR) are regulated by governmental entities through allocations of slots or similar regulatory mechanisms that limit the rights of carriers to conduct operations at those airports."}
+   ]},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "The markets in which we operate are highly competitive."},
+   {"pillar": "cost_advantage", "quote": "In addition, we face pricing pressures from so-called ultra-low-cost carriers, such as Allegiant Air, Frontier Airlines and Spirit Airlines, which compete in many of the markets in which we operate."},
+   {"pillar": "network_effect", "quote": "Many of our competitors also own or have agreements with regional airlines that provide similar services at their hubs and other locations."},
+   {"pillar": "switching_costs", "quote": "We also compete on the basis of scheduling (frequency and flight times), availability of nonstop flights, on-time performance, type of equipment, cabin configuration"}
+  ]}
+]}
+```

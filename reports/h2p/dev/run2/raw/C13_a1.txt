@@ -1,0 +1,26 @@
+I read the C13 batch file (Intuitive Surgical, accession 0001035267-26-000010). The text supports patent and regulatory evidence, a weak switching-cost and network-effect signal, and no cost-advantage or efficient-scale evidence.
+
+```json
+{"batch": "C13", "results": [
+ {"case_id": "C13", "accession": "0001035267-26-000010", "evidence": {
+   "intangible_assets": [
+     {"strength": 3, "quote": "As of December 31, 2025, we owned more than 5,600 patents granted and still in force and more than 2,500 patents pending worldwide."},
+     {"strength": 2, "quote": "We also have exclusive and non-exclusive patent licenses with various third parties to supplement our own robust patent portfolio."},
+     {"strength": 2, "quote": "In 2000, the FDA cleared da Vinci for use in general laparoscopic surgery."}
+   ],
+   "switching_costs": [
+     {"strength": 1, "quote": "Our customers place orders to replenish their supplies of instruments and accessories on a regular basis."},
+     {"strength": 1, "quote": "A programmed memory chip inside each instrument performs several functions that help determine how the da Vinci surgical system and instruments work together."}
+   ],
+   "network_effect": [
+     {"strength": 1, "quote": "Data that powers our digital solutions comes from our vast network of connected surgical systems."}
+   ],
+   "cost_advantage": [],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "We face competition in the forms of existing open surgery, conventional MIS (laparoscopy), drug therapies, radiation treatment, and other emerging diagnostic and interventional surgical approaches."},
+   {"pillar": "cost_advantage", "quote": "Our revenues may be reduced due to pricing pressure if our competitors develop and market products that are more effective or less expensive than our products."},
+   {"pillar": "efficient_scale", "quote": "We may not be able to maintain or improve our competitive position against current or potential competitors, especially those with greater resources."}
+  ]}
+]}
+```

@@ -1,0 +1,21 @@
+Read the C07 batch file. Intangible assets has two items at strength 2. Cost advantage has one item at strength 1. The other pillars have no supporting quotes, and two counter statements are included.
+
+```json
+{"batch": "C07", "results": [
+ {"case_id": "C07", "accession": "0001193125-26-051305", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "The Company believes that these trade names, service marks and trademarks are important to the merchandising strategy."},
+     {"strength": 2, "quote": "The Company owns a number of trade names, service marks and trademarks"}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 1, "quote": "The Company believes that chains of automotive parts stores that, like the Company, have multiple locations in one or more markets, have competitive advantages in customer service, marketing, inventory selection, purchasing and distribution"}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "the Company believes it is well-positioned to meet a broad range of customer needs in a highly fragmented industry"},
+   {"pillar": "switching_costs", "quote": "The principal methods of competition in the business include brand recognition, customer service, product offerings, availability, quality, service with speed, price and store location."}
+  ]}
+]}
+```

@@ -1,0 +1,12 @@
+Intangible assets scores 2 and switching costs 1, both on brand and loyalty-program language. Cost advantage scores 1 on a scale mention without a stated cost benefit. Network effect and efficient scale score 0.
+
+```json
+{"batch": "C18", "results": [
+ {"case_id": "C18", "accession": "0001628280-26-021721", "pillars": {
+   "intangible_assets": {"score": 2, "quote": "Our brands, trademarks and other intellectual property (including nameplates and private brands) are important components of our competitive position."},
+   "switching_costs": {"score": 1, "quote": "We maintain distinct customer loyalty programs designed to drive customer retention, engagement and omnichannel shopping behavior."},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 1, "quote": "The Company considers its relationships with its suppliers to be good and actively leverages its scale as a multi-brand, multi-category and multi-channel retailer to manage and support its vendor relationships."},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

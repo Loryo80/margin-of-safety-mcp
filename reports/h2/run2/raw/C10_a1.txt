@@ -1,0 +1,12 @@
+Intangible assets scores 2 on the Intellectual Property paragraph. The other four pillars score 0: the text says the industry has "no single dominant producer" and gives no switching-cost, network, or cost-advantage evidence for Ford.
+
+```json
+{"batch": "C10", "results": [
+ {"case_id": "C10", "accession": "0000037996-26-000015", "pillars": {
+   "intangible_assets": {"score": 2, "quote": "We own or hold licenses to use numerous patents, trade secrets, copyrights, and trademarks on a global basis."},
+   "switching_costs": {"score": 0, "quote": ""},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 0, "quote": ""},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

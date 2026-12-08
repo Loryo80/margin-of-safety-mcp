@@ -1,0 +1,42 @@
+{
+ "SMOKE1": {
+  "sha256": "03e0f8ea1e19fcbb8de6f2a479d0b4efc07dc06cd55567680cb9d880bd0d81a3",
+  "chars": 849,
+  "final_reply": true
+ },
+ "SMOKE2": {
+  "sha256": "67b995171e592fd5f73055749016c09648413fc0c40dcc491f8a3a0f96c803e9",
+  "chars": 2223,
+  "final_reply": true
+ },
+ "SMOKE3_a1": {
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "chars": 0,
+  "final_reply": false
+ },
+ "SMOKE3_a2": {
+  "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  "chars": 0,
+  "final_reply": false
+ },
+ "SMOKE3_a3": {
+  "sha256": "d20417b733acf3c485345b5269e2a8efc8346487943db90a519efe312ad67800",
+  "chars": 3128,
+  "final_reply": true,
+  "seat_sha256": "fffb9dc82435b783b92bbf0621dbba8fe92b60f84bffbec6e1b518c190b9f11b",
+  "contract_violations": [],
+  "tool_uses": [
+   [
+    "Read",
+    true
+   ]
+  ],
+  "facts": 12,
+  "verified_by_category": {
+   "governance_control": 5,
+   "compensation_alignment": 4,
+   "related_party": 3
+  },
+  "invalid": 0
+ }
+}

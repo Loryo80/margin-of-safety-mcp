@@ -1,0 +1,22 @@
+Best Buy's Item 1 gives weak evidence: trademark and patent statements, and one general economies-of-scale sentence. It has no switching-cost, network-effect, or efficient-scale evidence.
+
+```json
+{"batch": "D27", "results": [
+ {"case_id": "D27", "accession": "0000764478-26-000009", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "We have secured domestic and international trademark and service mark registrations for many of our brands."},
+     {"strength": 2, "quote": "We own or have the right to use valuable intellectual property such as trademarks, service marks and trade names"},
+     {"strength": 1, "quote": "We have also secured patents for many of our inventions."}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 2, "quote": "In order to allow this, we are focused on maintaining efficient operations and leveraging the economies of scale available to us through our global vendor partnerships."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "cost_advantage", "quote": "Some of our competitors have lower cost operating structures and seek to compete for sales primarily on price."},
+   {"pillar": "efficient_scale", "quote": "Our competitors are primarily multi-channel retailers, e-commerce businesses, technology service providers, traditional store-based retailers, vendors and mobile network carriers who offer their products and services directly to customers."}
+  ]}
+]}
+```

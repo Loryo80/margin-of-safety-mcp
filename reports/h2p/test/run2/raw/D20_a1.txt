@@ -1,0 +1,26 @@
+Read the D20 batch (Intuit FY2026 Item 1). The text gives clear evidence on intangibles and some on network and switching, but no quantified or explicit cost or efficient-scale advantage, so those pillars are empty.
+
+```json
+{"batch": "D20", "results": [
+ {"case_id": "D20", "accession": "0000896878-26-000037", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "We hold a growing patent portfolio that we believe is important to Intuit’s overall competitive advantage, although we are not materially dependent on any one patent or particular group of patents in our portfolio at this time."},
+     {"strength": 2, "quote": "We also have a number of registered trademarks that include Intuit, QuickBooks, Lacerte, TurboTax, QB, ProSeries, ProConnect, Credit Karma, and Mailchimp."}
+   ],
+   "switching_costs": [
+     {"strength": 1, "quote": "Through seamless onboarding and automated transaction reconciliation, our payment processing solutions are deeply integrated into our QuickBooks Online, Desktop, and Intuit Enterprise Suite offerings."}
+   ],
+   "network_effect": [
+     {"strength": 1, "quote": "To enable our large network of accountants, we offer memberships to the QuickBooks ProAdvisor program, which provides accountants with access to QuickBooks Online Accountant, technical support, training, product certification, marketing tools, and discounts on Intuit products and services."},
+     {"strength": 1, "quote": "QuickBooks Online is an open platform, enabling third-party developers to create online and mobile applications that integrate with our offering."}
+   ],
+   "cost_advantage": [],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "We face intense competition in all aspects of our businesses across all of our offerings."},
+   {"pillar": "efficient_scale", "quote": "Competition is rapidly evolving, fragmented, and involves complex interdependencies with many businesses."},
+   {"pillar": "intangible_assets", "quote": "These competitors may also have greater technical, marketing, and other resources, greater brand recognition, larger installed bases of customers, or well-established relationships with our current and potential customers and partners."},
+   {"pillar": "efficient_scale", "quote": "Advances in new and evolving technologies, including AI, may further accelerate these changes by lowering barriers to entry"}
+  ]}
+]}
+```

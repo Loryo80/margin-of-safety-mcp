@@ -1,0 +1,27 @@
+Batch C13 is read. Intuitive's own statements support intangible assets, switching costs and a weak network-data point. Cost advantage and efficient scale have no qualifying self-attributed statements in the text.
+
+```json
+{"batch": "C13", "results": [
+ {"case_id": "C13", "accession": "0001035267-26-000010", "evidence": {
+   "intangible_assets": [
+     {"strength": 3, "quote": "As of December 31, 2025, we owned more than 5,600 patents granted and still in force and more than 2,500 patents pending worldwide."},
+     {"strength": 2, "quote": "We also have exclusive and non-exclusive patent licenses with various third parties to supplement our own robust patent portfolio."},
+     {"strength": 2, "quote": "In 2019, the FDA cleared our Ion endoluminal system, which is a flexible, robotic-assisted, catheter-based platform"}
+   ],
+   "switching_costs": [
+     {"strength": 2, "quote": "A programmed memory chip inside each instrument performs several functions that help determine how the da Vinci surgical system and instruments work together."},
+     {"strength": 1, "quote": "Our customers place orders to replenish their supplies of instruments and accessories on a regular basis."}
+   ],
+   "network_effect": [
+     {"strength": 1, "quote": "Data that powers our digital solutions comes from our vast network of connected surgical systems."}
+   ],
+   "cost_advantage": [],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "We also face competition from several companies that have introduced or are developing new approaches and MIS products."},
+   {"pillar": "cost_advantage", "quote": "Our revenues may be reduced due to pricing pressure if our competitors develop and market products that are more effective or less expensive than our products."},
+   {"pillar": "switching_costs", "quote": "Our revenues may be adversely impacted as our competitors announce their intent to enter our geographic markets and as our customers anticipate the availability of competing products."},
+   {"pillar": "cost_advantage", "quote": "We may not be able to maintain or improve our competitive position against current or potential competitors, especially those with greater resources."}
+  ]}
+]}
+```

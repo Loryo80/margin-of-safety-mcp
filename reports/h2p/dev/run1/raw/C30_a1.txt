@@ -1,0 +1,25 @@
+Read the C30 batch file. Evidence is thin for four of the five pillars, so I left those empty rather than stretch the text.
+
+```json
+{"batch": "C30", "results": [
+ {"case_id": "C30", "accession": "0000018230-26-000008", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "Caterpillar Insurance Company is licensed to conduct property and casualty insurance business in 50 states, the District of Columbia and Guam"},
+     {"strength": 2, "quote": "The agreement further grants the dealer a non-exclusive license to use the company’s trademarks, service marks and brand names."},
+     {"strength": 1, "quote": "We own a number of patents and trademarks, which have been obtained over a period of years and relate to the products we manufacture and the services we provide."}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 1, "quote": "We believe our ability to control the integration and design of key machine components and innovative technologies represents a competitive advantage."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "switching_costs", "quote": "These sales and service agreements are terminable at will by either party primarily upon 90 days written notice."},
+   {"pillar": "intangible_assets", "quote": "We do not regard our business as being dependent upon any single patent or group of patents."},
+   {"pillar": "cost_advantage", "quote": "Outside the United States, certain competitors enjoy competitive advantages inherent to operating in their home countries or regions."},
+   {"pillar": "efficient_scale", "quote": "Caterpillar products and services are sold worldwide into a variety of highly competitive markets."},
+   {"pillar": "switching_costs", "quote": "In some developing markets, customers often prioritize purchase price in making their investment decisions."}
+  ]}
+]}
+```

@@ -1,0 +1,12 @@
+Grades: intangible_assets 3, switching_costs 1, network_effect 0, cost_advantage 2, efficient_scale 0.
+
+```json
+{"batch": "C12", "results": [
+ {"case_id": "C12", "accession": "0000916365-26-000014", "pillars": {
+   "intangible_assets": {"score": 3, "quote": "Our Owned Brands and Exclusive Product Categories, collectively, represented approximately 30%, 29%, and 29% of our total sales"},
+   "switching_costs": {"score": 1, "quote": "We believe this commitment to customer service promotes strong customer loyalty through personalized experiences"},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 2, "quote": "We select the locations of our distribution facilities in an effort to minimize logistics costs and optimize the distance from distribution facilities to our stores."},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

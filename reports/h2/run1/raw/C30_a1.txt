@@ -1,0 +1,12 @@
+Caterpillar scores low on most pillars: patents and sourcing are the only items with any support, and both are generic. Intangible assets 1, cost advantage 1, the other three 0.
+
+```json
+{"batch": "C30", "results": [
+ {"case_id": "C30", "accession": "0000018230-26-000008", "pillars": {
+   "intangible_assets": {"score": 1, "quote": "We own a number of patents and trademarks, which have been obtained over a period of years and relate to the products we manufacture and the services we provide."},
+   "switching_costs": {"score": 0, "quote": ""},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 1, "quote": "We maintain global strategic sourcing models to meet our global facilities’ production needs while building long-term supplier relationships and leveraging enterprise spend."},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

@@ -1,0 +1,12 @@
+Grades for C12 (Tractor Supply): intangible_assets 2, switching_costs 1, network_effect 0, cost_advantage 1, efficient_scale 0.
+
+```json
+{"batch": "C12", "results": [
+ {"case_id": "C12", "accession": "0000916365-26-000014", "pillars": {
+   "intangible_assets": {"score": 2, "quote": "We consider these service marks, and the accompanying goodwill and name recognition, to be valuable assets of our business."},
+   "switching_costs": {"score": 1, "quote": "our Neighbor’s Club loyalty program continues to drive strong customer engagement"},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 1, "quote": "We select the locations of our distribution facilities in an effort to minimize logistics costs and optimize the distance from distribution facilities to our stores."},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

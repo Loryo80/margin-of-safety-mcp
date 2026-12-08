@@ -1,0 +1,22 @@
+I read the C07 batch file and graded the statements in its Item 1 text. Intangible assets and cost advantage have a few statements each, and the text gives nothing for switching costs, network effect or efficient scale. The fragmented-market and competitor statements are listed as counter-evidence against efficient scale.
+
+```json
+{"batch": "C07", "results": [
+ {"case_id": "C07", "accession": "0001193125-26-051305", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "For the DieHard® brand, the Company owns the right to sell batteries and to extend the DieHard® brand into other automotive and vehicular categories."},
+     {"strength": 2, "quote": "The Company owns a number of trade names, service marks and trademarks, including"},
+     {"strength": 1, "quote": "The Company believes that these trade names, service marks and trademarks are important to the merchandising strategy."}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 1, "quote": "The Company’s purchasing strategy involves negotiating agreements with vendors to purchase merchandise over a specified period"}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "the Company believes it is well-positioned to meet a broad range of customer needs in a highly fragmented industry."},
+   {"pillar": "efficient_scale", "quote": "The Company’s primary competitors are (i) both national and regional chains of automotive parts stores, including AutoZone, Inc., NAPA, O’Reilly Automotive, Inc."}
+  ]}
+]}
+```

@@ -1,0 +1,17 @@
+The Item 1 text gives thin evidence for this batch: one trademark statement, one loyalty-rewards line and one centralisation line support the pillars, and the text describes numerous competitors. Network effect and efficient scale have no supporting quotes.
+
+```json
+{"batch": "D11", "results": [
+ {"case_id": "D11", "accession": "0000028917-26-000006", "evidence": {
+   "intangible_assets": [{"strength": 2, "quote": "We have made a significant investment in our trademark and license portfolio, in terms of design function, advertising, quality control and quick response to market trends in a quality manufacturing environment."}],
+   "switching_costs": [{"strength": 1, "quote": "Customers who open accounts are rewarded with discounts on future purchases."}],
+   "network_effect": [],
+   "cost_advantage": [{"strength": 1, "quote": "Our back office sales support functions, such as accounting, product development, store planning and information technology, are also centralized."}],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "Although we are a large regional department store, we have numerous competitors at the national and local level that compete with our individual stores"},
+   {"pillar": "efficient_scale", "quote": "Our retail merchandise business is conducted under highly competitive conditions."},
+   {"pillar": "switching_costs", "quote": "Other retailers may compete for customers on some or all of these factors, or on other factors, and may be perceived by some potential customers as being better aligned with their particular preferences."}
+  ]}
+]}
+```

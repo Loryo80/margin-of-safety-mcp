@@ -1,0 +1,12 @@
+Grades: intangible_assets 2, switching_costs 1, network_effect 1, cost_advantage 0, efficient_scale 1. The text gives no cost-advantage claim for Visa itself, and its claims about scale and rank are not framed as one-or-few-provider markets.
+
+```json
+{"batch": "C26", "results": [
+ {"case_id": "C26", "accession": "0001403161-26-000134", "pillars": {
+   "intangible_assets": {"score": 2, "quote": "Additionally, we own many patents and patent applications related to our business and continue to pursue patents in emerging technologies"},
+   "switching_costs": {"score": 1, "quote": "We continue to integrate Visa payment capabilities into enterprise software platforms and workflows, helping businesses automate processes, streamline payments and reconciliation processes and unlock new payment flows."},
+   "network_effect": {"score": 1, "quote": "We believe this scale and reach will continue to drive innovative forms of commerce"},
+   "cost_advantage": {"score": 0, "quote": ""},
+   "efficient_scale": {"score": 1, "quote": "Based on available data, Visa is one of the largest retail electronic funds transfer networks used throughout the world."}}}
+]}
+```

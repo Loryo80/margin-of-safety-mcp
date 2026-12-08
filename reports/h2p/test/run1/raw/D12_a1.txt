@@ -1,0 +1,25 @@
+The text supports four pillars: network effect, switching costs, cost advantage and efficient scale. It shows some intangible-asset evidence (licence requirement, patents) and no counter-evidence.
+
+```json
+{"batch": "D12", "results": [
+ {"case_id": "D12", "accession": "0000000000-26-000104", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "We hold 340 issued patents covering settlement, fraud screening and message routing technology."},
+     {"strength": 2, "quote": "Interbank clearing in each country we serve requires a licence from the national central bank."}
+   ],
+   "switching_costs": [
+     {"strength": 2, "quote": "Connecting to a clearing network requires a bank to rebuild its core payment interfaces, reconciliation procedures and liquidity management processes; members that have evaluated a migration have estimated the work at 18 to 24 months."},
+     {"strength": 2, "quote": "more than 97% of members whose agreements expired in 2025 renewed them"}
+   ],
+   "network_effect": [
+     {"strength": 3, "quote": "Each additional member increases the number of counterparties that every existing member can reach through a single connection, and member banks cite this reach as the principal reason they join and remain on our network."}
+   ],
+   "cost_advantage": [
+     {"strength": 3, "quote": "As our volumes doubled between 2018 and 2025, our average cost per transaction declined by approximately 40%, and we believe our cost per transaction is the lowest of the licensed operators in our markets."}
+   ],
+   "efficient_scale": [
+     {"strength": 3, "quote": "Only two clearing operators hold such licences in four of our five countries, and we are the sole licensed operator in the fifth."}
+   ]},
+  "counter": []}
+]}
+```

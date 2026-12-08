@@ -1,0 +1,31 @@
+Evidence extracted from D22 (C.H. Robinson, accession 0001043277-26-000009). The intangible and switching-cost items are the strongest; the text gives no efficient-scale statement, so that pillar is empty.
+
+```json
+{"batch": "D22", "results": [
+ {"case_id": "D22", "accession": "0001043277-26-000009", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "we have numerous registered trademarks, trade names, and logos in the United States and internationally"},
+     {"strength": 2, "quote": "are licensed by the U.S. Department of Transportation"},
+     {"strength": 2, "quote": "We operate as a U.S. Department of Homeland Security certified IAC, providing air freight services"}
+   ],
+   "switching_costs": [
+     {"strength": 2, "quote": "Navisphere is also integrated into 44 third-party transportation management systems and/or enterprise resource planning systems"},
+     {"strength": 2, "quote": "Most of our global network operates on Navisphere, using it to match customer needs with supplier capabilities"}
+   ],
+   "network_effect": [
+     {"strength": 1, "quote": "Our proprietary technology connects 75,000 customers and 450,000 contract carriers"}
+   ],
+   "cost_advantage": [
+     {"strength": 2, "quote": "Our customers leverage our significant capacity, broad procurement options, global data insights, and substantial shipment volumes for better efficiency, service, and marketplace advantages"},
+     {"strength": 2, "quote": "these proprietary data science models serve to optimize our purchasing of shipping capacity and the price we offer our customers"}
+   ],
+   "efficient_scale": []
+  },
+  "counter": [
+   {"pillar": "switching_costs", "quote": "Most of our contractual rate commitments are for one year or less and allow for renegotiation"},
+   {"pillar": "efficient_scale", "quote": "The transportation services industry is highly competitive and fragmented"},
+   {"pillar": "cost_advantage", "quote": "We often compete with respect to price, scope of services, or a combination thereof"}
+  ]
+ }
+]}
+```

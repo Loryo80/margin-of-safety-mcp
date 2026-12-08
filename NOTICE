@@ -1,0 +1,34 @@
+Margin of Safety (margin-of-safety-mcp)
+Copyright (c) 2026 Loryo80. Code licensed under the MIT License (see LICENSE).
+
+The code is MIT-licensed. The data it reads, and the data files listed below, are not:
+each keeps the terms of its source.
+
+FRED (Federal Reserve Economic Data)
+  Macro series are downloaded at run time from FRED, Federal Reserve Bank of St. Louis.
+  Each series belongs to its original source (for example the Board of Governors of the
+  Federal Reserve System, the U.S. Bureau of Labor Statistics, the U.S. Bureau of Economic
+  Analysis). When you reuse a series, cite FRED and that source.
+  Terms of use: https://fred.stlouisfed.org/legal/terms/
+  Some series (ICE BofA indices, SOFR) carry their owner's license; the server serves them
+  only when the operator sets VM_ALLOW_LICENSED_SERIES=1 after checking those terms.
+
+SEC EDGAR
+  Filings and XBRL financial data are public data from the U.S. Securities and Exchange
+  Commission (EDGAR), downloaded at run time under the SEC fair-access rules (a declared
+  User-Agent and a limited request rate).
+
+Alpaca
+  Market prices are fetched at run time from Alpaca with each user's own keys, under that
+  user's own Alpaca agreement. No raw price series is distributed with this project.
+  docs/REGISTER.md contains research summaries computed from prices obtained through the
+  author's Alpaca account (returns, ratios and market-cap based figures).
+
+Wikipedia
+  reports/preh4/excluded_sp500.json (the SEC CIKs excluded as S&P 500 members) is derived
+  from the Wikipedia article "List of S&P 500 companies"
+  (https://en.wikipedia.org/wiki/List_of_S%26P_500_companies), by Wikipedia contributors,
+  licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). That file
+  is distributed under the same license; the source wikitext itself is not distributed.
+
+Not affiliated with the SEC, the Federal Reserve Bank of St. Louis, Alpaca or Wikipedia.

@@ -1,0 +1,12 @@
+Grades: intangible_assets 2, switching_costs 0, network_effect 0, cost_advantage 1, efficient_scale 1.
+
+```json
+{"batch": "C27", "results": [
+ {"case_id": "C27", "accession": "0001193125-26-057025", "pillars": {
+   "intangible_assets": {"score": 2, "quote": "The Peterbilt, Kenworth and DAF nameplates are recognized internationally and play an important role in the marketing"},
+   "switching_costs": {"score": 0, "quote": ""},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 1, "quote": "The Company maintains rigorous control of selling, general and administrative (SG&A) expenses and seeks to minimize such costs."},
+   "efficient_scale": {"score": 1, "quote": "There are four principal competitors in the U.S. and Canada commercial truck market."}}}
+]}
+```

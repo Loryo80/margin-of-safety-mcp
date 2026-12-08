@@ -1,0 +1,22 @@
+Ford's Item 1 gives only generic intellectual-property statements for the evidence side, so two intangible-asset items are the only evidence. The counter side draws on several explicit statements that the industry is competitive and that customers can easily replace vehicles.
+
+```json
+{"batch": "C10", "results": [
+ {"case_id": "C10", "accession": "0000037996-26-000015", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "We own or hold licenses to use numerous patents, trade secrets, copyrights, and trademarks on a global basis."},
+     {"strength": 2, "quote": "We also own numerous trademarks and service marks that contribute to the identity and recognition of our Company and its products and services globally."}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "The worldwide automotive industry consists of many producers, with no single dominant producer."},
+   {"pillar": "switching_costs", "quote": "Vehicles are durable goods, and consumers and businesses have latitude in determining whether and when to replace an existing vehicle."},
+   {"pillar": "intangible_assets", "quote": "we do not believe that our business would be materially affected by the expiration of any particular intellectual property right"},
+   {"pillar": "cost_advantage", "quote": "our industry has historically had a very competitive pricing environment, driven in part by excess capacity."},
+   {"pillar": "efficient_scale", "quote": "the automotive industry is a highly competitive business that has a wide and growing variety of product and service offerings from a growing number of manufacturers."}
+  ]}
+]}
+```

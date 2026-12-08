@@ -1,0 +1,12 @@
+Grades: intangible_assets 2, switching_costs 1, network_effect 0, cost_advantage 1, efficient_scale 1. Network effect is 0 because the only network language is industry-general, and the efficient-scale quote describes slot limits that restrict all carriers rather than a market that supports few providers.
+
+```json
+{"batch": "C19", "results": [
+ {"case_id": "C19", "accession": "0000006201-26-000014", "pillars": {
+   "intangible_assets": {"score": 2, "quote": "The AAdvantage program in general, and our co-branded credit card programs in particular, are material assets of our business and have become increasingly important to our company over time."},
+   "switching_costs": {"score": 1, "quote": "Status members can enjoy additional travel benefits of the AAdvantage program, including complimentary upgrades, checked bags, and Preferred and Main Cabin Extra seats, as well as priority check-in, security, boarding and baggage delivery when traveling on American, American Eagle, any oneworld Alliance airline or select partner airlines."},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 1, "quote": "We achieved fuel savings through initiatives including flight optimization systems and programs to reduce on-the-ground fuel use."},
+   "efficient_scale": {"score": 1, "quote": "Operations at three major domestic airports we serve (John F. Kennedy International Airport (JFK) and LaGuardia Airport (LGA) in New York City, and Ronald Reagan Washington National Airport (DCA) near Washington, D.C.) and many foreign airports we serve (including LHR) are regulated by governmental entities through allocations of slots or similar regulatory mechanisms that limit the rights of carriers to conduct operations at those airports."}}}
+]}
+```

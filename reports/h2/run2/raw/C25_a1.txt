@@ -1,0 +1,12 @@
+Only the Item 1 text in the batch file was used. Grades: intangible_assets 1, efficient_scale 2, the other three 0.
+
+```json
+{"batch": "C25", "results": [
+ {"case_id": "C25", "accession": "0000100885-26-000037", "pillars": {
+   "intangible_assets": {"score": 1, "quote": "We were the first railroad in the U.S. to be named a partner in CBP’s Customs-Trade Partnership Against Terrorism"},
+   "switching_costs": {"score": 0, "quote": ""},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 0, "quote": ""},
+   "efficient_scale": {"score": 2, "quote": "is the only railroad serving all six major Mexico gateways"}}}
+]}
+```

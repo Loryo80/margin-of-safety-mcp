@@ -1,0 +1,26 @@
+Evidence extracted for D06 (JetBlue). Switching costs and efficient scale have no qualifying evidence in the text, so those lists are empty.
+
+```json
+{"batch": "D06", "results": [
+ {"case_id": "D06", "accession": "0001158463-26-000007", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "We believe our brand continues to be one of our most valuable assets, reflecting our reputation as a safe, reliable, and high-value airline."},
+     {"strength": 2, "quote": "We believe we are operating in compliance with DOT, FAA, TSA, CBP, and applicable international regulations and hold all necessary operating and airworthiness authorizations and certificates."}
+   ],
+   "switching_costs": [],
+   "network_effect": [
+     {"strength": 1, "quote": "We have various agreements with other loyalty partners, including financial institutions, hotels, car rental companies and other airlines, that allow their customers to earn TrueBlue® points across programs."}
+   ],
+   "cost_advantage": [
+     {"strength": 2, "quote": "Our cost advantage relative to some of our competitors was due to, among other factors, high aircraft utilization, new and efficient aircraft, relatively low distribution costs, and a productive workforce."},
+     {"strength": 2, "quote": "Historically, our cost structure has allowed us to price fares lower than many of our competitors."}
+   ],
+   "efficient_scale": [
+     {"strength": 1, "quote": "Additionally, we have slots at Westchester County Airport, which is governed by unique local ordinances not subject to federal regulation as well as international destinations."}
+   ]},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "The U.S. airline industry is extremely competitive and challenging, and results are often volatile."},
+   {"pillar": "cost_advantage", "quote": "Due to post-pandemic labor shortages and subsequent collective bargaining agreement renewals, labor costs across the industry have increased significantly."}
+  ]}
+]}
+```

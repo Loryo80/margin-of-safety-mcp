@@ -1,0 +1,12 @@
+Intangible assets scores 3 on the 5,600+ granted patents figure. Switching costs scores 1 on the training pathways, a minor point the text does not frame as lock-in. The other three pillars score 0 because the text states no advantage for them.
+
+```json
+{"batch": "C13", "results": [
+ {"case_id": "C13", "accession": "0001035267-26-000010", "pillars": {
+   "intangible_assets": {"score": 3, "quote": "As of December 31, 2025, we owned more than 5,600 patents granted and still in force and more than 2,500 patents pending worldwide."},
+   "switching_costs": {"score": 1, "quote": "Intuitive’s training pathways provide a systematic learning journey that helps customers build technical proficiency."},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 0, "quote": ""},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

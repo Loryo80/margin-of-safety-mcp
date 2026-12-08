@@ -1,0 +1,28 @@
+# Changelog
+
+All notable changes to this project are listed here. Versions follow
+[Semantic Versioning](https://semver.org/).
+
+## [Unreleased]
+
+## [0.1.0] - 2026-12-08
+
+First public release (matches `pyproject.toml` and `server.json`).
+
+### Added
+
+- `margin-of-safety-mcp`: read-only MCP server (stdio) with 11 tools: `vm_version`,
+  `vm_selftest`, `vm_company`, `vm_financials`, `vm_valuation`, `vm_filings`, `vm_insiders`,
+  `vm_holdings_13f`, `vm_macro`, `vm_passages`, `vm_check_quote`.
+- `vm_valuation` accepts `market_cap` or `price` instead of Alpaca prices (split guard on the
+  share count); `vm_financials` and `vm_valuation` warn on financial-sector issuers (SIC 6000-6799).
+- Prompt `buffett_review` and resource `vm://grid` (frozen Buffett grid).
+- Per-call credentials (`SEC_USER_AGENT`, `FRED_API_KEY`, `ALPACA_API_KEY`,
+  `ALPACA_SECRET_KEY`); no credential value in any response, log or error (the server log
+  masks known values and keeps `httpx`/`httpcore` at WARNING, even with `VM_LOG_LEVEL=DEBUG`).
+- `vm_valuation` tells missing Alpaca keys (`missing_price_credentials`) from configured keys
+  that Alpaca refused (`price_credentials_refused`).
+- Default cache in the system user cache directory when `VALUE_MACHINE_CACHE` is not set.
+- `LICENSE` (MIT), `NOTICE` (data sources and their terms), this changelog, and a guard
+  (`scripts/public_guard.py`) against personal paths, real e-mail addresses and old project
+  names in published files.

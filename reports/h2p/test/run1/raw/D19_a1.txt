@@ -1,0 +1,17 @@
+Read D19 (Dollar General, accession 0001104659-26-032325). Evidence is thin: intangibles rest on trademark registrations, cost on its low-cost operating approach, and efficient scale on small markets. No network-effect evidence appears in the text.
+
+```json
+{"batch": "D19", "results": [
+ {"case_id": "D19", "accession": "0001104659-26-032325", "evidence": {
+   "intangible_assets": [{"strength": 2, "quote": "We own marks that are registered with the United States Patent and Trademark Office and are protected under applicable intellectual property laws"}, {"strength": 1, "quote": "Our trademark registrations have various expiration dates; however, assuming that the trademark registrations are properly renewed, they have a perpetual duration."}],
+   "switching_costs": [{"strength": 1, "quote": "Our convenient hours and broad merchandise offering allow our customers to fulfill their requirements for basic goods and minimize their need to shop elsewhere."}],
+   "network_effect": [],
+   "cost_advantage": [{"strength": 2, "quote": "Purchasing large volumes of merchandise within our focused assortment in each merchandise category allows us to keep our average product costs low"}, {"strength": 2, "quote": "Our stores generally feature a low-cost, no frills building with limited capital requirements, a low operating cost approach, and a focused merchandise offering"}, {"strength": 2, "quote": "We are able to maintain competitive prices due in part to our low-cost operating approach and the relatively limited assortment of products offered."}],
+   "efficient_scale": [{"strength": 2, "quote": "We believe our ability to effectively deliver both value and convenience allows us to succeed in small markets with limited shopping alternatives"}, {"strength": 1, "quote": "approximately 80% of our stores are located in towns of 20,000 or fewer people"}]},
+  "counter": [
+   {"pillar": "cost_advantage", "quote": "Certain of our competitors have greater financial, distribution, marketing and other resources than we do"},
+   {"pillar": "efficient_scale", "quote": "We operate in the basic discount consumer goods market, which is highly competitive with respect to price, customers, store location, merchandise quality"},
+   {"pillar": "efficient_scale", "quote": "Competition is intense and we believe it will continue to be so, with certain competitors reducing their store locations"}
+  ]}
+]}
+```

@@ -1,0 +1,12 @@
+Intangible assets 2, switching costs 1, cost advantage 2; network effect and efficient scale are 0 because the text shows neither.
+
+```json
+{"batch": "C14", "results": [
+ {"case_id": "C14", "accession": "0001657853-26-000008", "pillars": {
+   "intangible_assets": {"score": 2, "quote": "We are one of the largest worldwide vehicle rental companies and our Hertz brand name is among the most recognized globally."},
+   "switching_costs": {"score": 1, "quote": "Our Hertz Gold+ program offers three elite membership tiers that provide more frequent renters the opportunity to earn additional reward points and vehicle upgrades."},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 2, "quote": "We achieve synergies across our brands by, among other things, utilizing a single fleet and fleet management team and, where applicable, combined vehicle maintenance, vehicle cleaning and back office functions."},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

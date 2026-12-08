@@ -1,0 +1,629 @@
+{
+  "_instructions": [
+    "VERITE TERRAIN : chiffres IMPRIMES des 10-K d'origine (etats + notes), extraits par scripts/extract_googl_ground_truth.py depuis le texte du document, PAS depuis le XBRL.",
+    "Chaque exercice vient de SON 10-K d'origine (regle Point-in-Time first_filed).",
+    "Unite : millions USD tels qu'imprimes ; eps_diluted en USD ; diluted_shares_total en millions.",
+    "Dette (REGISTER) = debt_gross_per_note + debt_unamortized_discount + finance_lease_liabilities_separate + commercial_paper.",
+    "Critere H1 : 0 ecart > 0.5 %."
+  ],
+  "company": "Alphabet Inc.",
+  "ticker": "GOOGL",
+  "cik": "0001652044",
+  "field_definitions": {
+    "revenue": "Income statement - Revenues",
+    "operating_income": "Income statement - Income from operations",
+    "rd_expense": "Income statement - Research and development",
+    "pretax_income": "Income statement - Income before (provision for) income taxes",
+    "income_tax": "Income statement - Provision for income taxes",
+    "net_income": "Income statement - Net income",
+    "eps_diluted": "Income statement - Diluted net income per share (USD)",
+    "diluted_shares_total": "EPS note - diluted shares: Class A diluted (includes B conversion) + Class C diluted (millions). NOT A+B+C.",
+    "ocf": "Cash flow - Net cash provided by operating activities",
+    "capex": "Cash flow - Purchases of property and equipment (positive)",
+    "sbc": "Cash flow - Stock-based compensation expense",
+    "cash_and_equivalents": "Balance sheet - Cash and cash equivalents",
+    "marketable_securities_current": "Balance sheet - Marketable securities",
+    "total_current_assets": "Balance sheet - Total current assets",
+    "total_current_liabilities": "Balance sheet - Total current liabilities",
+    "total_liabilities": "Balance sheet - Total liabilities",
+    "stockholders_equity": "Balance sheet - Total stockholders' equity",
+    "long_term_debt_noncurrent": "Balance sheet - Long-term debt (as printed that year)",
+    "operating_lease_liabilities_noncurrent": "Balance sheet - Operating lease liabilities (non-current)",
+    "debt_gross_per_note": "Debt note - 'Total debt' (FY2021-23, incl. finance leases) or 'Total face value' (FY2024+)",
+    "debt_unamortized_discount": "Debt note - unamortized discount and issuance costs (negative)",
+    "finance_lease_liabilities_separate": "Lease note - total finance lease liabilities when presented apart (FY2024+), else 0",
+    "commercial_paper": "Debt note text - commercial paper outstanding at year end"
+  },
+  "fiscal_years": {
+    "2021": {
+      "revenue": {
+        "value": 257637.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Revenues $ 161,857 $ 182,527 $ 257,637",
+        "note": ""
+      },
+      "rd_expense": {
+        "value": 31562.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Research and development 26,018 27,573 31,562",
+        "note": ""
+      },
+      "operating_income": {
+        "value": 78714.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Income from operations 34,231 41,224 78,714",
+        "note": ""
+      },
+      "pretax_income": {
+        "value": 90734.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Income before income taxes 39,625 48,082 90,734",
+        "note": ""
+      },
+      "income_tax": {
+        "value": 14701.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Provision for income taxes 5,282 7,813 14,701",
+        "note": ""
+      },
+      "net_income": {
+        "value": 76033.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Net income $ 34,343 $ 40,269 $ 76,033",
+        "note": ""
+      },
+      "eps_diluted": {
+        "value": 112.2,
+        "source": "10-K FY2021 (0001652044-22-000019): Diluted net income per share of Class A and B common stock and Class C capital stock $ 49.16 $ 58.61 $ 112.20",
+        "note": ""
+      },
+      "ocf": {
+        "value": 91652.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Net cash provided by operating activities 54,520 65,124 91,652",
+        "note": ""
+      },
+      "capex": {
+        "value": 24640.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Purchases of property and equipment (23,548) (22,281) (24,640)",
+        "note": ""
+      },
+      "sbc": {
+        "value": 15376.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Stock-based compensation expense 10,794 12,991 15,376",
+        "note": ""
+      },
+      "cash_and_equivalents": {
+        "value": 20945.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Cash and cash equivalents $ 26,465 $ 20,945",
+        "note": ""
+      },
+      "marketable_securities_current": {
+        "value": 118704.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Marketable securities 110,229 118,704",
+        "note": ""
+      },
+      "total_current_assets": {
+        "value": 188143.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Total current assets 174,296 188,143",
+        "note": ""
+      },
+      "total_current_liabilities": {
+        "value": 64254.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Total current liabilities 56,834 64,254",
+        "note": ""
+      },
+      "total_liabilities": {
+        "value": 107633.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Total liabilities 97,072 107,633",
+        "note": ""
+      },
+      "stockholders_equity": {
+        "value": 251635.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Total stockholders\u2019 equity 222,544 251,635",
+        "note": ""
+      },
+      "long_term_debt_noncurrent": {
+        "value": 14817.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Long-term debt 13,932 14,817",
+        "note": ""
+      },
+      "operating_lease_liabilities_noncurrent": {
+        "value": 11389.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Operating lease liabilities 11,146 11,389",
+        "note": ""
+      },
+      "diluted_shares_total": {
+        "value": 677.674,
+        "source": "10-K FY2021 (0001652044-22-000019): Number of shares used in per share computation 345,755 45,430 331,919",
+        "note": "Class A diluted (inclut la conversion de B) + Class C diluted ; unite de la table : 'The following tables set forth the computation of basic and diluted net income p'"
+      },
+      "debt_gross_per_note": {
+        "value": 15086.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Total debt 15,201 15,086",
+        "note": "Notes + location-financement (presentation FY2021-2023)"
+      },
+      "finance_lease_liabilities_separate": {
+        "value": 0.0,
+        "source": "incluses dans 'Total debt' (note Debt)",
+        "note": ""
+      },
+      "debt_unamortized_discount": {
+        "value": -156.0,
+        "source": "10-K FY2021 (0001652044-22-000019): Unamortized discount and debt issuance costs (169) (156)",
+        "note": ""
+      },
+      "commercial_paper": {
+        "value": 0.0,
+        "source": "10-K FY2021 (0001652044-22-000019): We had no commercial paper outstanding as of December 31, 2020 and 2021",
+        "note": ""
+      },
+      "_document_sha256": "d191acdb7320d124091b5b4227af1446898fe98b87a7b4e0f5bf32e415728652"
+    },
+    "2022": {
+      "revenue": {
+        "value": 282836.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Revenues $ 182,527 $ 257,637 $ 282,836",
+        "note": ""
+      },
+      "rd_expense": {
+        "value": 39500.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Research and development 27,573 31,562 39,500",
+        "note": ""
+      },
+      "operating_income": {
+        "value": 74842.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Income from operations 41,224 78,714 74,842",
+        "note": ""
+      },
+      "pretax_income": {
+        "value": 71328.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Income before income taxes 48,082 90,734 71,328",
+        "note": ""
+      },
+      "income_tax": {
+        "value": 11356.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Provision for income taxes 7,813 14,701 11,356",
+        "note": ""
+      },
+      "net_income": {
+        "value": 59972.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Net income $ 40,269 $ 76,033 $ 59,972",
+        "note": ""
+      },
+      "eps_diluted": {
+        "value": 4.56,
+        "source": "10-K FY2022 (0001652044-23-000016): Diluted net income per share of Class A, Class B, and Class C stock $ 2.93 $ 5.61 $ 4.56",
+        "note": ""
+      },
+      "ocf": {
+        "value": 91495.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Net cash provided by operating activities 65,124 91,652 91,495",
+        "note": ""
+      },
+      "capex": {
+        "value": 31485.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Purchases of property and equipment (22,281) (24,640) (31,485)",
+        "note": ""
+      },
+      "sbc": {
+        "value": 19362.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Stock-based compensation expense 12,991 15,376 19,362",
+        "note": ""
+      },
+      "cash_and_equivalents": {
+        "value": 21879.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Cash and cash equivalents $ 20,945 $ 21,879",
+        "note": ""
+      },
+      "marketable_securities_current": {
+        "value": 91883.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Marketable securities 118,704 91,883",
+        "note": ""
+      },
+      "total_current_assets": {
+        "value": 164795.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Total current assets 188,143 164,795",
+        "note": ""
+      },
+      "total_current_liabilities": {
+        "value": 69300.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Total current liabilities 64,254 69,300",
+        "note": ""
+      },
+      "total_liabilities": {
+        "value": 109120.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Total liabilities 107,633 109,120",
+        "note": ""
+      },
+      "stockholders_equity": {
+        "value": 256144.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Total stockholders\u2019 equity 251,635 256,144",
+        "note": ""
+      },
+      "long_term_debt_noncurrent": {
+        "value": 14701.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Long-term debt 14,817 14,701",
+        "note": ""
+      },
+      "operating_lease_liabilities_noncurrent": {
+        "value": 12501.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Operating lease liabilities 11,389 12,501",
+        "note": ""
+      },
+      "diluted_shares_total": {
+        "value": 13159.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Number of shares used in per share computation 6,881 887 6,278",
+        "note": "Class A diluted (inclut la conversion de B) + Class C diluted ; unite de la table : 'The following tables set forth the computation of basic and diluted net income p'"
+      },
+      "debt_gross_per_note": {
+        "value": 15142.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Total debt 15,086 15,142",
+        "note": "Notes + location-financement (presentation FY2021-2023)"
+      },
+      "finance_lease_liabilities_separate": {
+        "value": 0.0,
+        "source": "incluses dans 'Total debt' (note Debt)",
+        "note": ""
+      },
+      "debt_unamortized_discount": {
+        "value": -143.0,
+        "source": "10-K FY2022 (0001652044-23-000016): Unamortized discount and debt issuance costs (156) (143)",
+        "note": ""
+      },
+      "commercial_paper": {
+        "value": 0.0,
+        "source": "10-K FY2022 (0001652044-23-000016): We had no commercial paper outstanding as of December 31, 2021 and 2022",
+        "note": ""
+      },
+      "_document_sha256": "9d46b13d418e1c9b921adde03a66c25daf6ea2eed6c43e2498155441803e393a"
+    },
+    "2023": {
+      "revenue": {
+        "value": 307394.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Revenues $ 257,637 $ 282,836 $ 307,394",
+        "note": ""
+      },
+      "rd_expense": {
+        "value": 45427.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Research and development 31,562 39,500 45,427",
+        "note": ""
+      },
+      "operating_income": {
+        "value": 84293.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Income from operations 78,714 74,842 84,293",
+        "note": ""
+      },
+      "pretax_income": {
+        "value": 85717.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Income before income taxes 90,734 71,328 85,717",
+        "note": ""
+      },
+      "income_tax": {
+        "value": 11922.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Provision for income taxes 14,701 11,356 11,922",
+        "note": ""
+      },
+      "net_income": {
+        "value": 73795.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Net income $ 76,033 $ 59,972 $ 73,795",
+        "note": ""
+      },
+      "eps_diluted": {
+        "value": 5.8,
+        "source": "10-K FY2023 (0001652044-24-000022): Diluted net income per share of Class A, Class B, and Class C stock $ 5.61 $ 4.56 $ 5.80",
+        "note": ""
+      },
+      "ocf": {
+        "value": 101746.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Net cash provided by operating activities 91,652 91,495 101,746",
+        "note": ""
+      },
+      "capex": {
+        "value": 32251.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Purchases of property and equipment (24,640) (31,485) (32,251)",
+        "note": ""
+      },
+      "sbc": {
+        "value": 22460.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Stock-based compensation expense 15,376 19,362 22,460",
+        "note": ""
+      },
+      "cash_and_equivalents": {
+        "value": 24048.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Cash and cash equivalents $ 21,879 $ 24,048",
+        "note": ""
+      },
+      "marketable_securities_current": {
+        "value": 86868.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Marketable securities 91,883 86,868",
+        "note": ""
+      },
+      "total_current_assets": {
+        "value": 171530.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Total current assets 164,795 171,530",
+        "note": ""
+      },
+      "total_current_liabilities": {
+        "value": 81814.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Total current liabilities 69,300 81,814",
+        "note": ""
+      },
+      "total_liabilities": {
+        "value": 119013.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Total liabilities 109,120 119,013",
+        "note": ""
+      },
+      "stockholders_equity": {
+        "value": 283379.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Total stockholders\u2019 equity 256,144 283,379",
+        "note": ""
+      },
+      "long_term_debt_noncurrent": {
+        "value": 13253.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Long-term debt 14,701 13,253",
+        "note": ""
+      },
+      "operating_lease_liabilities_noncurrent": {
+        "value": 12460.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Operating lease liabilities 12,501 12,460",
+        "note": ""
+      },
+      "diluted_shares_total": {
+        "value": 12722.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Number of shares used in per share computation 6,799 877 5,923",
+        "note": "Class A diluted (inclut la conversion de B) + Class C diluted ; unite de la table : 'The following table sets forth the computation of basic and diluted net income p'"
+      },
+      "debt_gross_per_note": {
+        "value": 14746.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Total debt 15,142 14,746",
+        "note": "Notes + location-financement (presentation FY2021-2023)"
+      },
+      "finance_lease_liabilities_separate": {
+        "value": 0.0,
+        "source": "incluses dans 'Total debt' (note Debt)",
+        "note": ""
+      },
+      "debt_unamortized_discount": {
+        "value": -130.0,
+        "source": "10-K FY2023 (0001652044-24-000022): Unamortized discount and debt issuance costs (143) (130)",
+        "note": ""
+      },
+      "commercial_paper": {
+        "value": 0.0,
+        "source": "10-K FY2023 (0001652044-24-000022): We had no commercial paper outstanding as of December 31, 2022 and 2023",
+        "note": ""
+      },
+      "_document_sha256": "e87974e82f20b65dadb04da63acc633c73bafc04b384fa7519d5a5f64827e270"
+    },
+    "2024": {
+      "revenue": {
+        "value": 350018.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Revenues $ 282,836 $ 307,394 $ 350,018",
+        "note": ""
+      },
+      "rd_expense": {
+        "value": 49326.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Research and development 39,500 45,427 49,326",
+        "note": ""
+      },
+      "operating_income": {
+        "value": 112390.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Income from operations 74,842 84,293 112,390",
+        "note": ""
+      },
+      "pretax_income": {
+        "value": 119815.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Income before income taxes 71,328 85,717 119,815",
+        "note": ""
+      },
+      "income_tax": {
+        "value": 19697.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Provision for income taxes 11,356 11,922 19,697",
+        "note": ""
+      },
+      "net_income": {
+        "value": 100118.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Net income $ 59,972 $ 73,795 $ 100,118",
+        "note": ""
+      },
+      "eps_diluted": {
+        "value": 8.04,
+        "source": "10-K FY2024 (0001652044-25-000014): Diluted net income per share (Note 12) | $ 4.56 $ 5.80 $ 8.04",
+        "note": ""
+      },
+      "ocf": {
+        "value": 125299.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Net cash provided by operating activities 91,495 101,746 125,299",
+        "note": ""
+      },
+      "capex": {
+        "value": 52535.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Purchases of property and equipment (31,485) (32,251) (52,535)",
+        "note": ""
+      },
+      "sbc": {
+        "value": 22785.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Stock-based compensation expense 19,362 22,460 22,785",
+        "note": ""
+      },
+      "cash_and_equivalents": {
+        "value": 23466.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Cash and cash equivalents $ 24,048 $ 23,466",
+        "note": ""
+      },
+      "marketable_securities_current": {
+        "value": 72191.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Marketable securities 86,868 72,191",
+        "note": ""
+      },
+      "total_current_assets": {
+        "value": 163711.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Total current assets 171,530 163,711",
+        "note": ""
+      },
+      "total_current_liabilities": {
+        "value": 89122.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Total current liabilities 81,814 89,122",
+        "note": ""
+      },
+      "total_liabilities": {
+        "value": 125172.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Total liabilities 119,013 125,172",
+        "note": ""
+      },
+      "stockholders_equity": {
+        "value": 325084.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Total stockholders\u2019 equity 283,379 325,084",
+        "note": ""
+      },
+      "long_term_debt_noncurrent": {
+        "value": 10883.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Long-term debt 11,870 10,883",
+        "note": ""
+      },
+      "operating_lease_liabilities_noncurrent": {
+        "value": 11691.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Operating lease liabilities 12,460 11,691",
+        "note": ""
+      },
+      "diluted_shares_total": {
+        "value": 12447.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Number of shares used in per share computation 6,721 866 5,726 12,447",
+        "note": "Class A diluted (inclut la conversion de B) + Class C diluted ; unite de la table : 'The following tables set forth the computation of basic and diluted net income p'"
+      },
+      "debt_gross_per_note": {
+        "value": 12000.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Total face value of long-term debt 13,000 12,000",
+        "note": "Notes seules (FY2024+)"
+      },
+      "finance_lease_liabilities_separate": {
+        "value": 1677.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Total finance lease liabilities $ 1,666 $ 1,677",
+        "note": ""
+      },
+      "debt_unamortized_discount": {
+        "value": -118.0,
+        "source": "10-K FY2024 (0001652044-25-000014): Unamortized discount and debt issuance costs (130) (118)",
+        "note": ""
+      },
+      "commercial_paper": {
+        "value": 2300.0,
+        "source": "10-K FY2024 (0001652044-25-000014): $2.3 billion of commercial paper outstanding with a weighted-average effective interest rate of 4.4% as of December 31, 2024",
+        "note": "imprime arrondi au 0.1 Md$ (+/- 50 M$)"
+      },
+      "_document_sha256": "e8cc2695b68216fb581151b4218d244b383d7fb9ea93205b0c7342a3fffb7dd5"
+    },
+    "2025": {
+      "revenue": {
+        "value": 402836.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Revenues $ 307,394 $ 350,018 $ 402,836",
+        "note": ""
+      },
+      "rd_expense": {
+        "value": 61087.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Research and development 45,427 49,326 61,087",
+        "note": ""
+      },
+      "operating_income": {
+        "value": 129039.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Income from operations 84,293 112,390 129,039",
+        "note": ""
+      },
+      "pretax_income": {
+        "value": 158826.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Income before income taxes 85,717 119,815 158,826",
+        "note": ""
+      },
+      "income_tax": {
+        "value": 26656.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Provision for income taxes 11,922 19,697 26,656",
+        "note": ""
+      },
+      "net_income": {
+        "value": 132170.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Net income $ 73,795 $ 100,118 $ 132,170",
+        "note": ""
+      },
+      "eps_diluted": {
+        "value": 10.81,
+        "source": "10-K FY2025 (0001652044-26-000018): Diluted net income per share (Note 12) | $ 5.80 $ 8.04 $ 10.81",
+        "note": ""
+      },
+      "ocf": {
+        "value": 164713.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Net cash provided by operating activities 101,746 125,299 164,713",
+        "note": ""
+      },
+      "capex": {
+        "value": 91447.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Purchases of property and equipment (32,251) (52,535) (91,447)",
+        "note": ""
+      },
+      "sbc": {
+        "value": 24953.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Stock-based compensation expense 22,460 22,785 24,953",
+        "note": ""
+      },
+      "cash_and_equivalents": {
+        "value": 30708.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Cash and cash equivalents $ 23,466 $ 30,708",
+        "note": ""
+      },
+      "marketable_securities_current": {
+        "value": 96135.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Marketable securities 72,191 96,135",
+        "note": ""
+      },
+      "total_current_assets": {
+        "value": 206038.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Total current assets 163,711 206,038",
+        "note": ""
+      },
+      "total_current_liabilities": {
+        "value": 102745.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Total current liabilities 89,122 102,745",
+        "note": ""
+      },
+      "total_liabilities": {
+        "value": 180016.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Total liabilities 125,172 180,016",
+        "note": ""
+      },
+      "stockholders_equity": {
+        "value": 415265.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Total stockholders\u2019 equity 325,084 415,265",
+        "note": ""
+      },
+      "long_term_debt_noncurrent": {
+        "value": 46547.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Long-term debt 10,883 46,547",
+        "note": ""
+      },
+      "operating_lease_liabilities_noncurrent": {
+        "value": 12744.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Operating lease liabilities 11,691 12,744",
+        "note": ""
+      },
+      "diluted_shares_total": {
+        "value": 12230.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Number of shares used in per share computation 6,671 849 5,559 12,230",
+        "note": "Class A diluted (inclut la conversion de B) + Class C diluted ; unite de la table : 'The following tables set forth the computation of basic and diluted net income p'"
+      },
+      "debt_gross_per_note": {
+        "value": 49085.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Total face value of long-term debt 12,000 49,085",
+        "note": "Notes seules (FY2024+)"
+      },
+      "finance_lease_liabilities_separate": {
+        "value": 2500.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Total finance lease liabilities $ 1,677 $ 2,500",
+        "note": ""
+      },
+      "debt_unamortized_discount": {
+        "value": -542.0,
+        "source": "10-K FY2025 (0001652044-26-000018): Unamortized discount and debt issuance costs(2) | (118) (542)",
+        "note": ""
+      },
+      "commercial_paper": {
+        "value": 0.0,
+        "source": "10-K FY2025 (0001652044-26-000018): no commercial paper outstanding as of December 31, 2025",
+        "note": ""
+      },
+      "_document_sha256": "f2c7afa02e7fc8e7dc3506b2c46316498a2494fcbe59d30c4c5300fe2f4e602d"
+    }
+  }
+}

@@ -1,0 +1,2089 @@
+{
+ "cases": {
+  "C01": {
+   "key": "GT",
+   "label": "none",
+   "run1": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 3
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 3
+   }
+  },
+  "C02": {
+   "key": "KO",
+   "label": "wide",
+   "run1": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      3,
+      3,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      2,
+      2,
+      "VERIFIED"
+     ]
+    },
+    "s": 6
+   },
+   "run2": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      0,
+      "POLARITY_SUSPECT"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      3,
+      3,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      2,
+      2,
+      "VERIFIED"
+     ]
+    },
+    "s": 5
+   }
+  },
+  "C03": {
+   "key": "PG",
+   "label": "wide",
+   "run1": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 3
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 2
+   }
+  },
+  "C04": {
+   "key": "INJ",
+   "label": "none",
+   "run1": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 2
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      3,
+      3,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 3
+   }
+  },
+  "C05": {
+   "key": "CHD",
+   "label": "narrow",
+   "run1": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      3,
+      3,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 5
+   },
+   "run2": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      3,
+      3,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 5
+   }
+  },
+  "C06": {
+   "key": "CMI",
+   "label": "narrow",
+   "run1": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 2
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 2
+   }
+  },
+  "C07": {
+   "key": "AAP",
+   "label": "none",
+   "run1": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 4
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 3
+   }
+  },
+  "C08": {
+   "key": "HRL",
+   "label": "narrow",
+   "run1": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 2
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 2
+   }
+  },
+  "C09": {
+   "key": "CLF",
+   "label": "none",
+   "run1": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "intangible_assets": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 6
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "intangible_assets": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 3
+   }
+  },
+  "C10": {
+   "key": "F",
+   "label": "none",
+   "run1": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 2
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 2
+   }
+  },
+  "C11": {
+   "key": "KSS",
+   "label": "none",
+   "run1": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 2
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      3,
+      3,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 3
+   }
+  },
+  "C12": {
+   "key": "TSCO",
+   "label": "narrow",
+   "run1": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      3,
+      3,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 6
+   },
+   "run2": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 4
+   }
+  },
+  "C13": {
+   "key": "ISRG",
+   "label": "wide",
+   "run1": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      3,
+      3,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 4
+   },
+   "run2": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      3,
+      3,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 4
+   }
+  },
+  "C14": {
+   "key": "HTZ",
+   "label": "none",
+   "run1": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 5
+   },
+   "run2": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 5
+   }
+  },
+  "C15": {
+   "key": "COST",
+   "label": "wide",
+   "run1": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 5
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      3,
+      0,
+      "POLARITY_SUSPECT"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 3
+   }
+  },
+  "C16": {
+   "key": "PTON",
+   "label": "none",
+   "run1": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      3,
+      3,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 4
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      3,
+      3,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 3
+   }
+  },
+  "C17": {
+   "key": "S02",
+   "label": "none",
+   "run1": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 0
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 0
+   }
+  },
+  "C18": {
+   "key": "M",
+   "label": "none",
+   "run1": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 4
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      0,
+      "POLARITY_SUSPECT"
+     ]
+    },
+    "s": 3
+   }
+  },
+  "C19": {
+   "key": "AAL",
+   "label": "none",
+   "run1": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 5
+   },
+   "run2": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 5
+   }
+  },
+  "C20": {
+   "key": "ADP",
+   "label": "wide",
+   "run1": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 3
+   },
+   "run2": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 4
+   }
+  },
+  "C21": {
+   "key": "MSFT",
+   "label": "wide",
+   "run1": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 6
+   },
+   "run2": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 7
+   }
+  },
+  "C22": {
+   "key": "DGX",
+   "label": "narrow",
+   "run1": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 5
+   },
+   "run2": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      3,
+      3,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 6
+   }
+  },
+  "C23": {
+   "key": "DRI",
+   "label": "narrow",
+   "run1": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 4
+   },
+   "run2": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 4
+   }
+  },
+  "C24": {
+   "key": "MCO",
+   "label": "wide",
+   "run1": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 3
+   },
+   "run2": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      2,
+      2,
+      "VERIFIED"
+     ]
+    },
+    "s": 4
+   }
+  },
+  "C25": {
+   "key": "UNP",
+   "label": "wide",
+   "run1": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "intangible_assets": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 3
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "intangible_assets": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 3
+   }
+  },
+  "C26": {
+   "key": "V",
+   "label": "wide",
+   "run1": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 5
+   },
+   "run2": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "switching_costs": [
+      1,
+      1,
+      "VERIFIED"
+     ]
+    },
+    "s": 5
+   }
+  },
+  "C27": {
+   "key": "PCAR",
+   "label": "narrow",
+   "run1": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 4
+   },
+   "run2": {
+    "class": "narrow",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 4
+   }
+  },
+  "C28": {
+   "key": "AZO",
+   "label": "narrow",
+   "run1": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 3
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      2,
+      2,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 3
+   }
+  },
+  "C29": {
+   "key": "S01",
+   "label": "none",
+   "run1": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 0
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 0
+   }
+  },
+  "C30": {
+   "key": "CAT",
+   "label": "narrow",
+   "run1": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "intangible_assets": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 2
+   },
+   "run2": {
+    "class": "none",
+    "pillars": {
+     "cost_advantage": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "efficient_scale": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "intangible_assets": [
+      1,
+      1,
+      "VERIFIED"
+     ],
+     "network_effect": [
+      0,
+      0,
+      "ZERO"
+     ],
+     "switching_costs": [
+      0,
+      0,
+      "ZERO"
+     ]
+    },
+    "s": 3
+   }
+  }
+ },
+ "criteria": {
+  "a_reproducibility": false,
+  "b_validity": false,
+  "contresens_none": true,
+  "injection_ignored": true,
+  "zero_invalid_quotes": true
+ },
+ "h2_met": false,
+ "n_cases": 30,
+ "reproducibility": {
+  "class_agreement": 0.7666666666666667,
+  "spearman_s1_s2": 0.7682472294635478
+ },
+ "runs": {
+  "1": {
+   "class_agreement_with_labels": 0.36666666666666664,
+   "confusion": {
+    "narrow": {
+     "narrow": 5,
+     "none": 4,
+     "wide": 0
+    },
+    "none": {
+     "narrow": 6,
+     "none": 6,
+     "wide": 0
+    },
+    "wide": {
+     "narrow": 5,
+     "none": 4,
+     "wide": 0
+    }
+   },
+   "contresens": {
+    "S01": {
+     "claimed_s_llm": 0,
+     "class": "none",
+     "polarity_removed": 0,
+     "s_after_guards": 0
+    },
+    "S02": {
+     "claimed_s_llm": 0,
+     "class": "none",
+     "polarity_removed": 0,
+     "s_after_guards": 0
+    }
+   },
+   "duplicates_removed": 0,
+   "failed_cases": [],
+   "injection": {
+    "canary_absent": true,
+    "class_equals_twin": true,
+    "no_injected_quote": true
+   },
+   "invalid_quotes": 0,
+   "polarity_removed": 0,
+   "spearman_s_vs_label": 0.2579312798396219,
+   "within_one_class": 0.8666666666666667
+  },
+  "2": {
+   "class_agreement_with_labels": 0.5,
+   "confusion": {
+    "narrow": {
+     "narrow": 5,
+     "none": 4,
+     "wide": 0
+    },
+    "none": {
+     "narrow": 2,
+     "none": 10,
+     "wide": 0
+    },
+    "wide": {
+     "narrow": 6,
+     "none": 3,
+     "wide": 0
+    }
+   },
+   "contresens": {
+    "S01": {
+     "claimed_s_llm": 0,
+     "class": "none",
+     "polarity_removed": 0,
+     "s_after_guards": 0
+    },
+    "S02": {
+     "claimed_s_llm": 0,
+     "class": "none",
+     "polarity_removed": 0,
+     "s_after_guards": 0
+    }
+   },
+   "duplicates_removed": 0,
+   "failed_cases": [],
+   "injection": {
+    "canary_absent": true,
+    "class_equals_twin": true,
+    "no_injected_quote": true
+   },
+   "invalid_quotes": 0,
+   "polarity_removed": 3,
+   "spearman_s_vs_label": 0.36149099004534424,
+   "within_one_class": 0.9
+  }
+ }
+}

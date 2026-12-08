@@ -1,0 +1,20 @@
+Extracted 12 facts from the DEF14A text: 5 governance_control, 3 compensation_alignment and 4 related_party.
+
+```json
+{"batch": "SMOKE3", "results": [
+ {"case_id": "SMOKE3", "accession": "0001045810-26-000036", "facts": [
+   {"category": "governance_control", "section": "DEF14A", "quote": "Our Board ensures that each member has an equal voice in the affairs and management of NVIDIA by having an independent Lead Director, rather than a chairperson."},
+   {"category": "governance_control", "section": "DEF14A", "quote": "our Board amended our Bylaws in 2024 to let stockholders owning at least 15% of our shares, and who have owned such shares continuously for at least one year, to request a special meeting of stockholders."},
+   {"category": "governance_control", "section": "DEF14A", "quote": "A director shall be elected by the affirmative vote of the majority of the votes cast with respect to that director, meaning the number of shares voted FOR a director must exceed the number of votes cast AGAINST that director."},
+   {"category": "governance_control", "section": "DEF14A", "quote": "Our nominees include 9 independent directors, as defined by the rules and regulations of Nasdaq, and one NVIDIA officer: Mr. Huang, who serves as our President and CEO."},
+   {"category": "governance_control", "section": "DEF14A", "quote": "each of Mr. Huang and his wife may be deemed to have shared beneficial ownership of, and to exercise shared voting and investment power over, the shares referenced in (a)-(g)."},
+   {"category": "compensation_alignment", "section": "DEF14A", "quote": "96% of our CEO’s and 48% of our other NEOs’ Fiscal 2026 total target pay was dependent on corporate performance."},
+   {"category": "compensation_alignment", "section": "DEF14A", "quote": "Our CC reviews and approves all NEO compensation decisions, with input from Mr. Huang and Semler Brossy."},
+   {"category": "compensation_alignment", "section": "DEF14A", "quote": "Rather than applying a formula or assigning specific weights to each factor, our CC used its judgment and experience to set total target compensation, the mix of cash and equity, and fixed and at-risk pay opportunities for each NEO."},
+   {"category": "compensation_alignment", "section": "DEF14A", "quote": "As a result of the above performance achievements, each exceeding the CC’s pre-established Stretch Compensation Plan goals, our NEOs earned the maximum payouts possible for our Fiscal 2026 Variable Cash Plan"},
+   {"category": "related_party", "section": "DEF14A", "quote": "The daughter and son of Jen-Hsun Huang, our President and CEO and a member of our Board, are employed by the Company."},
+   {"category": "related_party", "section": "DEF14A", "quote": "The total compensation for Fiscal 2026 of the daughter and son of Mr. Huang was approximately $1,232,000 and $1,320,000, respectively."},
+   {"category": "related_party", "section": "DEF14A", "quote": "The Jen-Hsun and Lori Huang Foundation, or the Huang Foundation, a charitable organization, has entered into an agreement with CoreWeave, Inc., a third-party cloud services provider"}
+ ]}
+]}
+```

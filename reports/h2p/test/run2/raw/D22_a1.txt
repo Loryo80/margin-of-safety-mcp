@@ -1,0 +1,30 @@
+Read D22.json once. Evidence is drawn from the Item 1 text only; no pillar has a quoted statement of efficient scale, and the text describes the market as "highly competitive and fragmented."
+
+```json
+{"batch": "D22", "results": [
+ {"case_id": "D22", "accession": "0001043277-26-000009", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "we have numerous registered trademarks, trade names, and logos in the United States and internationally"},
+     {"strength": 2, "quote": "We are subject to licensing and regulation as a property freight broker and are licensed by the U.S. Department of Transportation"},
+     {"strength": 1, "quote": "We also hold Customs Trade Partnership Against Terrorism (“CTPAT”) certification with CBP as both a customs broker and NVOCC."}
+   ],
+   "switching_costs": [
+     {"strength": 2, "quote": "Most of our global network operates on Navisphere, using it to match customer needs with supplier capabilities, to collaborate, and to access centralized support resources to complete all facets of a transaction."},
+     {"strength": 2, "quote": "Navisphere is also integrated into 44 third-party transportation management systems and/or enterprise resource planning systems"}
+   ],
+   "network_effect": [
+     {"strength": 2, "quote": "Our proprietary technology connects 75,000 customers and 450,000 contract carriers."},
+     {"strength": 1, "quote": "We have one of the largest datasets of shipments, routings, and carriers in the world."}
+   ],
+   "cost_advantage": [
+     {"strength": 2, "quote": "Our customers leverage our significant capacity, broad procurement options, global data insights, and substantial shipment volumes for better efficiency"},
+     {"strength": 2, "quote": "these proprietary data science models serve to optimize our purchasing of shipping capacity and the price we offer our customers"}
+   ],
+   "efficient_scale": []},
+  "counter": [
+    {"pillar": "efficient_scale", "quote": "The transportation services industry is highly competitive and fragmented."},
+    {"pillar": "switching_costs", "quote": "Most of our contractual rate commitments are for one year or less and allow for renegotiation."},
+    {"pillar": "cost_advantage", "quote": "We often compete with respect to price, scope of services, or a combination thereof"}
+  ]}
+]}
+```

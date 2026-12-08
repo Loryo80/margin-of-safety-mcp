@@ -1,0 +1,22 @@
+The Business section supports only the intangible_assets pillar. The text shows nothing for the other four, so those are empty, and I listed counter-evidence against efficient_scale, cost_advantage, switching_costs and intangible_assets.
+
+```json
+{"batch": "D02", "results": [
+ {"case_id": "D02", "accession": "0000091419-26-000050", "evidence": {
+   "intangible_assets": [
+     {"strength": 3, "quote": "Our branded food and beverage products include a strong portfolio of trusted, iconic, market-leading brands that are sold to consumers primarily through retail outlets in North America."},
+     {"strength": 2, "quote": "Many of our products are produced and sold under various issued and pending patents and are marketed under trademarks owned or licensed by us or one of our subsidiaries."},
+     {"strength": 2, "quote": "We consider all of our owned and licensed intellectual property, taken as a whole, to be essential to our business."}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "Our business is highly competitive as all of our brands compete with other branded products as well as private label products."},
+   {"pillar": "cost_advantage", "quote": "The availability, quality, and cost of many of these commodities have fluctuated, and may continue to fluctuate over time"},
+   {"pillar": "switching_costs", "quote": "Although the loss of any large customer for an extended length of time could negatively impact our sales and profits"},
+   {"pillar": "intangible_assets", "quote": "For the Away From Home reportable segment, private label held a 22.2 dollar average market share during 2026"}
+  ]}
+]}
+```

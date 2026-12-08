@@ -1,0 +1,19 @@
+Read C21 and extracted quotes for the five pillars. Cost advantage and network effect have the most support; efficient scale has none. I did not run the quote-verification code.
+
+```json
+{"batch": "C21", "results": [
+ {"case_id": "C21", "accession": "0001193125-26-323660", "evidence": {
+   "intangible_assets": [{"strength": 2, "quote": "We work actively in the U.S. and internationally to ensure the enforcement of copyright, patent, trademark, trade secret, and other protections that apply to our software and hardware products, services, business plans, and branding."}, {"strength": 1, "quote": "we also engage in outbound licensing of specific patented technologies that are incorporated into licensees"}],
+   "switching_costs": [{"strength": 1, "quote": "We compete by providing secure, integrated industry-specific, and easy-to-use productivity and collaboration tools and services that create comprehensive solutions and work well with technologies our customers already have both on-premises or in the cloud."}],
+   "network_effect": [{"strength": 2, "quote": "XBOX is designed to benefit users by providing access to a network of certified applications and services and to benefit our developer and partner ecosystems by providing access to a large customer base."}, {"strength": 1, "quote": "Growth of our XBOX business is determined by the overall active user base through XBOX enabled content"}],
+   "cost_advantage": [{"strength": 2, "quote": "Our cloud business benefits from three economies of scale: datacenters that deploy computational resources at significantly lower cost per unit than smaller ones"}, {"strength": 2, "quote": "datacenters that coordinate and aggregate diverse customer, geographic, and application demand patterns, improving the utilization of computing, storage, and network resources"}, {"strength": 1, "quote": "We engage third-party manufacturers to produce our devices and have implemented measures to enhance supply chain efficiency and resilience"}],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "Azure faces diverse competition from cloud service providers and open-source offerings."},
+   {"pillar": "efficient_scale", "quote": "Our Search advertising business competes with search engines, and a wide array of websites, social platforms, and portals that provide content and online offerings to end users."},
+   {"pillar": "efficient_scale", "quote": "Our Enterprise and partner services business competes with a wide range of companies that provide strategy and business planning"},
+   {"pillar": "switching_costs", "quote": "We believe Windows competes effectively by giving customers choice, value, flexibility, security, an easy-to-use interface, and compatibility with a broad range of hardware and software applications"},
+   {"pillar": "intangible_assets", "quote": "Devices face competition from various computer, tablet, and hardware manufacturers who offer a unique combination of high-quality industrial design and innovative technologies across various price points."}
+  ]}
+]}
+```

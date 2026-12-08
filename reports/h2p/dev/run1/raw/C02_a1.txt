@@ -1,0 +1,26 @@
+Coca-Cola's Item 1 gives clear brand-scale evidence (47% Trademark Coca-Cola share, "world's largest" soft drink brands) and some bottler-contract and procurement evidence. Nothing in the text supports network effects or efficient scale, so those pillars are empty.
+
+```json
+{"batch": "C02", "results": [
+ {"case_id": "C02", "accession": "0001628280-26-010047", "evidence": {
+   "intangible_assets": [
+     {"strength": 3, "quote": "Trademark Coca-Cola accounted for 47% of our worldwide unit case volume in both 2025 and 2024."},
+     {"strength": 3, "quote": "We own and market several of the world’s largest nonalcoholic sparkling soft drink brands, including Coca-Cola, Sprite, Coca-Cola Zero Sugar, Fanta and Diet Coke/Coca-Cola Light."},
+     {"strength": 2, "quote": "Trade secrets are an important aspect of our technology, and our sparkling beverage and other beverage formulas are among the important trade secrets of our Company."}
+   ],
+   "switching_costs": [
+     {"strength": 2, "quote": "The bottler is obligated to purchase its entire requirement of concentrates or syrups for the designated Company Trademark Beverages from the Company or Company-authorized suppliers."}
+   ],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 2, "quote": "Among other things, CCBSS provides procurement services to our North American operations and to our U.S. and Canadian bottling partners for the purchase of various goods and services, including HFCS."},
+     {"strength": 1, "quote": "a platform services organization supporting the operating units, global marketing category leadership teams and the center by providing efficient and scaled global services and capabilities"}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "switching_costs", "quote": "in many countries, a concentrated retail sector with powerful buyers able to freely choose among Company products"},
+   {"pillar": "efficient_scale", "quote": "The commercial beverage industry is highly competitive and consists of numerous companies, ranging from small or emerging to very large and well established."},
+   {"pillar": "intangible_assets", "quote": "increasingly, against smaller companies that are developing microbrands and selling them directly to consumers through e-commerce retailers"}
+  ]}
+]}
+```

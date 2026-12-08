@@ -1,0 +1,30 @@
+Read the C14 batch (Hertz 10-K Item 1). The text has no concession-free monopoly language and no network-effect or efficient-scale statements, so those pillars are empty.
+
+```json
+{"batch": "C14", "results": [
+ {"case_id": "C14", "accession": "0001657853-26-000008", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "For our airport company-operated rental locations, we are dependent on, and have obtained, concessions or similar leasing agreements or arrangements, that grant us the right to conduct a vehicle rental business at the respective airport."},
+     {"strength": 2, "quote": "Our top tier brand, Hertz, is one of the most recognized brands in the world."},
+     {"strength": 2, "quote": "We believe that the strength of the Hertz, Dollar and Thrifty brands, our extensive worldwide network of vehicle rental operations and our commitment to innovation provide us with a strong competitive advantage."}
+   ],
+   "switching_costs": [
+     {"strength": 2, "quote": "For the year ended December 31, 2025, rentals by Hertz Gold+ members accounted for approximately 33% of our worldwide rental transactions."},
+     {"strength": 2, "quote": "We believe the Hertz Gold+ program provides us with a significant competitive advantage, particularly among frequent travelers, and we have targeted such travelers for participation in the program."},
+     {"strength": 1, "quote": "Participants in our Hertz Gold+ program often bypass the rental counter entirely and proceed directly to their vehicle upon arrival at our facility."}
+   ],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 2, "quote": "We are one of the largest worldwide vehicle rental companies"},
+     {"strength": 2, "quote": "We achieve synergies across our brands by, among other things, utilizing a single fleet and fleet management team and, where applicable, combined vehicle maintenance, vehicle cleaning and back office functions."},
+     {"strength": 1, "quote": "creating efficiencies in vehicle and labor demand planning, as replacement rental volume is less seasonal than that of other business and leisure rentals"}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "Competition among vehicle rental industry participants is intense and is primarily based on vehicle availability and quality, price, service, reliability, rental locations, product innovation and competition from online travel agents and vehicle rental brokers."},
+   {"pillar": "intangible_assets", "quote": "ConRACs provide a more common customer experience and may eliminate certain competitive advantages among the brands as competitors operate out of one centralized facility for both customer rental and return operations"},
+   {"pillar": "efficient_scale", "quote": "We also compete with local and regional vehicle rental companies, ride share companies and peer-to-peer car sharing marketplaces."},
+   {"pillar": "switching_costs", "quote": "Customers may also seek reservations via travel agents or third-party travel websites."}
+  ]}
+]}
+```

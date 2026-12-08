@@ -1,0 +1,25 @@
+Read D23 (GM, accession 0001467858-26-000013) and graded only what the text states. Network effect and efficient scale have no qualifying evidence, and the intangible-assets counter was dropped because its only candidate sentence is split by a page footer.
+
+```json
+{"batch": "D23", "results": [
+ {"case_id": "D23", "accession": "0001467858-26-000013", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "Additionally, we hold a number of trademarks and service marks that are very important to our identity and recognition in the marketplace."},
+     {"strength": 2, "quote": "We are constantly innovating and hold a significant number of patents, copyrights, trade secrets, and other intellectual property that protect those innovations in numerous countries."}
+   ],
+   "switching_costs": [
+     {"strength": 1, "quote": "Our dealers are authorized to service GM vehicles under our limited warranty, and those repairs are made almost exclusively with GM parts."}
+   ],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 2, "quote": "We have a network of 50 U.S. manufacturing plants and parts facilities in 19 states, which includes 11 vehicle assembly plants."},
+     {"strength": 1, "quote": "Our global vehicle architecture development team is headquartered at our Technical Center in Warren, Michigan, where we build experiences to meet customer requirements and maximize global economies of scale."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+    {"pillar": "efficient_scale", "quote": "Market leadership in individual countries in which we compete varies widely."},
+    {"pillar": "cost_advantage", "quote": "Meeting or exceeding the many safety standards is costly as global compliance and non-governmental assessment requirements continue to evolve and grow more complex, and lack harmonization globally."},
+    {"pillar": "efficient_scale", "quote": "The level of incentives is dependent upon the level of competition in the markets in which we operate and the level of demand for our products."}
+  ]}
+]}
+```

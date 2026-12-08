@@ -1,0 +1,12 @@
+Intangible assets 2, switching costs 1, network effect 0, cost advantage 2, efficient scale 0. The text says several competing clubs exist in many metro areas, which argues against efficient scale.
+
+```json
+{"batch": "C15", "results": [
+ {"case_id": "C15", "accession": "0000909832-26-000093", "pillars": {
+   "intangible_assets": {"score": 2, "quote": "We have invested significantly in the development and protection of our well-recognized brands, including the Costco Wholesale trademarks and our private-label brand, Kirkland Signature."},
+   "switching_costs": {"score": 1, "quote": "Our member renewal rate was 92.3% in the U.S. and Canada and 89.8% worldwide at the end of 2026."},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 2, "quote": "these volumes and turnover enable us to operate profitably at significantly lower gross margins (net sales less merchandise costs) than most other retailers."},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

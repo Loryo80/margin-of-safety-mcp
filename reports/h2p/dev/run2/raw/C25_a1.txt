@@ -1,0 +1,25 @@
+Read C25 (UNP, accession 0000100885-26-000037). Evidence is thin: no switching-cost or network-effect statements, and the efficient-scale and cost quotes are modest. Quotes are copied from the text and not checked by me against the code's rules.
+
+```json
+{"batch": "C25", "results": [
+ {"case_id": "C25", "accession": "0000100885-26-000037", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "The Union Pacific Police Department has achieved accreditation under the Commission on Accreditation for Law Enforcement Agencies, Inc. (CALEA) for complying with the highest law enforcement standards."},
+     {"strength": 2, "quote": "We were the first railroad in the U.S. to be named a partner in CBP’s Customs-Trade Partnership Against Terrorism"},
+     {"strength": 1, "quote": "One of America's most recognized companies, Union Pacific Railroad Company connects 23 states"}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 2, "quote": "We have 32,889 route miles, connecting Pacific Coast and Gulf Coast ports with the Midwest and Eastern U.S. gateways"},
+     {"strength": 1, "quote": "Union Pacific provides value to customers by delivering products in a safe, reliable, fuel-efficient, and environmentally responsible manner"}
+   ],
+   "efficient_scale": [
+     {"strength": 2, "quote": "is the only railroad serving all six major Mexico gateways"}
+   ]},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "Competition – see “We Face Competition from Other Railroads and Other Transportation Providers” in the Risk Factors in Item 1A of this report."},
+   {"pillar": "cost_advantage", "quote": "Key suppliers – see “We Are Dependent on Certain Key Suppliers of Locomotives and Rail” in the Risk Factors in Item 1A of this report."}
+  ]}
+]}
+```

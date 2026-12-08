@@ -1,0 +1,12 @@
+Scores: intangible_assets 1, switching_costs 1, network_effect 0, cost_advantage 0, efficient_scale 0. The patent sentence is hedged by the same paragraph, which says no single patent or trademark is significant, so intangible_assets stays at 1. The switching_costs quote describes supply agreements that set no volumes and sit beside termination rights, so it is a minor point at 1.
+
+```json
+{"batch": "C06", "results": [
+ {"case_id": "C06", "accession": "0000026172-26-000009", "pillars": {
+   "intangible_assets": {"score": 1, "quote": "We own or control a significant number of patents and trademarks relating to the products we manufacture."},
+   "switching_costs": {"score": 1, "quote": "We have long-term supply agreements with PACCAR for our heavy-duty and medium-duty engines and aftertreatment, driveline and brake systems."},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 0, "quote": ""},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

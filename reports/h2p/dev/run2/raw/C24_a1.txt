@@ -1,0 +1,24 @@
+I read the batch file once. Moody's gives the clearest evidence for intangible assets (proprietary data, trademarks, NRSRO registration). It states no network-effect or cost-advantage claims, and it has no efficient-scale claim.
+
+```json
+{"batch": "C24", "results": [
+ {"case_id": "C24", "accession": "0001628280-26-009136", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "Moody’s offerings are distinguished by our vast proprietary and curated data and validated analytical models, which provide the trusted foundation that enable our customers to navigate an increasingly complex risk landscape."},
+     {"strength": 2, "quote": "Management of Moody’s believes that the trademarks and related corporate names, marks and logos relating to its businesses, including those containing the term “Moody’s”, are of material importance to the Company."},
+     {"strength": 2, "quote": "MIS is registered with the SEC as an NRSRO and is subject to the SEC's oversight and examination authority."}
+   ],
+   "switching_costs": [
+     {"strength": 1, "quote": "harness the proprietary insights resulting from being embedded in customer workflows"}
+   ],
+   "network_effect": [],
+   "cost_advantage": [],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "MIS competes with other CRAs and with investment banks and brokerage firms that offer credit opinions and research."},
+   {"pillar": "efficient_scale", "quote": "MA competes broadly in the financial information and enterprise risk software industries against various diversified competitors."},
+   {"pillar": "intangible_assets", "quote": "Most of such technology and intellectual property is available from a variety of sources."},
+   {"pillar": "efficient_scale", "quote": "Many users of MIS’s ratings also have in-house credit research capabilities."}
+  ]}
+]}
+```

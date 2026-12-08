@@ -1,0 +1,26 @@
+Alcoa's Item 1 gives patent and trademark counts, a first-quartile alumina cost position and the largest-alumina-producer claim. It shows no switching-cost, network-effect or efficient-scale evidence for the company itself.
+
+```json
+{"batch": "D08", "results": [
+ {"case_id": "D08", "accession": "0001193125-26-077167", "evidence": {
+   "intangible_assets": [
+     {"strength": 3, "quote": "consisted of approximately 370 granted patents and approximately 220 pending patent applications"},
+     {"strength": 2, "quote": "The Company also has a number of domestic and international registered trademarks that have significant recognition within the markets that are served"},
+     {"strength": 1, "quote": "its patent-protected technology that eliminates direct greenhouse gas emissions from the traditional aluminum smelting process"}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 3, "quote": "We had an average cost position in the first quartile of global alumina production in 2025, as determined by CRU independent commodity intelligence."},
+     {"strength": 3, "quote": "We are the largest alumina producer outside of China and the largest supplier of third-party alumina outside of China."},
+     {"strength": 2, "quote": "Our refineries are strategically located near low-cost bauxite mines, which provide a long-term supply of bauxite to our refineries."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "The alumina market is global and highly competitive, with many active suppliers, producers, and commodity traders."},
+   {"pillar": "cost_advantage", "quote": "Increased production costs in recent years caused by lower bauxite grades in Australia could place our Alumina segment in the second quartile until new mine regions are accessed."},
+   {"pillar": "switching_costs", "quote": "Aluminum metal is a commodity traded on the London Metal Exchange (LME) and priced daily."},
+   {"pillar": "efficient_scale", "quote": "Alcoa is subject to highly competitive conditions in all aspects of the aluminum supply chain in which it competes."}
+  ]}
+]}
+```

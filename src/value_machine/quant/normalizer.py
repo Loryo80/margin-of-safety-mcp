@@ -1,0 +1,581 @@
+"""Regles comptables centralisees (PROJECT_PLAN 4.1, parametres geles dans REGISTER).
+
+Fonctions pures. Rien ici ne choisit un parametre : les constantes viennent de
+docs/REGISTER.md et un test verifie qu'elles y correspondent.
+
+- Taux d'impot normalise : impot / RAI borne a [0.10, 0.35] ; 0.21 si RAI <= 0 ou
+  donnee absente (interpretation de "anormal", notee dans docs/METHODOLOGY.md).
+- Cash excedentaire : cash + titres de placement courants.
+- NOPAT : EBIT x (1 - t). Baux operationnels exclus partout (REGISTER).
+- Actions diluees totales (piege 1) : total tague s'il figure dans le 10-K d'origine de
+  l'exercice, sinon resultat net / BPA dilue DU MEME 10-K (Alphabet : BPA identique
+  pour les classes A, B, C, donc le quotient est le total A+B+C).
+- Splits (piege 6) : detectes en comparant les comparatifs de deux 10-K consecutifs ;
+  un rapport entier coherent (x20, 1/10) est un split, un ecart non entier est un
+  retraitement et n'ajuste rien.
+"""
+from __future__ import annotations
+
+import dataclasses
+import itertools
+import re
+import statistics
+from collections.abc import Hashable, Mapping
+from dataclasses import dataclass
+from datetime import date
+
+from value_machine.quant import parser_xbrl as px
+
+# --- geles (docs/REGISTER.md) -------------------------------------------------------
+TAX_FLOOR = 0.10
+TAX_CAP = 0.35
+TAX_DEFAULT = 0.21
+
+# --- tolerances techniques (pas des parametres de valorisation) ---------------------
+H1_TOLERANCE = 0.005          # ecart max accepte vs 10-K (REGISTER H1)
+CENT = 0.005                  # demi-cent : erreur d'arrondi max d'un BPA publie
+MIN_EPS_FOR_SPLIT = 0.05      # BPA trop proche de zero : rapport non significatif
+
+NET_INCOME_CHAIN = ["NetIncomeLossAvailableToCommonStockholdersDiluted", "NetIncomeLoss"]
+# Amendement 5 (A5.2) : voies de repli, ETAPE SEPAREE (jamais dans NET_INCOME_CHAIN).
+NET_INCOME_FALLBACK_BASIC = "NetIncomeLossAvailableToCommonStockholdersBasic"
+PROFIT_LOSS = "ProfitLoss"
+NCI_INCOME = "NetIncomeLossAttributableToNoncontrollingInterest"
+# Amendement 5 (A5.3/A5.4) : passifs = total - fonds propres ; liste FERMEE des fonds propres temporaires.
+TEMPORARY_EQUITY_TAGS = (
+    "TemporaryEquityCarryingAmountAttributableToParent",
+    "TemporaryEquityCarryingAmountIncludingPortionAttributableToNoncontrollingInterests",
+    "RedeemableNoncontrollingInterestEquityCarryingAmount",
+    "RedeemableNoncontrollingInterestEquityCommonCarryingAmount",
+)
+LIABILITIES_AND_EQUITY = "LiabilitiesAndStockholdersEquity"
+EQUITY_INCL_NCI = "StockholdersEquityIncludingPortionAttributableToNoncontrollingInterest"
+PREFERRED_CHAIN = ["PreferredStockValue", "PreferredStockValueOutstanding"]
+DILUTED_SHARES_TAG = "WeightedAverageNumberOfDilutedSharesOutstanding"
+EPS_DILUTED_TAG = "EarningsPerShareDiluted"
+
+
+# --- dette (REGISTER : regle gelee 2026-12-07 ; mappage valide sur verite terrain GOOGL) ---
+# Definitions US-GAAP : LongTermDebtAndCapitalLeaseObligations = dette LT non courante
+# INCLUANT la location-financement ; LongTermDebtNoncurrent = dette LT non courante HORS
+# location-financement.
+DEBT_NONCURRENT_INCL_FINANCE_LEASES = "LongTermDebtAndCapitalLeaseObligations"
+DEBT_NONCURRENT_EXCL_FINANCE_LEASES = "LongTermDebtNoncurrent"
+DEBT_CURRENT_INCL_FINANCE_LEASES = "LongTermDebtAndCapitalLeaseObligationsCurrent"
+DEBT_CURRENT = "LongTermDebtCurrent"
+FINANCE_LEASE_TOTAL = "FinanceLeaseLiability"
+FINANCE_LEASE_CURRENT = "FinanceLeaseLiabilityCurrent"
+FINANCE_LEASE_NONCURRENT = "FinanceLeaseLiabilityNoncurrent"
+SHORT_TERM_CHAIN = ["ShortTermBorrowings", "CommercialPaper"]
+# Voie 3 (amendement REGISTER 2026-12-07) : sans aucun total non courant, somme des
+# sous-elements us-gaap de LongTermDebtNoncurrent dont la definition dit "Noncurrent".
+# Une famille = elements alternatifs pour la MEME ligne : presents et differents -> refus.
+NONCURRENT_DEBT_FAMILIES: tuple[tuple[str, ...], ...] = (
+    ("ConvertibleLongTermNotesPayable", "ConvertibleDebtNoncurrent"),   # Rubrik FY2026
+    ("SeniorLongTermNotes",),
+    ("LongTermLineOfCredit",),
+    ("OtherLongTermDebtNoncurrent",),
+    ("UnsecuredLongTermDebt",),                                         # Analog Devices FY2017-2021
+)
+# Part courante des memes instruments (NVIDIA FY2016 : convertibles 1 413 M$ reclassees
+# en courant, ConvertibleDebtNoncurrent = 0). Ajoutee a LongTermDebtCurrent.
+CURRENT_DEBT_FAMILIES: tuple[tuple[str, ...], ...] = (
+    ("ConvertibleDebtCurrent", "ConvertibleNotesPayableCurrent"),
+    ("UnsecuredDebtCurrent",),
+)
+# Controle croise de la voie 3 : total LT (courant + non courant) s'il est tague.
+DEBT_TOTAL_CHECK = "LongTermDebt"
+DEBT_TAGS = [
+    DEBT_NONCURRENT_INCL_FINANCE_LEASES, DEBT_NONCURRENT_EXCL_FINANCE_LEASES,
+    DEBT_CURRENT_INCL_FINANCE_LEASES, DEBT_CURRENT, FINANCE_LEASE_TOTAL, FINANCE_LEASE_CURRENT,
+    FINANCE_LEASE_NONCURRENT,
+    *SHORT_TERM_CHAIN,
+    *(t for family in (*NONCURRENT_DEBT_FAMILIES, *CURRENT_DEBT_FAMILIES) for t in family),
+    DEBT_TOTAL_CHECK,
+]
+
+
+def normalized_tax_rate(income_tax: float | None, pretax_income: float | None) -> float:
+    if income_tax is None or pretax_income is None or pretax_income <= 0:
+        return TAX_DEFAULT
+    return min(TAX_CAP, max(TAX_FLOOR, income_tax / pretax_income))
+
+
+def excess_cash(cash: float | None, short_term_securities: float | None) -> float | None:
+    """Cash + titres courants. Une composante non taguee rend le total inconnu (None) :
+    absent n'est pas zero (Alphabet FY2016 : titres sous un autre tag, 73 Md$)."""
+    if cash is None or short_term_securities is None:
+        return None
+    return cash + short_term_securities
+
+
+def nopat(ebit: float | None, tax_rate: float) -> float | None:
+    return None if ebit is None else ebit * (1.0 - tax_rate)
+
+
+# ------------------------------------------------------------------ dette
+
+@dataclass(frozen=True)
+class DebtResult:
+    value: float | None
+    method: str                      # "incl_finance_leases" | "excl_finance_leases[_later_filing]" | "unavailable"
+    accession: str | None = None
+    filed: date | None = None
+    assumed_zero: tuple[str, ...] = ()   # composantes optionnelles non taguees, comptees 0
+    # Dette a long terme (Graham) : part NON courante, location-financement non courante
+    # incluse. None si la location-financement non courante n'est pas determinable.
+    noncurrent: float | None = None
+    # Dette LT non courante HORS location-financement (voie 1) : base pour completer
+    # ``noncurrent`` depuis les faits dimensionnels du 10-K (complete_noncurrent_debt).
+    noncurrent_excl_leases: float | None = None
+    noncurrent_source: str = "companyfacts"
+
+
+def debt_in_filing(
+    cf: px.CompanyFacts, end: date, accession: str, filed: date, *, no_borrowings: bool = False,
+) -> DebtResult:
+    """Dette (REGISTER) a ``end``, TOUTES les composantes lues dans le MEME depot.
+
+    Emprunts (valeur comptable, part courante incluse) + location-financement + emprunts
+    court terme. La composante non courante est obligatoire ; une composante courante ou
+    court terme non taguee compte 0 et est listee dans ``assumed_zero``.
+    """
+    def get(tag: str) -> float | None:
+        f = px.fact_in_filing(cf, tag, unit="USD", end=end, accession=accession, kind="instant")
+        return None if f is None else f.value
+
+    zero: list[str] = []
+
+    def opt(tag: str) -> float:
+        v = get(tag)
+        if v is None:
+            zero.append(tag)
+            return 0.0
+        return v
+
+    short_term = next((v for t in SHORT_TERM_CHAIN if (v := get(t)) is not None), None)
+    if short_term is None:
+        zero.append("|".join(SHORT_TERM_CHAIN))
+        short_term = 0.0
+
+    def excl_route(excl: float, method: str, current_extra: float = 0.0) -> DebtResult:
+        fl_total, fl_current = get(FINANCE_LEASE_TOTAL), get(FINANCE_LEASE_CURRENT)
+        fl_nc = get(FINANCE_LEASE_NONCURRENT)
+        if fl_nc is None:
+            if fl_total is None:
+                fl_nc = 0.0                      # aucune location-financement taguee
+            elif fl_current is not None:
+                fl_nc = fl_total - fl_current
+        value = excl + opt(DEBT_CURRENT) + current_extra + opt(FINANCE_LEASE_TOTAL) + short_term
+        noncurrent = None if fl_nc is None else excl + fl_nc
+        return DebtResult(value, method, accession, filed, tuple(zero), noncurrent, excl)
+
+    # 1) Voie "hors location-financement" d'abord : la location-financement est ajoutee
+    #    depuis SON element, sans ambiguite. (Alphabet FY2024 tague l'element "incluant"
+    #    avec la seule dette obligataire alors que la location-financement est a part.)
+    excl = get(DEBT_NONCURRENT_EXCL_FINANCE_LEASES)
+    if excl is not None:
+        return excl_route(excl, "excl_finance_leases")
+
+    # 2) Repli : non courant incluant la location-financement (presentation Alphabet FY2021-2023).
+    incl = get(DEBT_NONCURRENT_INCL_FINANCE_LEASES)
+    if incl is not None:
+        current_incl = get(DEBT_CURRENT_INCL_FINANCE_LEASES)
+        current = current_incl if current_incl is not None else opt(DEBT_CURRENT) + opt(FINANCE_LEASE_CURRENT)
+        return DebtResult(incl + current + short_term, "incl_finance_leases", accession, filed, tuple(zero), incl)
+
+    # 3) Amendement : somme des sous-elements (familles exclusives), part courante des
+    #    memes instruments incluse ; si le total LongTermDebt est tague, il doit concorder.
+    def family_sum(families: tuple[tuple[str, ...], ...]) -> tuple[float, bool] | None:
+        total, seen = 0.0, False
+        for family in families:
+            values = {v for t in family if (v := get(t)) is not None}
+            if len(values) > 1:
+                return None
+            if values:
+                total, seen = total + values.pop(), True
+        return total, seen
+
+    nc, cur = family_sum(NONCURRENT_DEBT_FAMILIES), family_sum(CURRENT_DEBT_FAMILIES)
+    if nc is None or cur is None:
+        return DebtResult(None, "ambiguous_components", accession, filed)
+    if not nc[1]:
+        if no_borrowings:
+            # Preuve d'absence (instance du MEME depot, voir no_borrowings_reported) :
+            # emprunts = 0 ; location-financement et CT restent lues comme ailleurs.
+            return excl_route(0.0, "none_reported_instance")
+        return DebtResult(None, "unavailable", accession, filed)
+    check = get(DEBT_TOTAL_CHECK)
+    if check is not None:
+        lt = nc[0] + cur[0] + (get(DEBT_CURRENT) or 0.0)
+        if abs(lt - check) > SPLIT_SUM_TOLERANCE * max(abs(check), 1.0):
+            return DebtResult(None, "components_disagree_with_total", accession, filed)
+    return excl_route(nc[0], "noncurrent_components", cur[0])
+
+
+def debt_by_year(
+    cf: px.CompanyFacts, ends_to_filing: Mapping[date, tuple[str, date]], *, as_of: date | None = None,
+) -> dict[date, DebtResult]:
+    """Pour chaque exercice : dette lue dans son 10-K d'origine, sinon dans le premier
+    10-K posterieur qui permet le calcul (date de depot honnete). Jamais de melange."""
+    filings = px.annual_filings(cf, "Liabilities", unit="USD", kind="instant", as_of=as_of)
+    out: dict[date, DebtResult] = {}
+    for end, (acc, filed) in ends_to_filing.items():
+        res = debt_in_filing(cf, end, acc, filed)
+        if res.value is None:
+            for later_acc, (later_filed, values) in filings.items():
+                if later_acc != acc and later_filed >= filed and end in values:
+                    later = debt_in_filing(cf, end, later_acc, later_filed)
+                    if later.value is not None:
+                        res = dataclasses.replace(later, method=later.method + "_later_filing")
+                        break
+        out[end] = res
+    return out
+
+
+# ------------------------------------------------------------------ actions diluees
+
+@dataclass(frozen=True)
+class SharesResult:
+    value: float | None
+    method: str                       # "tagged" | "implied_ni_over_eps" | "unavailable"
+    accession: str | None = None
+    filed: date | None = None
+    max_rounding_error: float | None = None
+
+
+def net_income_fallback(
+    cf: px.CompanyFacts, end: date, accession: str, conflicts: list[str] | None = None,
+) -> tuple[float, str, px.Fact] | None:
+    """Repli du resultat net (A5.2), lu dans le 10-K d'origine ``accession`` seulement.
+
+    1. Basic disponible aux actionnaires ordinaires ; 2. ProfitLoss - part des minoritaires
+    (les deux dans le meme depot ; NCI non tague -> None, jamais suppose nul).
+    Conflit de balises (A6.2) sur un fait lu -> None, "net_income" ajoute a ``conflicts``.
+    """
+    try:
+        basic = px.fact_in_filing(cf, NET_INCOME_FALLBACK_BASIC, unit="USD", end=end, accession=accession)
+        if basic is not None:
+            return basic.value, "basic_available", basic
+        total = px.fact_in_filing(cf, PROFIT_LOSS, unit="USD", end=end, accession=accession)
+        nci = px.fact_in_filing(cf, NCI_INCOME, unit="USD", end=end, accession=accession)
+    except px.XbrlError as exc:
+        if not px.is_conflict(exc):
+            raise
+        if conflicts is not None:
+            conflicts.append("net_income")
+        return None
+    if total is not None and nci is not None:
+        return total.value - nci.value, "profitloss_minus_nci", total
+    return None
+
+
+def temporary_equity_reported(
+    cf: px.CompanyFacts, end: date, accession: str, conflicts: list[str] | None = None,
+) -> bool:
+    """Un des tags FERMES de fonds propres temporaires est tague non nul (meme depot, meme date).
+    Conflit de balises (A6.2) sur un de ces tags : compte comme present (prudence, True) et
+    "total_liabilities" (le champ que ce garde protege) est ajoute a ``conflicts``."""
+    for tag in TEMPORARY_EQUITY_TAGS:
+        try:
+            temp = px.fact_in_filing(cf, tag, unit="USD", end=end, accession=accession, kind="instant")
+        except px.XbrlError as exc:
+            if not px.is_conflict(exc):
+                raise
+            if conflicts is not None:
+                conflicts.append("total_liabilities")
+            return True
+        if temp is not None and temp.value != 0:
+            return True
+    return False
+
+
+def liabilities_fallback(
+    cf: px.CompanyFacts, end: date, accession: str, conflicts: list[str] | None = None,
+) -> tuple[float, px.Fact] | None:
+    """Passifs totaux = L&SE - fonds propres incl. minoritaires (A5.3), meme depot et meme date.
+
+    None si l'un manque ou si un tag de fonds propres temporaires est non nul (la difference
+    classerait a tort ces montants en passif).
+    Conflit de balises (A6.2) sur un fait lu -> None, "total_liabilities" ajoute a ``conflicts``.
+    """
+    try:
+        total = px.fact_in_filing(cf, LIABILITIES_AND_EQUITY, unit="USD", end=end, accession=accession,
+                                  kind="instant")
+        equity = px.fact_in_filing(cf, EQUITY_INCL_NCI, unit="USD", end=end, accession=accession, kind="instant")
+    except px.XbrlError as exc:
+        if not px.is_conflict(exc):
+            raise
+        if conflicts is not None:
+            conflicts.append("total_liabilities")
+        return None
+    if total is None or equity is None or temporary_equity_reported(cf, end, accession, conflicts):
+        return None
+    return total.value - equity.value, total
+
+
+def implied_diluted_shares(net_income: float | None, eps_diluted: float | None) -> SharesResult:
+    """Resultat net / BPA dilue. Refuse (None) si l'arrondi au cent du BPA peut a lui
+    seul depasser la tolerance H1 (|BPA| < 1 $)."""
+    if net_income is None or eps_diluted is None or eps_diluted == 0:
+        return SharesResult(None, "unavailable")
+    err = CENT / abs(eps_diluted)
+    if err > H1_TOLERANCE:
+        return SharesResult(None, "unavailable", max_rounding_error=err)
+    return SharesResult(net_income / eps_diluted, "implied_ni_over_eps", max_rounding_error=err)
+
+
+def _shares_in_filing(cf: px.CompanyFacts, end: date, accession: str, filed: date) -> SharesResult:
+    tagged = px.fact_in_filing(cf, DILUTED_SHARES_TAG, unit="shares", end=end, accession=accession)
+    if tagged is not None:
+        return SharesResult(tagged.value, "tagged", accession, filed, 0.0)
+    ni = next(
+        (f for tag in NET_INCOME_CHAIN
+         if (f := px.fact_in_filing(cf, tag, unit="USD", end=end, accession=accession))),
+        None,
+    )
+    eps = px.fact_in_filing(cf, EPS_DILUTED_TAG, unit="USD/shares", end=end, accession=accession)
+    r = implied_diluted_shares(ni.value if ni else None, eps.value if eps else None)
+    return SharesResult(r.value, r.method, accession, filed, r.max_rounding_error)
+
+
+def diluted_shares_by_year(
+    cf: px.CompanyFacts,
+    *,
+    as_of: date | None = None,
+    ends_to_filing: Mapping[date, tuple[str, date]] | None = None,
+) -> dict[date, SharesResult]:
+    """Actions diluees totales par exercice, dans la base de split du depot qui les donne.
+
+    Exercices et 10-K d'origine : ``ends_to_filing`` (defaut : ancre chiffre d'affaires,
+    comme financials_10y). PAS le resultat net : Keysight ne tague `NetIncomeLoss` que
+    depuis 2024, et l'ancrage sur le resultat net perdait FY2019-2021 et datait FY2022
+    du 10-K de 2024.
+
+    D'abord le 10-K D'ORIGINE. S'il ne permet pas le calcul (BPA tague par classe
+    seulement), le premier 10-K POSTERIEUR qui rapporte l'exercice (actions ou BPA) :
+    ``filed`` dit alors honnetement quand la valeur est devenue connue. Jamais de
+    melange de deux depots dans un meme quotient.
+    """
+    if ends_to_filing is None:
+        rev = px.resolve_chain(cf, px.CHAINS["revenue"], unit="USD", as_of=as_of)
+        ends_to_filing = {e: (f.accession, f.filed) for e, f in rev.items()}
+    pool: dict[str, tuple[date, set[date]]] = {}
+    for tag, unit in ((DILUTED_SHARES_TAG, "shares"), (EPS_DILUTED_TAG, "USD/shares")):
+        for acc, (filed, values) in px.annual_filings(cf, tag, unit=unit, as_of=as_of).items():
+            pool.setdefault(acc, (filed, set()))[1].update(values)
+    later_filings = sorted(pool.items(), key=lambda kv: (kv[1][0], kv[0]))
+    out: dict[date, SharesResult] = {}
+    for end, (orig_acc, orig_filed) in ends_to_filing.items():
+        result = _shares_in_filing(cf, end, orig_acc, orig_filed)
+        if result.value is None:
+            for acc, (filed, ends) in later_filings:
+                if acc != orig_acc and filed >= orig_filed and end in ends:
+                    later = _shares_in_filing(cf, end, acc, filed)
+                    if later.value is not None:
+                        result = SharesResult(
+                            later.value, later.method + "_later_filing", acc, filed,
+                            later.max_rounding_error,
+                        )
+                        break
+        out[end] = result
+    return out
+
+
+# ------------------------------------------------------------------ splits
+
+@dataclass(frozen=True)
+class SplitEvent:
+    before_filing: Hashable
+    after_filing: Hashable
+    ratio: float          # actions apres / avant : 20 pour un 20:1, 0.1 pour un 1:10
+
+
+def _split_ratio(old: Mapping[Hashable, float], new: Mapping[Hashable, float]) -> float | None:
+    """Rapport de split entre deux depots, ou None (pas de split / indetermine)."""
+    """Un rapport t (entier n ou 1/n) est retenu si CHAQUE comparatif s'explique par t et
+    l'arrondi au cent des deux BPA publies : |ancien / t - nouveau| <= CENT x (1 + 1/t).
+    (NVIDIA 10:1 en 2024 : 1.74 -> 0.17 donne 10.24, 11.93 -> 1.19 donne 10.03 ; un
+    critere relatif a 1 % rejetait ce split.) Les rapports voisins (n-1, n+1) ne doivent
+    PAS expliquer les comparatifs : sinon indetermine -> None. Splits 3:2 non geres."""
+    pairs = [
+        (old[k], new[k]) for k in old.keys() & new.keys()
+        if abs(old[k]) >= MIN_EPS_FOR_SPLIT and abs(new[k]) >= MIN_EPS_FOR_SPLIT
+    ]
+    if not pairs or any(o / n <= 0 for o, n in pairs):
+        return None
+    mid = statistics.median(o / n for o, n in pairs)
+    n = round(mid) if mid > 1 else round(1 / mid)
+    if n < 2:
+        return None                    # rapport proche de 1 : pas de split
+
+    def ratio(m: int) -> float:
+        return float(m) if mid > 1 else 1.0 / m
+
+    def explains(t: float) -> bool:
+        return all(abs(o / t - nw) <= CENT * (1 + 1 / t) + 1e-12 for o, nw in pairs)
+
+    if not explains(ratio(n)):
+        return None                    # comparatifs incoherents ou non entiers : retraitement
+    if explains(ratio(n - 1) if n > 2 else 1.0) or explains(ratio(n + 1)):
+        return None                    # BPA trop petits pour trancher entre n-1, n, n+1
+    return ratio(n)
+
+
+def detect_splits(
+    filings: Mapping[Hashable, tuple[date, Mapping[Hashable, float]]],
+) -> list[SplitEvent]:
+    """``filings`` : depot -> (date de depot, {periode: BPA}). Compare chaque depot au
+    precedent sur leurs periodes communes."""
+    ordered = sorted(filings.items(), key=lambda kv: (kv[1][0], str(kv[0])))
+    events = []
+    for (prev_id, (_, prev)), (cur_id, (_, cur)) in itertools.pairwise(ordered):
+        r = _split_ratio(prev, cur)
+        if r is not None:
+            events.append(SplitEvent(prev_id, cur_id, r))
+    return events
+
+
+def split_factors_by_filing(cf: px.CompanyFacts, *, as_of: date | None = None) -> dict[str, float]:
+    """Par depot annuel : facteur qui convertit une quantite d'actions de la base de ce
+    depot vers la base du dernier 10-K connu a ``as_of`` (multiplier les actions,
+    diviser le BPA). Les splits se lisent dans les comparatifs de BPA."""
+    filings = px.annual_filings(cf, EPS_DILUTED_TAG, unit="USD/shares", as_of=as_of)
+    events = detect_splits(filings)
+    order = {acc: i for i, acc in enumerate(filings)}
+    out: dict[str, float] = {}
+    for acc, pos in order.items():
+        factor = 1.0
+        for e in events:
+            if order[e.after_filing] > pos:
+                factor *= e.ratio
+        out[acc] = factor
+    return out
+
+
+def factor_for(cf: px.CompanyFacts, accession: str, filed: date, factors: Mapping[str, float]) -> float | None:
+    """Facteur d'un depot qui ne porte pas de BPA : celui du dernier depot a BPA anterieur
+    ou egal (un split n'existe dans les comptes qu'a partir du depot qui le montre).
+    Aucun depot a BPA anterieur -> None : seul ce champ (actions en base recente) reste
+    inconnu, le titre n'est pas perdu (H3-A3)."""
+    if accession in factors:
+        return factors[accession]
+    eps_filings = px.annual_filings(cf, EPS_DILUTED_TAG, unit="USD/shares")
+    prior = [acc for acc, (f, _) in eps_filings.items() if f <= filed and acc in factors]
+    if not prior:
+        return None
+    return factors[prior[-1]]
+
+
+def split_factors_to_latest(cf: px.CompanyFacts, *, as_of: date | None = None) -> dict[date, float]:
+    """Par exercice : facteur de la base du 10-K d'origine (celui du BPA first_filed)
+    vers la base du dernier 10-K connu a ``as_of``."""
+    factors = split_factors_by_filing(cf, as_of=as_of)
+    return {
+        end: factors[eps.accession]
+        for end, eps in px.annual_series(cf, EPS_DILUTED_TAG, unit="USD/shares", as_of=as_of).items()
+    }
+
+
+# ------------------------------------------------------------------ faits dimensionnels du 10-K
+
+BALANCE_SHEET_LOCATION_AXIS = "us-gaap:BalanceSheetLocationAxis"
+SPLIT_SUM_TOLERANCE = 0.005           # courant + non courant = total publie, a 0.5 % (H1)
+
+
+def finance_lease_split(facts, end: date) -> tuple[float, float] | None:
+    """(courant, non courant) de la location-financement a ``end`` depuis les faits d'un
+    10-K (``InstanceFact``), ou None.
+
+    1. Elements non dimensionnes ``FinanceLeaseLiabilityCurrent`` / ``...Noncurrent`` ;
+    2. sinon ``FinanceLeaseLiability`` ventile sur le SEUL axe ``BalanceSheetLocationAxis``
+       (ex. Microsoft : "autres passifs courants" / "autres passifs non courants") ; le
+       membre est classe par son nom (``Noncurrent`` avant ``Current``), un membre ni
+       courant ni non courant -> None.
+    Accepte seulement si courant + non courant = total non dimensionne (0.5 %).
+    """
+    at_end = [f for f in facts if f.end == end and f.start is None and f.unit == "USD" and f.taxonomy == "us-gaap"]
+
+    def plain(name: str) -> float | None:
+        vals = {f.value for f in at_end if f.name == name and not f.dims}
+        return vals.pop() if len(vals) == 1 else None
+
+    total = plain(FINANCE_LEASE_TOTAL)
+    if total is None:
+        return None
+    current, noncurrent = plain(FINANCE_LEASE_CURRENT), plain(FINANCE_LEASE_NONCURRENT)
+    if current is None or noncurrent is None:
+        current = noncurrent = 0.0
+        located = [f for f in at_end if f.name == FINANCE_LEASE_TOTAL and f.dims
+                   and len(f.dims) == 1 and f.dims[0][0] == BALANCE_SHEET_LOCATION_AXIS]
+        if not located or len({f.dims for f in located}) != len(located):
+            return None                       # absent, ou meme membre deux fois (ambigu)
+        for f in located:
+            member = f.dims[0][1]
+            if "Noncurrent" in member:
+                noncurrent += f.value
+            elif "Current" in member:
+                current += f.value
+            else:
+                return None
+    if abs(current + noncurrent - total) > SPLIT_SUM_TOLERANCE * abs(total):
+        return None
+    return current, noncurrent
+
+
+# ------------------------------------------------------------------ absent ou zero ?
+# companyfacts ne dit pas "zero" : un element absent peut etre non tague, ou tague par une
+# extension de la societe (exclue de companyfacts). L'instance XBRL du depot contient TOUT.
+# Regle (REGISTER, amendement 2026-12-07) : aucun fait NON dimensionnel, a la date de
+# bilan, en USD, NON NUL, dont le nom evoque un emprunt -> emprunts = 0. Le moindre fait
+# non nul de ce type que le mappage ne sait pas lire -> la valeur reste inconnue.
+BORROWING_NAME = re.compile(
+    r"Debt|Borrowing|NotesPayable|LoansPayable|LineOfCredit|CreditFacilit|ConvertibleNotes|"
+    r"SeniorNotes|CommercialPaper", re.IGNORECASE)
+NOT_BORROWING_NAME = re.compile(
+    r"Securit|Receivable|Investment|Issuance|Discount|Premium|FairValue|Capacity|Maturit|"
+    r"Interest|Covenant|Extinguish|Proceeds|Repayment|Payment|Amortiz|Expense|Income|Gain|"
+    r"Loss|Rate|Percentage|Weighted|Remaining|Available|Increase|Decrease|Fee|Collateral",
+    re.IGNORECASE)
+SECURITIES_NAME = re.compile(
+    r"ShortTermInvestments|MarketableSecurities|AvailableForSale|HeldToMaturity|"
+    r"TradingSecurities|InvestmentsCurrent|TimeDeposits", re.IGNORECASE)
+
+
+def _balance_facts(facts, end: date):
+    return [f for f in facts if f.start is None and f.end == end and f.unit == "USD" and not f.dims]
+
+
+def no_borrowings_reported(facts, end: date) -> bool:
+    return not any(
+        f.value != 0 and BORROWING_NAME.search(f.name) and not NOT_BORROWING_NAME.search(f.name)
+        for f in _balance_facts(facts, end)
+    )
+
+
+def no_securities_reported(facts, end: date) -> bool:
+    return not any(f.value != 0 and SECURITIES_NAME.search(f.name) for f in _balance_facts(facts, end))
+
+
+def no_minority_interest_reported(facts, end: date) -> bool:
+    """Preuve d'absence (A5.3) : aucun fait MinorityInterest (nom exact) non nul, non dimensionnel."""
+    return not any(f.value != 0 and f.name == "MinorityInterest" for f in _balance_facts(facts, end))
+
+
+def no_preferred_reported(facts, end: date) -> bool:
+    """Preuve d'absence (A5.4) : aucun fait non nul dont le nom contient PreferredStock et Value."""
+    return not any(
+        f.value != 0 and "PreferredStock" in f.name and "Value" in f.name for f in _balance_facts(facts, end)
+    )
+
+
+def complete_noncurrent_debt(debt: DebtResult, facts, end: date) -> DebtResult:
+    """Complete ``noncurrent`` (voie 1, location-financement non courante inconnue dans
+    companyfacts) depuis les faits du 10-K de la MEME accession. Sinon ``debt`` inchange."""
+    if debt.noncurrent is not None or debt.noncurrent_excl_leases is None:
+        return debt
+    split = finance_lease_split(facts, end)
+    if split is None:
+        return debt
+    return dataclasses.replace(debt, noncurrent=debt.noncurrent_excl_leases + split[1],
+                               noncurrent_source="instance_dimensional")

@@ -1,0 +1,28 @@
+Read the D14 batch. Evidence is thin for most pillars: the text cites trademarks, patent filings, a UK FCA authorisation and an open-distribution capability, and it describes competition in index, analytics and sustainability. Nothing explicit supports network effects.
+
+```json
+{"batch": "D14", "results": [
+ {"case_id": "D14", "accession": "0001408198-26-000011", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "In the United Kingdom, MSCI Limited (a subsidiary of MSCI Inc.) is authorized by the Financial Conduct Authority (FCA) as a benchmark administrator for applicable MSCI indexes."},
+     {"strength": 2, "quote": "We have registered “MSCI” and other marks as trademarks or service marks in the United States and in certain other countries."},
+     {"strength": 1, "quote": "We have also at times filed patent applications to seek to protect our proprietary rights."}
+   ],
+   "switching_costs": [
+     {"strength": 1, "quote": "These capabilities are designed to help clients integrate MSCI content into their own platforms and workflows, and to reduce client operational burden."}
+   ],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 1, "quote": "Our commitment to open and flexible technology allows us to process data more efficiently"},
+     {"strength": 1, "quote": "They also allow us to more effectively scale operations and enhance our product development processes."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "Many industry participants compete with us by offering one or more indexes in similar categories."},
+   {"pillar": "efficient_scale", "quote": "Competition also exists from industry participants, including asset managers and investment banks, that create their own indexes, often in cooperation with index providers who provide some form of calculation agent service."},
+   {"pillar": "intangible_assets", "quote": "Additionally, many of our offerings, processes and services require the use of intellectual property that we license for use from third parties."},
+   {"pillar": "efficient_scale", "quote": "Our Sustainability and Climate offerings compete with a range of companies that issue sustainability and climate data, ratings or research"},
+   {"pillar": "efficient_scale", "quote": "Our Analytics offerings compete with those from a range of competitors, including Axioma (part of SimCorp), BlackRock Solutions, Bloomberg, and FactSet Research Systems Inc."}
+  ]}
+]}
+```

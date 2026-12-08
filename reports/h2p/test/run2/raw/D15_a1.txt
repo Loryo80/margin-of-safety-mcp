@@ -1,0 +1,25 @@
+Evidence is thin for this filing: the text states brand and trademark assets and a shared supply-chain investment, with nothing on network effects, switching costs or efficient scale. The counter-evidence comes from the competitive-industry and tariff statements.
+
+```json
+{"batch": "D15", "results": [
+ {"case_id": "D15", "accession": "0001628280-26-018573", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "We own the material trademarks used in connection with the marketing, distribution, and sale of our products, domestically and internationally, where our products are currently sold or manufactured."},
+     {"strength": 2, "quote": "We have obtained and continue to maintain registrations for these marks in the United States, Canada, Mexico, the United Kingdom, the European Union, Japan, China, and numerous other countries throughout the world."},
+     {"strength": 2, "quote": "We believe our distinct brands are among our most important assets."}
+   ],
+   "switching_costs": [
+     {"strength": 1, "quote": "Although each brand expression has a different look and feel, customers can earn and redeem rewards across all of our brands."}
+   ],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 2, "quote": "Our brands have shared investments in supply chain and information technology, which allows us to optimize efficiency and responsiveness in our operations."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "The global apparel retail industry is highly competitive."},
+   {"pillar": "efficient_scale", "quote": "We compete with local, national, and global apparel retailers."},
+   {"pillar": "cost_advantage", "quote": "For example, higher tariff rates imposed by the United States increased cost of goods sold during fiscal 2025."}
+  ]}
+]}
+```

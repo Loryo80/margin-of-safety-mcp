@@ -1,0 +1,12 @@
+Grades: intangible_assets 2, switching_costs 1, network_effect 0, cost_advantage 2, efficient_scale 0. The text describes the industry as fragmented, which is evidence against efficient scale.
+
+```json
+{"batch": "C22", "results": [
+ {"case_id": "C22", "accession": "0001022079-26-000015", "pillars": {
+   "intangible_assets": {"score": 2, "quote": "Own or control approximately 1,200 issued and approximately 400 pending patents worldwide in 2025"},
+   "switching_costs": {"score": 1, "quote": "Our connectivity platform enables providers to easily order tests and receive results from us from more than 1,000 electronic health records systems."},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 2, "quote": "We believe that as a large diagnostic information services provider we can serve our customers more effectively due to our larger network and lower cost structure."},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

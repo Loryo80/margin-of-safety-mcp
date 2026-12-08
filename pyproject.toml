@@ -1,0 +1,66 @@
+[project]
+name = "margin-of-safety-mcp"
+version = "0.1.0"
+description = "Verified fundamentals, valuation math and filing evidence for value investors: SEC, FRED and market data, point-in-time, every number traceable to its source. Research tool, no buy or sell signals."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "NOTICE"]
+keywords = [
+    "value investing",
+    "intrinsic value",
+    "owner earnings",
+    "SEC EDGAR",
+    "fundamentals",
+    "margin of safety",
+    "Buffett",
+    "Graham",
+]
+classifiers = [
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Office/Business :: Financial :: Investment",
+]
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.27",
+    "pydantic>=2.7",
+    "duckdb>=1.1",
+    "python-dotenv>=1.0",
+    "scipy>=1.17.1",
+    "mcp>=2.3,<3",
+]
+
+[project.urls]
+Repository = "https://github.com/Loryo80/margin-of-safety-mcp"
+
+[project.scripts]
+vm = "value_machine.cli:main"
+margin-of-safety-mcp = "value_machine.mcp.server:main"
+
+[dependency-groups]
+dev = [
+    "pytest>=8.2",
+    "pytest-asyncio>=0.23",
+    "ruff>=0.6",
+]
+
+[build-system]
+requires = ["hatchling>=1.27"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/value_machine"]
+
+# Grille Buffett gelee : livree dans la wheel, le fichier source reste dans reference/.
+[tool.hatch.build.targets.wheel.force-include]
+"reference/buffett_grid.md" = "value_machine/_data/buffett_grid.md"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src", "tests"]
+addopts = "-q --import-mode=importlib -p no:cacheprovider -p no:anyio -p no:doctest -m \"not slow\""
+markers = ["slow: lent (> 10 s cumule), exclu par defaut ; lancer avec -m slow"]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"

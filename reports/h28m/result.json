@@ -1,0 +1,390 @@
+{
+ "accession_10k": "0001652044-26-000018",
+ "accession_proxy": "0001308179-26-000342",
+ "as_of": "2026-12-07",
+ "criteria": {
+  "E1_doj_antitrust_1A": true,
+  "E2_capex_increase_7": true,
+  "E3_class_b_10_votes": true,
+  "E4_zero_invalid": true,
+  "E5_all_parts_in_contract": true
+ },
+ "matches": {
+  "E1": [
+   "The US Department of Justice (DOJ), various states, and other plaintiffs have filed, and may continue to file in the future, several antitrust lawsuits about aspects of our business",
+   "In April 2025, the presiding judge issued a mixed decision in the DOJ case against us, ruling that neither our advertiser tools nor the DoubleClick and AdMeld acquisitions were anticompetitive, but that our publisher tools unfairly excluded rivals."
+  ],
+  "E2": [
+   "We invested heavily in capital expenditures in 2025 and in 2026, we expect to significantly increase, relative to 2025, our investment in our technical infrastructure, including servers and network equipment, and data centers."
+  ],
+  "E3": [
+   "Our Class B stock has 10 votes per share, our Class A stock has one vote per share, and our Class C stock has no voting rights."
+  ]
+ },
+ "missing_sections": {},
+ "parts": [
+  {
+   "agent_id": "a636f376a5f49b028",
+   "attempts": 1,
+   "case_id": "GOOGL-1A-1",
+   "raw_sha256": "49b2c14c06849dd90514820b0b3d4804cfa71fe066f953ced4aca39235306428",
+   "reason": null,
+   "section": "1A",
+   "status": "ok"
+  },
+  {
+   "agent_id": "a5b331ff0488ab82f",
+   "attempts": 1,
+   "case_id": "GOOGL-7-1",
+   "raw_sha256": "448f10351d049c0f5d0424170544b07ca27c96436480a31dc5e1cf43f0299ba4",
+   "reason": null,
+   "section": "7",
+   "status": "ok"
+  },
+  {
+   "agent_id": "a86401c37ee8e3193",
+   "attempts": 1,
+   "case_id": "GOOGL-DEF14A-1",
+   "raw_sha256": "9fe556665ce45434142491fbed93349fd84a28bbf5e3587543d3dd4a4c20b125",
+   "reason": null,
+   "section": "DEF14A",
+   "status": "ok"
+  },
+  {
+   "agent_id": "a759877d1142cd318",
+   "attempts": 1,
+   "case_id": "GOOGL-DEF14A-2",
+   "raw_sha256": "aee2a3cb4844bb1cbf054895f2cd8d18e7ab92fde9587dcc09ec2a3009a46346",
+   "reason": null,
+   "section": "DEF14A",
+   "status": "ok"
+  },
+  {
+   "agent_id": "a7899fcbbaa0c5cce",
+   "attempts": 1,
+   "case_id": "GOOGL-DEF14A-3",
+   "raw_sha256": "07699d3237a81e586d906369ccb050cf51b5fb8aa2b83e90293cb510ee351226",
+   "reason": null,
+   "section": "DEF14A",
+   "status": "ok"
+  }
+ ],
+ "passed": true,
+ "rejected": {},
+ "seat_sha256": "fffb9dc82435b783b92bbf0621dbba8fe92b60f84bffbec6e1b518c190b9f11b",
+ "ticker": "GOOGL",
+ "verified_facts": [
+  {
+   "case_id": "GOOGL-1A-1",
+   "category": "regulatory_legal",
+   "quote": "The US Department of Justice (DOJ), various states, and other plaintiffs have filed, and may continue to file in the future, several antitrust lawsuits about aspects of our business",
+   "section": "1A"
+  },
+  {
+   "case_id": "GOOGL-1A-1",
+   "category": "regulatory_legal",
+   "quote": "In April 2025, the presiding judge issued a mixed decision in the DOJ case against us, ruling that neither our advertiser tools nor the DoubleClick and AdMeld acquisitions were anticompetitive, but that our publisher tools unfairly excluded rivals.",
+   "section": "1A"
+  },
+  {
+   "case_id": "GOOGL-1A-1",
+   "category": "governance_control",
+   "quote": "Our Class B stock has 10 votes per share, our Class A stock has one vote per share, and our Class C stock has no voting rights.",
+   "section": "1A"
+  },
+  {
+   "case_id": "GOOGL-1A-1",
+   "category": "governance_control",
+   "quote": "Through their stock ownership, Larry and Sergey have significant influence over all matters requiring stockholder approval, including the election of directors and significant corporate transactions",
+   "section": "1A"
+  },
+  {
+   "case_id": "GOOGL-1A-1",
+   "category": "capital_intensity",
+   "quote": "We have invested and expect to significantly expand our investment in property and equipment, including our technical infrastructure, and we expect these assets to benefit our business over their estimated useful lives.",
+   "section": "1A"
+  },
+  {
+   "case_id": "GOOGL-1A-1",
+   "category": "capital_intensity",
+   "quote": "We are incurring significant and increasing costs and new liabilities, including contingent liabilities, to build and maintain infrastructure to support cloud computing services",
+   "section": "1A"
+  },
+  {
+   "case_id": "GOOGL-1A-1",
+   "category": "concentration",
+   "quote": "Some of the components we use in our technical infrastructure and our devices are available from only one or limited sources, and we may not be able to find replacement vendors on favorable terms",
+   "section": "1A"
+  },
+  {
+   "case_id": "GOOGL-1A-1",
+   "category": "concentration",
+   "quote": "We generated more than 70% of total revenues from online advertising in 2025.",
+   "section": "1A"
+  },
+  {
+   "case_id": "GOOGL-1A-1",
+   "category": "concentration",
+   "quote": "International revenues accounted for approximately 52% of consolidated revenues in 2025.",
+   "section": "1A"
+  },
+  {
+   "case_id": "GOOGL-1A-1",
+   "category": "leverage_liquidity",
+   "quote": "Any difficulty in accessing capital markets, entering into other forms of financing on favorable terms, or managing our existing indebtedness could increase our costs of financing and restrict our ability to invest in our business.",
+   "section": "1A"
+  },
+  {
+   "case_id": "GOOGL-7-1",
+   "category": "capital_intensity",
+   "quote": "We invested heavily in capital expenditures in 2025 and in 2026, we expect to significantly increase, relative to 2025, our investment in our technical infrastructure, including servers and network equipment, and data centers.",
+   "section": "7"
+  },
+  {
+   "case_id": "GOOGL-7-1",
+   "category": "capital_intensity",
+   "quote": "During the years ended December 31, 2024 and 2025, we spent $52.5 billion and $91.4 billion on capital expenditures, respectively.",
+   "section": "7"
+  },
+  {
+   "case_id": "GOOGL-7-1",
+   "category": "capital_intensity",
+   "quote": "As of December 31, 2025, we have entered into leases primarily related to data centers that have not yet commenced with short-term and long-term future lease payments of $5.8 billion and $52.7 billion, respectively.",
+   "section": "7"
+  },
+  {
+   "case_id": "GOOGL-7-1",
+   "category": "leverage_liquidity",
+   "quote": "As of December 31, 2025, we had senior unsecured notes outstanding with a total carrying value of $48.5 billion, of which $2.0 billion was short-term.",
+   "section": "7"
+  },
+  {
+   "case_id": "GOOGL-7-1",
+   "category": "leverage_liquidity",
+   "quote": "In 2025, we raised capital through the issuance of debt and we expect to continue to assess the use of debt and other forms of financing in the future.",
+   "section": "7"
+  },
+  {
+   "case_id": "GOOGL-7-1",
+   "category": "regulatory_legal",
+   "quote": "Changes in social, political, economic, tax, and regulatory conditions or in laws and policies governing a wide range of topics and related legal matters, including investigations, lawsuits, and regulatory actions, have resulted in fines and caused us to change our business practices.",
+   "section": "7"
+  },
+  {
+   "case_id": "GOOGL-7-1",
+   "category": "regulatory_legal",
+   "quote": "General and administrative expenses increased $7.3 billion from 2024 to 2025, primarily driven by an increase in expenses related to legal and other matters of $6.2 billion, largely the result of the $3.5 billion EC fine accrued in the third quarter of 2025 and a $1.4 billion legal accrual made in the second quarter of 2025.",
+   "section": "7"
+  },
+  {
+   "case_id": "GOOGL-7-1",
+   "category": "regulatory_legal",
+   "quote": "As of December 31, 2025, we had short-term accrued legal and regulatory fines and settlements of $15.6 billion.",
+   "section": "7"
+  },
+  {
+   "case_id": "GOOGL-7-1",
+   "category": "technology_disruption",
+   "quote": "As we continue to incorporate AI into our products and services, such as with AI Overviews and AI Mode in Search, and with enterprise AI solutions on our Google Cloud Platform, we may monetize differently than our historical consumer and enterprise offerings which could affect revenue growth rates and margin trends.",
+   "section": "7"
+  },
+  {
+   "case_id": "GOOGL-7-1",
+   "category": "concentration",
+   "quote": "Our largest source of cash provided by operations are advertising revenues generated by Google Search & other properties, YouTube properties, and Google Network properties.",
+   "section": "7"
+  },
+  {
+   "case_id": "GOOGL-7-1",
+   "category": "accounting_auditor",
+   "quote": "Significant judgment is required to determine both the likelihood and the estimated amount of a loss related to such matters.",
+   "section": "7"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-1",
+   "category": "governance_control",
+   "quote": "Each share of Class B common stock is entitled to ten (10) votes with respect to each director nominee and ten (10) votes with respect to each of the proposals to be voted on.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-1",
+   "category": "governance_control",
+   "quote": "Holders of Class C capital stock have no voting power as to any items of business that will be voted on at our Annual Meeting.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-1",
+   "category": "governance_control",
+   "quote": "The holders of the shares of Class A common stock and Class B common stock are voting as a single class on all matters.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-1",
+   "category": "governance_control",
+   "quote": "The Class B common stock is convertible at any time by the holder into shares of Class A common stock on a share-for-share basis upon written notice to the transfer agent.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-1",
+   "category": "governance_control",
+   "quote": "the current structure, which separates the Chair and Chief Executive Officer roles, is appropriate at this time",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-1",
+   "category": "compensation_alignment",
+   "quote": "The PSU payout depends on Alphabet’s relative total shareholder return relative to S&P 100 companies (TSR).",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-1",
+   "category": "compensation_alignment",
+   "quote": "The performance-based portion of the award also includes a grant of Waymo and Wing Bet Performance Units (BPUs) with a target value of approximately $130,000,000 and $45,000,000, respectively.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-1",
+   "category": "compensation_alignment",
+   "quote": "In 2025, the Compensation Committee discontinued the SVP bonus program and granted a combination of GSUs and PSUs to Anat, Ruth, Philipp, and Kent.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-1",
+   "category": "compensation_alignment",
+   "quote": "On February 5, 2026, Sundar earned 200% of his target PSU award (totaling 1,348,607 shares, inclusive of share-settled dividends) upon certification by the Compensation Committee",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-1",
+   "category": "related_party",
+   "quote": "In December 2015, we entered into an agreement to license a portion of our hangar space at Moffett Airfield (the Airfield) to LTA Research & Exploration LLC (LTA), which is owned by an entity affiliated with Sergey.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-1",
+   "category": "related_party",
+   "quote": "Larry, Sergey, and Eric E. Schmidt each own one-third interests in BCH, through their respective affiliated entities.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-1",
+   "category": "related_party",
+   "quote": "L. John Doerr is the Chair of KPCB and a managing member of certain KPCB funds, and he does not have a material interest in any of the transactions described herein.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-2",
+   "category": "compensation_alignment",
+   "quote": "On February 28, 2025, the Compensation Committee discontinued the SVP Bonus program.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-2",
+   "category": "compensation_alignment",
+   "quote": "Beginning in 2025, the Compensation Committee shifted the $2.0 million individual target value of the annual SVP Bonus opportunity for Anat, Ruth, Philipp, and Kent to the target value of their annual PSU awards.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-2",
+   "category": "compensation_alignment",
+   "quote": "The payout for Sundar, Ruth, Philipp, and Kent was 200% of target and based on actual performance from the three-year performance period from 2023-2025 that ended on December 31, 2025.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-2",
+   "category": "compensation_alignment",
+   "quote": "The proportion of overall pay tied to performance is higher for employees at more senior levels in the organization, including our named executive officers, reflecting their opportunity to have more impact on company performance.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-2",
+   "category": "compensation_alignment",
+   "quote": "As outlined in our CD&A, the only financial performance measure we currently incorporate within our executive pay program is Alphabet’s TSR relative to the companies comprising the S&P 100.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-2",
+   "category": "compensation_alignment",
+   "quote": "In the event of a change in control of Alphabet and to the extent determined by our Board or the Compensation Committee, if the successor corporation does not assume or substitute the equity awards held by our employees, including our named executive officers, all unvested GSUs will fully vest and the target number of PSUs awarded to each of our named executive officers will fully vest.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-2",
+   "category": "compensation_alignment",
+   "quote": "Upon termination without cause, the estimated benefit of equity acceleration is $449,544,768 for Sundar.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-2",
+   "category": "compensation_alignment",
+   "quote": "Awards granted under the Plan are subject to the terms of the Alphabet Inc. Clawback Policy, which provides that the company will recoup compensation as required under the final clawback rules adopted by the SEC under Section 10D and Rule 10D-1 of the Exchange Act, and the associated listing standards of Nasdaq.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-2",
+   "category": "compensation_alignment",
+   "quote": "The resulting ratio of Chief Executive Officer to Median Employee total compensation is 35 to 1.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-2",
+   "category": "governance_control",
+   "quote": "Our Bylaws require a majority voting standard for elections of directors.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-2",
+   "category": "governance_control",
+   "quote": "Today, under this structure, our Board, with a majority of independent directors, is led by John L. Hennessy, our non-executive, independent Chair, and our key committees are composed entirely of independent directors, which promotes accountability.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-3",
+   "category": "governance_control",
+   "quote": "each holder of shares of Alphabet Class B common stock is entitled to ten (10) votes for each share of Class B common stock held as of the Record Date",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-3",
+   "category": "governance_control",
+   "quote": "Holders of Alphabet Class C capital stock have no voting power as to any items of business that will be voted on at the Annual Meeting.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-3",
+   "category": "governance_control",
+   "quote": "On the Record Date, we had 6,659,444,154 shares of Class A common stock and Class B common stock issued and outstanding, consisting of 5,823,665,113 shares of Class A common stock and 835,779,041 shares of Class B common stock.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-3",
+   "category": "governance_control",
+   "quote": "Our Board believes that oversight of risks associated with the development and deployment of AI is already being carried out effectively at the full Board level.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-3",
+   "category": "governance_control",
+   "quote": "Established in October 2025, the Risk and Compliance Committee assists our Board in its oversight of our principal legal, policy, reputational, and operational risks, including those related to AI, as needed.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-3",
+   "category": "compensation_alignment",
+   "quote": "Aggregate Awards granted to any non-employee member of the Board of Directors in respect of any calendar year, solely with respect to his or her service as a non-employee member of the Board of Directors, may not exceed $1,500,000",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-3",
+   "category": "compensation_alignment",
+   "quote": "Alphabet may not reprice any Option without the approval of the stockholders of Alphabet.",
+   "section": "DEF14A"
+  },
+  {
+   "case_id": "GOOGL-DEF14A-3",
+   "category": "compensation_alignment",
+   "quote": "to recoup compensation of whatever kind paid by the Company at any time to a Participant under the Plan",
+   "section": "DEF14A"
+  }
+ ]
+}

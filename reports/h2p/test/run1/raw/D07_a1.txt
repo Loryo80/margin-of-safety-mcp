@@ -1,0 +1,32 @@
+CME Group's Item 1 gives clear evidence for intangible assets, network effect and efficient scale. I found nothing for cost advantage, so that pillar is empty.
+
+```json
+{"batch": "D07", "results": [
+ {"case_id": "D07", "accession": "0001156375-26-000009", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "We hold the rights to a number of patents and have a number of patent applications pending."},
+     {"strength": 2, "quote": "We own the rights to a large number of trademarks, service marks, domain names and trade names in the U.S., Europe and other parts of the world."},
+     {"strength": 2, "quote": "Our license for the S&P 500 Index will be exclusive for futures and options until one year prior to the termination of the S&P License Agreement"}
+   ],
+   "switching_costs": [
+     {"strength": 1, "quote": "Our clearing services offer the ability to optimize collateral and capital efficiencies across portfolios within the clearing house while meeting the heightened regulatory requirements on derivatives."},
+     {"strength": 1, "quote": "Membership on one of our derivatives exchanges also enables a customer to trade specific products at lower fees."}
+   ],
+   "network_effect": [
+     {"strength": 2, "quote": "Market liquidity - or the ability of a market to absorb the execution of large purchases or sales quickly and efficiently - is key to attracting and retaining customers and contributing to a market's success."},
+     {"strength": 1, "quote": "Our deep, liquid markets; diverse and complementary product offerings; frequency and quality of new product development; and efficient, secure clearing, settlement and support services, distinguish us from others in the industry."}
+   ],
+   "cost_advantage": [],
+   "efficient_scale": [
+     {"strength": 3, "quote": "CME Term SOFR is the only SOFR rate endorsed by the Alternative Reference Rates Committee"},
+     {"strength": 2, "quote": "Through our joint venture with S&P Global, S&P Dow Jones Indices LLC, we have a long-term, ownership-linked, exclusive license to list futures and options based on the S&P 500 Index and certain other S&P indices."}
+   ]},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "The industry in which we operate is highly competitive and has seen multiple new entrants over time"},
+   {"pillar": "efficient_scale", "quote": "In FX, the marketplace is highly fragmented, and there is competition from other electronic communication networks"},
+   {"pillar": "switching_costs", "quote": "In the event a clearing firm were to withdraw, our experience indicates that the customer portion of the firm's trading activity would likely transfer to one or more other clearing firms of the exchange."},
+   {"pillar": "cost_advantage", "quote": "A key strategy of several of these alternative and emerging venues is to compete on price, offering their services at significantly lower rates than the established EBS and BrokerTec platforms."},
+   {"pillar": "intangible_assets", "quote": "Parties also may succeed in offering indexed products that are similar to our licensed products without being required to obtain a license"}
+  ]}
+]}
+```

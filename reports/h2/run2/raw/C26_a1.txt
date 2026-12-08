@@ -1,0 +1,12 @@
+Visa's Item 1 shows a trademark portfolio, integration into enterprise platforms, an acceptance-footprint value proposition and one capability offered by few providers. It gives no cost-advantage evidence.
+
+```json
+{"batch": "C26", "results": [
+ {"case_id": "C26", "accession": "0001403161-26-000134", "pillars": {
+   "intangible_assets": {"score": 2, "quote": "Our portfolio of Visa-owned trademarks is important to our business."},
+   "switching_costs": {"score": 1, "quote": "We continue to integrate Visa payment capabilities into enterprise software platforms and workflows"},
+   "network_effect": {"score": 1, "quote": "We believe our fundamental value proposition of security, convenience, speed and reliability as well as the number of payment credentials and our acceptance footprint help us to succeed."},
+   "cost_advantage": {"score": 0, "quote": ""},
+   "efficient_scale": {"score": 1, "quote": "a capability that only a few payments providers globally can provide"}}}
+]}
+```

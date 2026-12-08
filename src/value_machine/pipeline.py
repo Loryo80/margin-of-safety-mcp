@@ -1,0 +1,289 @@
+"""Chaine Phase 1 pour un emetteur : XBRL SEC -> historique 10 ans -> drapeaux rouges.
+
+Reseau uniquement via le provider SEC (identite, rythme, cache). Calculs purs ensuite.
+Point-in-Time : avec ``as_of``, aucun depot posterieur n'est lu (XBRL ni 8-K).
+"""
+from __future__ import annotations
+
+import json
+import math
+from dataclasses import dataclass
+from datetime import date, timedelta
+
+from value_machine.providers.sec_edgar import history, instance, provider, service
+from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
+from value_machine.quant import buffett_metrics as bm
+from value_machine.quant import financials_10y as f10
+from value_machine.quant import normalizer as nz
+from value_machine.quant import parser_xbrl as px
+from value_machine.quant import red_flags as rf
+
+
+@dataclass(frozen=True)
+class CompanyReport:
+    ticker: str
+    name: str
+    cik_padded: str
+    rows: list[f10.FinancialYear]
+    buffett: bm.BuffettReport
+    flags: rf.RedFlagReport
+    filings_pages_read: tuple[str, ...]
+
+
+async def company_facts(cik_padded: str) -> px.CompanyFacts:
+    payload = await provider.get_provider().fetch(
+        f"api/xbrl/companyfacts/CIK{cik_padded}.json", host="data", fresh_ttl=provider.TTL_XBRL,
+    )
+    return px.load_company_facts(json.loads(payload))
+
+
+async def complete_last_year_from_instance(cik: int, row: f10.FinancialYear) -> None:
+    """Dette LT (Graham) du dernier exercice : si companyfacts ne permet pas de separer la
+    location-financement non courante, la lire dans l'instance XBRL du MEME 10-K (faits
+    dimensionnels). Seul le dernier exercice est concerne (red_flags) : 1 lecture au plus,
+    mise en cache disque."""
+    debt = row.debt
+    if debt is None or debt.noncurrent is not None or debt.noncurrent_excl_leases is None:
+        return
+    facts = await instance.fetch_instance(cik, debt.accession)
+    if facts is None:
+        return
+    row.debt = nz.complete_noncurrent_debt(debt, facts, row.fiscal_year_end)
+    row.values["debt_noncurrent"] = row.debt.noncurrent
+
+
+async def zero_when_absent_in_instance(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear) -> None:
+    """Dette ou titres courants inconnus : lire l'instance du depot d'origine. Aucun fait
+    non nul de ce type (extensions comprises) -> 0, note dans ``zero_from_instance``."""
+    need_debt = row.debt is not None and row.debt.method == "unavailable" and row.debt.accession
+    need_sec = row["excess_cash"] is None and row["cash"] is not None and row.original
+    if not (need_debt or need_sec):
+        return
+    accession = row.debt.accession if need_debt else row.original.accession
+    facts = await instance.fetch_instance(cik, accession)
+    if facts is None:
+        return
+    end, zeroed = row.fiscal_year_end, list(row.zero_from_instance)
+    if need_debt and nz.no_borrowings_reported(facts, end):
+        row.debt = nz.debt_in_filing(cf, end, row.debt.accession, row.debt.filed, no_borrowings=True)
+        row.values["debt"], row.values["debt_noncurrent"] = row.debt.value, row.debt.noncurrent
+        zeroed.append("borrowings")
+    if need_sec and accession == row.original.accession and nz.no_securities_reported(facts, end):
+        row.values["short_term_securities"] = 0.0
+        row.values["excess_cash"] = nz.excess_cash(row["cash"], 0.0)
+        zeroed.append("short_term_securities")
+    row.zero_from_instance = tuple(zeroed)
+
+
+async def amendment5_from_instance(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear) -> None:
+    """A5.3 / A5.4 : preuves d'absence lues dans l'instance du 10-K d'ORIGINE (une lecture
+    au plus par ligne, cache disque). Instance illisible -> valeurs laissees inconnues."""
+    if row.original is None:
+        return
+    accession, end = row.original.accession, row.fiscal_year_end
+    need_liab = False
+    conflicts: list[str] = []
+    if row["total_liabilities"] is None:
+        try:
+            se = px.fact_in_filing(cf, "StockholdersEquity", unit="USD", end=end, accession=accession,
+                                   kind="instant")
+            lse = px.fact_in_filing(cf, nz.LIABILITIES_AND_EQUITY, unit="USD", end=end, accession=accession,
+                                    kind="instant")
+        except px.XbrlError as exc:
+            # A6.2 : conflit de balises sur la voie StockholdersEquity -> passifs inconnus
+            if not px.is_conflict(exc):
+                raise
+            se = lse = None
+            conflicts.append("total_liabilities")
+        need_liab = (se is not None and lse is not None
+                     and not nz.temporary_equity_reported(cf, end, accession, conflicts))
+    row.note_conflicts(conflicts)
+    # preferentielles en conflit (A6.2) : inconnues pour tous les exercices, la preuve d'absence n'y change rien
+    need_pref = row["preferred_stock"] is None and "preferred_stock" not in row.conflicts
+    if not (need_liab or need_pref):
+        return
+    try:
+        facts = await instance.fetch_instance(cik, accession)
+    except EdgarError as exc:
+        if exc.code != ErrorCode.PARSE_FAILED:
+            raise                                    # reseau / HTTP : erreur d'outil, on propage
+        return                                       # index ou XML illisible : valeurs inconnues (A5.3)
+    if facts is None:
+        return
+    if need_liab and nz.no_minority_interest_reported(facts, end):
+        row.values["total_liabilities"] = lse.value - se.value
+        row.liabilities_method = "total_minus_equity_no_nci"
+    if need_pref and nz.no_preferred_reported(facts, end):
+        row.values["preferred_stock"] = 0.0
+        row.zero_from_instance = (*row.zero_from_instance, "preferred_stock")
+
+
+def window_start(rows: list[f10.FinancialYear]) -> date:
+    """Debut du premier exercice de la fenetre (meme regle que red_flags)."""
+    return min(r.fiscal_year_end for r in rows) - timedelta(days=364)
+
+
+async def company_report(ticker: str, *, years: int = 10, as_of: date | None = None,
+                         amendment5: bool = True) -> CompanyReport:
+    ident = await service.resolve_ticker(ticker)
+    cik = ident["cik_padded"]
+    cf = await company_facts(cik)
+    # 1 exercice de plus : bilan d'ouverture du premier ROIC (REGISTER, capital moyen).
+    rows_ext = f10.build_financials(cf, years=years + 1, as_of=as_of, amendment5=amendment5)
+    rows = rows_ext[-years:]
+    for row in rows_ext:
+        await zero_when_absent_in_instance(cf, ident["cik"], row)
+        if amendment5:
+            await amendment5_from_instance(cf, ident["cik"], row)
+    await complete_last_year_from_instance(ident["cik"], rows[-1])
+    hist = await history.filing_history(cik, window_start(rows))
+    # fenetre 8-K bornee a la date d'analyse : rien apres as_of n'est lu (Point-in-Time)
+    # Emetteur etranger (20-F) : il ne depose pas de 8-K ; une absence d'item 4.01/4.02
+    # n'y prouve rien -> historique traite comme incomplet (statut unknown).
+    foreign = rows[-1].original_form in px.FOREIGN_FORMS
+    flags = rf.red_flags(rows, filings=hist.filings, filings_history_complete=hist.complete and not foreign,
+                         filings_until=as_of or date.today())
+    opening = rows_ext[0] if len(rows_ext) > years else None
+    buffett = bm.buffett_report(rows, opening=opening)
+    return CompanyReport(ident["ticker"], ident["name"], cik, rows, buffett, flags, hist.pages_read)
+
+
+# ------------------------------------------------------------------ valorisation (Phase 2)
+
+@dataclass(frozen=True)
+class ValuationReport:
+    company: CompanyReport
+    t: date
+    price_day: date | None
+    raw_close: float | None
+    shares: float | None
+    shares_filed: date | None
+    split_factor: float | None
+    market_cap: float | None
+    market_cap_reason: str | None
+    dgs10: tuple[float, date] | None
+    rf: float | None
+    epv: object
+    oe0: object
+    oe_yield: object
+    implied_growth: object
+    # Voie de la capitalisation : "alpaca" (cours brut lu), "user_market_cap", "user_price" ou
+    # "none" (aucun cours : cle absente ou actions inconnues). La valeur peut rester None (raison).
+    market_cap_source: str = "none"
+
+
+# Gardes du mode ``price`` (capitalisation = cours fourni x actions de la page de garde).
+# Ecart : actions de la page de garde contre actions diluees moyennes du dernier 10-K. Un
+# rapport >= 1,5 dit que le nombre a bouge depuis ce 10-K (split, emission ou rachat massif,
+# ou valeur de garde fausse) ; la capitalisation n'est alors pas calculee.
+SPLIT_GUARD_RATIO = 1.5
+# Fraicheur : page de garde deposee au plus tot le jour du 10-K d'origine du dernier exercice
+# ET au plus COVER_MAX_AGE_DAYS avant T. companyfacts perd les faits par classe : le dernier
+# fait sans dimension peut dater de plusieurs annees (UPS 2010 contre un 10-K de 2026).
+COVER_MAX_AGE_DAYS = 120
+
+
+def check_user_value(market_cap: float | None, price: float | None) -> None:
+    """Au plus une valeur fournie, finie et > 0 ; sinon ``ValueError`` (message pour l'appelant)."""
+    if market_cap is not None and price is not None:
+        raise ValueError("give market_cap or price, not both.")
+    for name, value in (("market_cap", market_cap), ("price", price)):
+        if value is not None and not (math.isfinite(value) and value > 0):
+            raise ValueError(f"{name} must be a finite number greater than 0, got {value!r}.")
+
+
+def market_cap_from_price(price: float, cover: px.Fact | None, report_shares: float | None,
+                          *, last_10k_filed: date, t: date) -> tuple[float | None, str | None]:
+    """Cours fourni x actions de la page de garde, sous gardes de fraicheur
+    (``COVER_MAX_AGE_DAYS``, 10-K du dernier exercice) et d'ecart (``SPLIT_GUARD_RATIO``)."""
+    if cover is None or cover.value <= 0 or report_shares is None or report_shares <= 0:
+        return None, "missing_shares"
+    if cover.filed < last_10k_filed or cover.filed < t - timedelta(days=COVER_MAX_AGE_DAYS):
+        return None, "stale_shares"
+    if max(cover.value, report_shares) / min(cover.value, report_shares) >= SPLIT_GUARD_RATIO:
+        return None, "possible_split_use_market_cap"
+    return price * cover.value, None
+
+
+def price_auth_reason() -> str:
+    """Raison d'une capitalisation absente apres ``PriceAuthError`` : les deux cles Alpaca posees
+    -> ``price_credentials_refused`` (revoquees, autre compte, hors abonnement) ; sinon
+    ``missing_price_credentials``."""
+    from value_machine import credentials
+    from value_machine.providers.prices import alpaca
+
+    have = credentials.configured()
+    if have[alpaca.KEY_ENV] and have[alpaca.SECRET_ENV]:
+        return "price_credentials_refused"
+    return "missing_price_credentials"
+
+
+async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None = None,
+                           missing_prices_ok: bool = False, market_cap: float | None = None,
+                           price: float | None = None) -> ValuationReport:
+    """Valorisation a la date T (= ``as_of`` ou aujourd'hui), tout Point-in-Time :
+    comptes deposes <= T, cours brut de la derniere seance <= T, DGS10 publie avant T.
+
+    ``missing_prices_ok`` : sans cle de prix ou cles refusees (``PriceAuthError``), capitalisation
+    et cours restent inconnus (raison ``price_auth_reason()``) et le reste est calcule. Defaut :
+    l'erreur remonte.
+
+    ``market_cap`` ou ``price`` (au plus un, fini et > 0, valant a T) remplace Alpaca, jamais
+    appele alors. ``price`` : capitalisation = cours x dernier ``dei:EntityCommonStockSharesOutstanding``
+    depose <= T. None avec raison ``stale_shares`` si ce depot precede le 10-K du dernier exercice
+    ou date de plus de ``COVER_MAX_AGE_DAYS`` avant T ; ``possible_split_use_market_cap`` si ce
+    nombre et les actions du dernier 10-K sont dans un rapport >= ``SPLIT_GUARD_RATIO``.
+    Residuel : un split entre ce depot et T n'est pas detecte sans cours. Emetteur a plusieurs
+    classes : companyfacts n'a pas les nombres par classe, d'ou en general ``missing_shares``.
+    ``market_cap_source`` reste ``"user_price"`` (ou ``"user_market_cap"``) meme si la
+    capitalisation est None ; la raison dit pourquoi."""
+    from value_machine.providers.fred import service as fred
+    from value_machine.providers.prices import alpaca, pit
+    from value_machine.quant import valuation as v
+
+    check_user_value(market_cap, price)
+    t = as_of or date.today()
+    company = await company_report(ticker, years=years, as_of=as_of)
+    last = company.rows[-1]
+    sh = last.shares
+    shares = sh.value if sh is not None else None
+    shares_filed = sh.filed if sh is not None else None
+    cap = pit.MarketCap(None, reason="missing_shares")
+    bar = None
+    source = "none"
+    if market_cap is not None:
+        cap, source = pit.MarketCap(market_cap), "user_market_cap"
+    elif price is not None:
+        source = "user_price"
+        try:
+            cover = px.latest_cover_shares(await company_facts(company.cik_padded), as_of=t)
+        except px.XbrlError as exc:
+            if not px.is_conflict(exc):
+                raise
+            cover = None                                  # une valeur par classe : inconnu
+        shares = cover.value if cover is not None else None
+        shares_filed = cover.filed if cover is not None else None
+        value, reason = market_cap_from_price(price, cover, sh.value if sh is not None else None,
+                                              last_10k_filed=last.original_filing_date, t=t)
+        cap = pit.MarketCap(value, reason=reason)
+    elif shares is not None and shares_filed is not None:
+        try:
+            bars = await alpaca.fetch_bars(company.ticker, shares_filed - timedelta(days=10), t)
+        except alpaca.PriceAuthError:
+            if not missing_prices_ok:
+                raise
+            cap = pit.MarketCap(None, reason=price_auth_reason())
+        else:
+            cap = pit.market_cap_at(bars, t, shares, shares_filed)
+            bar = pit.bar_at(bars, t)
+            source = "alpaca"
+    dgs10 = await fred.observation_before("DGS10", t)
+    rf = v.risk_free(dgs10[0] if dgs10 else None).value
+    oe0 = v.owner_earnings_base(company.rows)
+    return ValuationReport(
+        company, t, bar.day if bar else None, bar.raw_close if bar else None, shares, shares_filed,
+        cap.split_factor, cap.value, cap.reason, dgs10, rf,
+        v.epv(company.rows, rf) if rf is not None else v.EPV(None, None, "missing_dgs10"),
+        oe0, v.owner_earnings_yield(oe0.value, cap.value, rf), v.reverse_dcf(oe0.value, cap.value),
+        market_cap_source=source,
+    )

@@ -1,0 +1,19 @@
+The Business section gives no evidence for any of the five pillars, so every evidence list is empty. Five counter-statements are listed, each quoted exactly from the text.
+
+```json
+{"batch": "C29", "results": [
+ {"case_id": "C29", "accession": "0000000000-26-000101", "evidence": {
+   "intangible_assets": [],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "intangible_assets", "quote": "We do not hold patents, licenses or proprietary technology that are material to our business."},
+   {"pillar": "intangible_assets", "quote": "Our trade name is not widely recognized outside of our local markets, and we do not advertise nationally."},
+   {"pillar": "switching_costs", "quote": "Our customers can switch to competing distributors with minimal cost or disruption, and many of them do so each year."},
+   {"pillar": "cost_advantage", "quote": "Several competitors have greater financial resources, broader product lines and lower operating costs than we do."},
+   {"pillar": "efficient_scale", "quote": "The fastener distribution industry is highly fragmented and intensely competitive."}
+  ]}
+]}
+```

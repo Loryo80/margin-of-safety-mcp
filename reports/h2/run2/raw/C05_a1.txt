@@ -1,0 +1,12 @@
+Intangible assets scores 3 on the TROJAN "number one condom brand" rank, and cost advantage scores 2 on the soda ash partnership economies. The other three pillars have no supporting evidence in the text.
+
+```json
+{"batch": "C05", "results": [
+ {"case_id": "C05", "accession": "0001193125-26-048139", "pillars": {
+   "intangible_assets": {"score": 3, "quote": "condoms under the TROJAN® brand (the number one condom brand in the U.S.)"},
+   "switching_costs": {"score": 0, "quote": ""},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 2, "quote": "We fulfill a substantial amount of our soda ash supply requirements through the partnership and related supply and services agreements, enabling us to achieve some of the economies of an integrated business capable of producing sodium bicarbonate and related products from the basic raw material."},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

@@ -1,0 +1,19 @@
+Batch C17 has no statements of advantage for any pillar. The text describes short-term, easily terminated contracts, fragmented competition and no proprietary technology, so every pillar is empty and the counter list carries the evidence.
+
+```json
+{"batch": "C17", "results": [
+ {"case_id": "C17", "accession": "0000000000-26-000102", "evidence": {
+   "intangible_assets": [],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "switching_costs", "quote": "We haul dry van freight for retailers and consumer products companies under short-term rate agreements that can generally be terminated by either party on thirty days notice."},
+   {"pillar": "network_effect", "quote": "Shippers routinely move freight among several carriers based on the rate offered for each lane, and our services do not benefit from any network effect."},
+   {"pillar": "cost_advantage", "quote": "Larger national carriers enjoy cost advantages from purchasing scale and denser networks that we cannot replicate."},
+   {"pillar": "intangible_assets", "quote": "We have no proprietary technology, and our dispatch and routing software is licensed from a third-party vendor that also serves many of our competitors."},
+   {"pillar": "efficient_scale", "quote": "The truckload industry is highly competitive and fragmented, with thousands of carriers and low barriers to entry."}
+  ]}
+]}
+```

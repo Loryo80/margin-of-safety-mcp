@@ -1,0 +1,23 @@
+I read the C28 batch file (AutoZone, accession 0001104659-26-118791). The text supports two intangible-asset quotes and one cost-advantage quote. It gives nothing for switching costs, network effects or efficient scale, and the counter-evidence covers three pillars.
+
+```json
+{"batch": "C28", "results": [
+ {"case_id": "C28", "accession": "0001104659-26-118791", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "A key differentiating component versus our competitors is our exclusive line of in-house brands, which includes Duralast and the family of Duralast brands"},
+     {"strength": 2, "quote": "We have registered several trademarks and service marks in the U.S. Patent and Trademark Office as well as in certain other countries"},
+     {"strength": 1, "quote": "We regard our trademarks, service marks, patents, domain names, trade dress, trade secrets and other intellectual property as critical to our success"}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 2, "quote": "We believe that this centralization enhances consistent execution of our merchandising and marketing strategies at the store level, while reducing expenses and cost of sales."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "The sale of automotive parts, accessories and maintenance items is highly competitive."},
+   {"pillar": "efficient_scale", "quote": "Our commercial sales program operates in a highly fragmented market"},
+   {"pillar": "cost_advantage", "quote": "We believe alternative sources of supply exist, at similar costs, for most types of product sold."}
+  ]}
+]}
+```

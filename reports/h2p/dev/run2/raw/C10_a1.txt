@@ -1,0 +1,21 @@
+Read the C10 batch (Ford Motor Company, accession 0000037996-26-000015). The Business section gives intellectual property statements at material-feature level but no share, rank or count tied to a pillar, so those are graded 2. It states no switching-cost, network, cost or scale advantage for Ford, so those pillars stay empty and the counter-evidence comes from the competitive-position passages.
+
+```json
+{"batch": "C10", "results": [
+ {"case_id": "C10", "accession": "0000037996-26-000015", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "We own or hold licenses to use numerous patents, trade secrets, copyrights, and trademarks on a global basis."},
+     {"strength": 2, "quote": "We also own numerous trademarks and service marks that contribute to the identity and recognition of our Company and its products and services globally."}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "switching_costs", "quote": "Our share is influenced by how our products are perceived by customers in comparison to those offered by other manufacturers based on many factors, including price, quality, styling, reliability, safety, fuel efficiency, functionality, sustainability, and reputation."},
+   {"pillar": "efficient_scale", "quote": "The worldwide automotive industry consists of many producers, with no single dominant producer."},
+   {"pillar": "cost_advantage", "quote": "our industry has historically had a very competitive pricing environment, driven in part by excess capacity."},
+   {"pillar": "intangible_assets", "quote": "we do not believe that our business would be materially affected by the expiration of any particular intellectual property right or termination of any particular intellectual property agreement."}
+  ]}
+]}
+```

@@ -1,0 +1,12 @@
+All five pillars grade 0. The text says the company has no proprietary technology, its services get no network effect, shippers move freely between carriers, and the industry is fragmented with low barriers to entry. Its cost advantages belong to larger competitors, not to this company.
+
+```json
+{"batch": "C17", "results": [
+ {"case_id": "C17", "accession": "0000000000-26-000102", "pillars": {
+   "intangible_assets": {"score": 0, "quote": ""},
+   "switching_costs": {"score": 0, "quote": ""},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 0, "quote": ""},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

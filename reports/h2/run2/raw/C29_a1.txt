@@ -1,0 +1,12 @@
+All five pillars grade 0. The text says the company holds no material patents or licences, that customers can switch at minimal cost, that the industry is highly fragmented, and that competitors have the scale advantages. Those are statements against the pillars, so no quotes are given.
+
+```json
+{"batch": "C29", "results": [
+ {"case_id": "C29", "accession": "0000000000-26-000101", "pillars": {
+   "intangible_assets": {"score": 0, "quote": ""},
+   "switching_costs": {"score": 0, "quote": ""},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 0, "quote": ""},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

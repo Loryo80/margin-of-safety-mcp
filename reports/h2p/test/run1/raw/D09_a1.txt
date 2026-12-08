@@ -1,0 +1,28 @@
+Read D09 and coded it. Intangible assets, efficient scale and the cost advantage pillar have little direct support in this text, so those lists are short or empty.
+
+```json
+{"batch": "D09", "results": [
+ {"case_id": "D09", "accession": "0000100517-26-000023", "evidence": {
+   "intangible_assets": [{"strength": 1, "quote": "The Company's FAA-approved Safety Management System"}],
+   "switching_costs": [
+     {"strength": 2, "quote": "United's MileagePlus loyalty program builds customer loyalty by offering awards, benefits and services to program participants."},
+     {"strength": 2, "quote": "In 2025, approximately 10.9 million MileagePlus flight awards were used on United and United Express."}
+   ],
+   "network_effect": [
+     {"strength": 3, "quote": "United has the most comprehensive route network among North American carriers"},
+     {"strength": 2, "quote": "The hub and spoke system allows us to transport passengers between a large number of destinations with substantially more frequent service than if each route were served directly."},
+     {"strength": 2, "quote": "The hub system also allows us to add service to a new destination from a large number of cities using only one or a limited number of aircraft."}
+   ],
+   "cost_advantage": [
+     {"strength": 1, "quote": "Direct channels, including the Company's website, the Company's mobile app and NDC-enabled channels, provide opportunities to better differentiate the Company's offerings, present richer content, deliver more relevant offers, strengthen customer relationships, improve customer service, enhance brand engagement and reduce ticket distribution costs."},
+     {"strength": 1, "quote": "The new aircraft that the Company has taken delivery of to date have increased the Company's gauge, scale and connectivity as well as improved the Company's fuel efficiency."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "The domestic airline industry is highly competitive and dynamic."},
+   {"pillar": "efficient_scale", "quote": "Domestic pricing decisions are impacted by intense competitive pressure exerted on the Company by other U.S. airlines."},
+   {"pillar": "switching_costs", "quote": "In order to remain competitive and maintain passenger traffic levels, we often find it necessary to match competitors' discounted fares."},
+   {"pillar": "cost_advantage", "quote": "Carriers with lower costs may offer lower fares to passengers, which could have a potential negative impact on the Company's revenues."}
+  ]}
+]}
+```

@@ -1,0 +1,12 @@
+The five pillar grades for C20 are: intangible_assets 2, switching_costs 1, network_effect 0, cost_advantage 1, efficient_scale 0.
+
+```json
+{"batch": "C20", "results": [
+ {"case_id": "C20", "accession": "0000008670-26-000030", "pillars": {
+   "intangible_assets": {"score": 2, "quote": "ADP TotalSource is the largest PEO certified by the Internal Revenue Service as meeting the requirements to operate as a Certified Professional Employer Organization under the Internal Revenue Code."},
+   "switching_costs": {"score": 1, "quote": "Based on our retention levels in fiscal 2026, our client retention is estimated at approximately 13 years in Employer Services, and approximately 6 years in PEO."},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 1, "quote": "Our clients benefit from our unmatched global footprint and scale in the HCM industry."},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

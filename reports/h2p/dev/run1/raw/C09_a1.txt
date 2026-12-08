@@ -1,0 +1,25 @@
+Read the C09 batch file. The text supports cost-advantage and efficient-scale statements. It contains no patent, brand, licence, or network-effect statements, so those pillars are empty.
+
+```json
+{"batch": "C09", "results": [
+ {"case_id": "C09", "accession": "0000764065-26-000025", "evidence": {
+   "intangible_assets": [],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 2, "quote": "strengthened our cost position by incorporating one of the lowest cost flat-rolled steelmaking assets in North America within our footprint."},
+     {"strength": 2, "quote": "The combination of our ferrous raw materials, including iron ore, scrap and HBI, allows us to do so relative to peers who must rely on more unpredictable and unreliable raw material sourcing strategies."},
+     {"strength": 2, "quote": "we expect the price of scrap to remain elevated over historical averages, providing our integrated footprint a competitive cost advantage."}
+   ],
+   "efficient_scale": [
+     {"strength": 2, "quote": "Significant capital investments in equipment, technology and other resources that would effectively replicate our processes would be required for certain competitors to meet all the demands required of the automotive industry."},
+     {"strength": 1, "quote": "we benefit from having the size and scale necessary in a competitive, capital intensive business."}
+   ]},
+  "counter": [
+    {"pillar": "switching_costs", "quote": "Our steel is typically sold to this market on a spot basis or under contracts linked to steel pricing indices."},
+    {"pillar": "efficient_scale", "quote": "Our Tooling and Stamping and Tubular Components businesses both compete against other niche downstream business in highly fragmented markets."},
+    {"pillar": "cost_advantage", "quote": "In certain instances, these foreign producers are able to sell products in the U.S. at prices substantially lower than domestic producers."},
+    {"pillar": "cost_advantage", "quote": "Some foreign competitors may benefit from less stringent environmental requirements in the countries where they produce, resulting in lower compliance costs for them and providing those foreign competitors with a cost advantage on their products."}
+  ]}
+]}
+```

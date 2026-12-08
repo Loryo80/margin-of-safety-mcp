@@ -1,0 +1,49 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.Loryo80/margin-of-safety-mcp",
+  "title": "Margin of Safety",
+  "description": "Verified fundamentals, valuation math and filing evidence for value investors. No buy/sell signals.",
+  "version": "0.1.0",
+  "repository": {
+    "url": "https://github.com/Loryo80/margin-of-safety-mcp",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "pypi",
+      "registryBaseUrl": "https://pypi.org",
+      "identifier": "margin-of-safety-mcp",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "SEC_USER_AGENT",
+          "description": "Your name and e-mail, sent to SEC EDGAR as User-Agent (SEC fair-access policy).",
+          "isRequired": true,
+          "isSecret": false
+        },
+        {
+          "name": "FRED_API_KEY",
+          "description": "FRED API key. Optional: without it the public fredgraph CSV is read.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "ALPACA_API_KEY",
+          "description": "Alpaca API key ID (paper-trading keys suffice; only market data is read). Optional.",
+          "isRequired": false,
+          "isSecret": true
+        },
+        {
+          "name": "ALPACA_SECRET_KEY",
+          "description": "Alpaca API secret key (paper-trading keys suffice; only market data is read). Optional.",
+          "isRequired": false,
+          "isSecret": true
+        }
+      ]
+    }
+  ]
+}

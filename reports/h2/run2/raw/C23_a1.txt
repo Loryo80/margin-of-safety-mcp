@@ -1,0 +1,12 @@
+Grades for C23: intangible_assets 2, switching_costs 0, network_effect 0, cost_advantage 2, efficient_scale 0. The text describes the sector as "highly fragmented," which is the opposite of efficient scale, and gives no switching-cost or network-effect evidence.
+
+```json
+{"batch": "C23", "results": [
+ {"case_id": "C23", "accession": "0000940944-26-000025", "pillars": {
+   "intangible_assets": {"score": 2, "quote": "as having significant value and as being important to our marketing efforts"},
+   "switching_costs": {"score": 0, "quote": ""},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 2, "quote": "We contribute to Darden’s scale advantage by directly sourcing product utilizing our supplier relationships, product expertise, dedicated distribution network, while prioritizing food safety."},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

@@ -1,0 +1,33 @@
+Read D07 and coded the Item 1 text. Evidence is limited to what the filing states, with no inferred advantages.
+
+```json
+{"batch": "D07", "results": [
+ {"case_id": "D07", "accession": "0001156375-26-000009", "evidence": {
+   "intangible_assets": [
+     {"strength": 3, "quote": "CME Term SOFR is the only SOFR rate endorsed by the Alternative Reference Rates Committee"},
+     {"strength": 2, "quote": "CME has been designated as a systemically important financial market utility and a systemically important derivatives clearing organization."},
+     {"strength": 2, "quote": "We hold the rights to a number of patents and have a number of patent applications pending."}
+   ],
+   "switching_costs": [
+     {"strength": 1, "quote": "Membership on one of our derivatives exchanges also enables a customer to trade specific products at lower fees."},
+     {"strength": 1, "quote": "Our clearing services offer the ability to optimize collateral and capital efficiencies across portfolios within the clearing house while meeting the heightened regulatory requirements on derivatives."}
+   ],
+   "network_effect": [
+     {"strength": 1, "quote": "Market liquidity - or the ability of a market to absorb the execution of large purchases or sales quickly and efficiently - is key to attracting and retaining customers"},
+     {"strength": 1, "quote": "We believe our customers value the diversity of our products, liquidity, price transparency and technological capabilities."}
+   ],
+   "cost_advantage": [
+     {"strength": 1, "quote": "Operating our applications from the Google Cloud allows for a more efficient process to commercialize and launch new products and services."}
+   ],
+   "efficient_scale": [
+     {"strength": 2, "quote": "Through our joint venture with S&P Global, S&P Dow Jones Indices LLC, we have a long-term, ownership-linked, exclusive license to list futures and options based on the S&P 500 Index and certain other S&P indices."},
+     {"strength": 1, "quote": "We also have exclusive license agreements for certain Nasdaq indices through 2039 and for certain Russell indices through 2037."}
+   ]},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "The industry in which we operate is highly competitive and has seen multiple new entrants over time"},
+   {"pillar": "efficient_scale", "quote": "In FX, the marketplace is highly fragmented, and there is competition from other electronic communication networks"},
+   {"pillar": "cost_advantage", "quote": "A key strategy of several of these alternative and emerging venues is to compete on price, offering their services at significantly lower rates than the established EBS and BrokerTec platforms."},
+   {"pillar": "intangible_assets", "quote": "Multiple other industry participants offer both referential and indicative pricing alternatives to our offerings, which are widely distributed and available across a variety of media."}
+  ]}
+]}
+```

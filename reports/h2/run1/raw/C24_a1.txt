@@ -1,0 +1,12 @@
+Moody's (C24): intangible_assets 2, switching_costs 1, network_effect 0, cost_advantage 0, efficient_scale 0. The text does not state scale or a lock-in effect, so the other grades stay at 0.
+
+```json
+{"batch": "C24", "results": [
+ {"case_id": "C24", "accession": "0001628280-26-009136", "pillars": {
+   "intangible_assets": {"score": 2, "quote": "Management of Moody’s believes that the trademarks and related corporate names, marks and logos relating to its businesses, including those containing the term “Moody’s”, are of material importance to the Company."},
+   "switching_costs": {"score": 1, "quote": "that can be embedded into our customers' mission-critical workflows through a variety of channels"},
+   "network_effect": {"score": 0, "quote": ""},
+   "cost_advantage": {"score": 0, "quote": ""},
+   "efficient_scale": {"score": 0, "quote": ""}}}
+]}
+```

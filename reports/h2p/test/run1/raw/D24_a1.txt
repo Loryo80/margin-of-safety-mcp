@@ -1,0 +1,25 @@
+Extracted evidence for D24 from the Item 1 text. Efficient scale and network effect have no qualifying statements, so they are empty.
+
+```json
+{"batch": "D24", "results": [
+ {"case_id": "D24", "accession": "0000040987-26-000003", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "In North America, most products are distributed under the NAPA brand, which serves as a key competitive advantage."},
+     {"strength": 2, "quote": "Our competitive advantages include our strong brands, global footprint with leading positions in key markets, robust supply chain and distribution capabilities, and advanced technology solutions."}
+   ],
+   "switching_costs": [
+     {"strength": 1, "quote": "Our national account customers collectively represent approximately 45% of our annual sales and highlight the trust and lasting partnership that set Motion apart in the industry."}
+   ],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 2, "quote": "Our stores are positioned close to key commercial customers, primarily repair shops and auto care centers, enabling frequent deliveries and efficient order fulfillment."},
+     {"strength": 1, "quote": "These services and supply chain efficiencies enable us to deliver the cost savings that our customers need and expect."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "We are positioned competitively in attractive and fragmented industries that create value for shareholders."},
+   {"pillar": "efficient_scale", "quote": "Our Global Automotive and Industrial businesses operate in highly competitive markets, with a wide range of national, regional and local businesses."},
+   {"pillar": "intangible_assets", "quote": "While we promote NAPA lines, we are not obligated to purchase specific quantities and may also source competitive products from various suppliers."}
+  ]}
+]}
+```

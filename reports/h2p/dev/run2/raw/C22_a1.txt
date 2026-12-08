@@ -1,0 +1,27 @@
+Read the C22 batch file (Quest Diagnostics, accession 0001022079-26-000015). The text gives modest evidence for three pillars, none for network effect or efficient scale, and states fragmentation and patient choice as counter-evidence.
+
+```json
+{"batch": "C22", "results": [
+ {"case_id": "C22", "accession": "0001022079-26-000015", "evidence": {
+   "intangible_assets": [
+     {"strength": 2, "quote": "Own or control approximately 1,200 issued and approximately 400 pending patents worldwide in 2025"},
+     {"strength": 2, "quote": "In 2023 and 2025, certain diagnostic programs received FDA Breakthrough Device Designation, designed to address identified limitations in current diagnostic methodologies and unmet clinical needs."},
+     {"strength": 1, "quote": "We have accreditation or licenses for our clinical laboratory operations from various regulatory agencies or accrediting organizations"}
+   ],
+   "switching_costs": [
+     {"strength": 1, "quote": "Our connectivity platform enables providers to easily order tests and receive results from us from more than 1,000 electronic health records systems"}
+   ],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 2, "quote": "We believe that as a large diagnostic information services provider we can serve our customers more effectively due to our larger network and lower cost structure"},
+     {"strength": 2, "quote": "Our Invigorate program has consistently delivered 3% of annual cost savings and productivity improvements, which partly offset pressures from an inflationary environment"}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "efficient_scale", "quote": "The diagnostic information services industry remains fragmented, highly competitive and subject to new competitors."},
+   {"pillar": "switching_costs", "quote": "Most patients have a choice when selecting a diagnostic testing provider"},
+   {"pillar": "switching_costs", "quote": "Physicians determine which laboratory to recommend or use based on a variety of factors"},
+   {"pillar": "intangible_assets", "quote": "We believe, however, that no single intellectual property asset is material to our business as a whole"}
+  ]}
+]}
+```

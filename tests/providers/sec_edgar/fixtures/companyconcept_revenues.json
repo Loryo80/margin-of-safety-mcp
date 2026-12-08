@@ -1,0 +1,26 @@
+{
+  "cik": 1045810,
+  "taxonomy": "us-gaap",
+  "tag": "Revenues",
+  "label": "Revenues",
+  "description": "Amount of revenue recognized from goods sold, services rendered.",
+  "units": {
+    "USD": [
+      {
+        "start": "2025-02-01", "end": "2025-04-30", "val": 26044000000,
+        "accn": "0001045810-25-000120", "fy": 2026, "fp": "Q1",
+        "form": "10-Q", "filed": "2025-05-29"
+      },
+      {
+        "start": "2025-05-01", "end": "2025-07-31", "val": 30040000000,
+        "accn": "0001045810-25-000160", "fy": 2026, "fp": "Q2",
+        "form": "10-Q", "filed": "2025-08-28"
+      },
+      {
+        "start": "2026-02-01", "end": "2026-04-30", "val": 44060000000,
+        "accn": "0001045810-26-000180", "fy": 2027, "fp": "Q1",
+        "form": "10-Q", "filed": "2026-05-28"
+      }
+    ]
+  }
+}

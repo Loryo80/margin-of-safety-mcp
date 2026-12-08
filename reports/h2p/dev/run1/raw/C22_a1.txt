@@ -1,0 +1,25 @@
+Quest Diagnostics (C22): the text supports intangible assets and cost advantage. It gives no switching-cost, network-effect or efficient-scale evidence for the company itself.
+
+```json
+{"batch": "C22", "results": [
+ {"case_id": "C22", "accession": "0001022079-26-000015", "evidence": {
+   "intangible_assets": [
+     {"strength": 3, "quote": "Own or control approximately 1,200 issued and approximately 400 pending patents worldwide in 2025"},
+     {"strength": 2, "quote": "We own significant intellectual property, including patents, patent applications, technology, trade secrets, know-how, copyrights and trademarks in the United States and other countries."},
+     {"strength": 2, "quote": "In 2025, we received a breakthrough device designation from the U.S. Food and Drug Administration"}
+   ],
+   "switching_costs": [],
+   "network_effect": [],
+   "cost_advantage": [
+     {"strength": 3, "quote": "Our Invigorate program has consistently delivered 3% of annual cost savings and productivity improvements"},
+     {"strength": 2, "quote": "We believe that as a large diagnostic information services provider we can serve our customers more effectively due to our larger network and lower cost structure."}
+   ],
+   "efficient_scale": []},
+  "counter": [
+   {"pillar": "intangible_assets", "quote": "We believe, however, that no single intellectual property asset is material to our business as a whole."},
+   {"pillar": "switching_costs", "quote": "Most patients have a choice when selecting a diagnostic testing provider"},
+   {"pillar": "efficient_scale", "quote": "The diagnostic information services industry remains fragmented, highly competitive and subject to new competitors."},
+   {"pillar": "efficient_scale", "quote": "Health plans typically negotiate directly or indirectly with a number of diagnostic information services providers"}
+  ]}
+]}
+```

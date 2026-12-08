@@ -105,7 +105,23 @@ Replace each `...` with your own value, or drop the `-e` pairs you do not have (
 and e-mail address (SEC fair-access policy): the example address is refused as a placeholder. For a project-level setup, copy `.mcp.json.example` to
 `.mcp.json`: it reads the four values from your environment and stores none.
 
-### Claude Desktop
+### Claude Desktop (extension, recommended)
+
+1. Download `margin-of-safety-mcp-<version>.mcpb` from the
+   [Releases page](https://github.com/Loryo80/margin-of-safety-mcp/releases).
+2. Double-click it, or in Claude Desktop open Settings > Extensions > Advanced settings >
+   Install Extension, and choose the file.
+3. Fill in the form: your name and e-mail for SEC (required), and optionally your FRED key
+   and Alpaca keys. Claude Desktop stores the keys in the system keychain (Credential Manager
+   on Windows, Keychain on macOS), not in a plain-text file. Leave a field empty to go
+   without that source.
+
+The extension is a `uv` bundle: Claude Desktop installs Python and the dependencies on the
+first start, which can take a minute. If Claude Desktop reports that `uv` cannot be found,
+install [uv](https://docs.astral.sh/uv/) and restart Claude Desktop. The extension is not
+signed.
+
+### Claude Desktop (manual configuration)
 
 Add this block to `claude_desktop_config.json` (Settings > Developer > Edit Config;
 `%APPDATA%\Claude\` on Windows, `~/Library/Application Support/Claude/` on macOS), then

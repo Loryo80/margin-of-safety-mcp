@@ -84,3 +84,17 @@ def test_providers_read_through_lookup(monkeypatch):
                           "ALPACA_API_KEY": "k", "ALPACA_SECRET_KEY": "s"}):
         assert sec_provider.resolve_user_agent() == "Jane jane@real.org"
         assert alpaca.credentials()["APCA-API-KEY-ID"] == "k"
+
+
+@pytest.mark.parametrize("raw", ["${user_config.fred_api_key}", "  ${user_config.x}  ", "${}"])
+def test_unsubstituted_placeholder_is_absent(monkeypatch, raw):
+    """Extension .mcpb : un champ facultatif vide peut arriver comme ${user_config.KEY} brut."""
+    monkeypatch.setenv("FRED_API_KEY", raw)
+    assert credentials.lookup("FRED_API_KEY") is None
+    assert credentials.configured()["FRED_API_KEY"] is False
+    assert raw.strip() not in credentials.secret_values()
+
+
+def test_value_with_dollar_inside_is_kept(monkeypatch):
+    monkeypatch.setenv("FRED_API_KEY", "abc${def")
+    assert credentials.lookup("FRED_API_KEY") == "abc${def"

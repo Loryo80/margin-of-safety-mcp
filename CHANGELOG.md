@@ -14,6 +14,11 @@ First public release (matches `pyproject.toml` and `server.json`).
 - `margin-of-safety-mcp`: read-only MCP server (stdio) with 11 tools: `vm_version`,
   `vm_selftest`, `vm_company`, `vm_financials`, `vm_valuation`, `vm_filings`, `vm_insiders`,
   `vm_holdings_13f`, `vm_macro`, `vm_passages`, `vm_check_quote`.
+- Claude Desktop extension (`.mcpb`, uv bundle), attached to the GitHub Release: one-click
+  install with a form for `SEC_USER_AGENT` and the optional FRED and Alpaca keys (stored by
+  Claude Desktop in the system keychain). Built by `scripts/build_mcpb.py` from
+  `mcpb/manifest.json`; a credential left as an unsubstituted `${...}` placeholder is treated
+  as not set.
 - `vm_valuation` accepts `market_cap` or `price` instead of Alpaca prices (split guard on the
   share count); `vm_financials` and `vm_valuation` warn on financial-sector issuers (SIC 6000-6799).
 - Prompt `buffett_review` and resource `vm://grid` (frozen Buffett grid).

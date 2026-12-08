@@ -1,0 +1,135 @@
+{
+  "manifest_version": "0.4",
+  "name": "margin-of-safety-mcp",
+  "display_name": "Margin of Safety",
+  "version": "0.1.0",
+  "description": "Verified fundamentals, valuation math and filing evidence for value investors. No buy/sell signals.",
+  "long_description": "Read-only MCP server for value-investing research: SEC EDGAR fundamentals, FRED macro series and optional Alpaca prices, point in time, every number traceable to its source. The server calls no LLM, places no orders and writes nothing outside its cache. Research tool, not investment advice.",
+  "author": {
+    "name": "Loryo80",
+    "url": "https://github.com/Loryo80"
+  },
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Loryo80/margin-of-safety-mcp"
+  },
+  "homepage": "https://github.com/Loryo80/margin-of-safety-mcp",
+  "documentation": "https://github.com/Loryo80/margin-of-safety-mcp#readme",
+  "license": "MIT",
+  "keywords": [
+    "value investing",
+    "sec",
+    "edgar",
+    "xbrl",
+    "fred",
+    "fundamentals",
+    "buffett"
+  ],
+  "server": {
+    "type": "uv",
+    "entry_point": "src/value_machine/mcp/server.py",
+    "mcp_config": {
+      "command": "uv",
+      "args": [
+        "run",
+        "--directory",
+        "${__dirname}",
+        "--frozen",
+        "--no-dev",
+        "margin-of-safety-mcp"
+      ],
+      "env": {
+        "SEC_USER_AGENT": "${user_config.sec_user_agent}",
+        "FRED_API_KEY": "${user_config.fred_api_key}",
+        "ALPACA_API_KEY": "${user_config.alpaca_api_key}",
+        "ALPACA_SECRET_KEY": "${user_config.alpaca_secret_key}"
+      }
+    }
+  },
+  "tools": [
+    {
+      "name": "vm_version",
+      "description": "Server version, which credentials are configured (yes/no, never a value), cache directory."
+    },
+    {
+      "name": "vm_selftest",
+      "description": "One live request per configured source (SEC, FRED, Alpaca)."
+    },
+    {
+      "name": "vm_company",
+      "description": "Identity of a US-listed issuer from SEC: CIK, name, SIC code, exchanges, fiscal year end, latest 10-K."
+    },
+    {
+      "name": "vm_financials",
+      "description": "SEC XBRL financials with Buffett metrics and red flags, point in time (10 fiscal years by default)."
+    },
+    {
+      "name": "vm_valuation",
+      "description": "Point-in-time market cap, risk-free rate, earnings power value, owner earnings yield, reverse DCF."
+    },
+    {
+      "name": "vm_filings",
+      "description": "Recent SEC filings of one issuer, with 8-K item codes and document URLs."
+    },
+    {
+      "name": "vm_insiders",
+      "description": "Form 4 insider transactions of one issuer, with a summary of open-market buys and sells."
+    },
+    {
+      "name": "vm_holdings_13f",
+      "description": "Holdings reported on Form 13F-HR by one institutional manager, and changes versus the prior quarter."
+    },
+    {
+      "name": "vm_macro",
+      "description": "FRED macro dashboard: latest level, changes over 1w/1m/3m/1y, 5-year percentile."
+    },
+    {
+      "name": "vm_passages",
+      "description": "Text of one section (Business, Risk Factors, MD&A) of the latest 10-K, or of the next DEF 14A proxy, in pages."
+    },
+    {
+      "name": "vm_check_quote",
+      "description": "Checks that a quote appears verbatim in one section of the filing."
+    }
+  ],
+  "user_config": {
+    "sec_user_agent": {
+      "type": "string",
+      "title": "SEC User-Agent (your name and e-mail)",
+      "description": "Your name and e-mail, sent to SEC EDGAR as User-Agent (SEC fair-access policy).",
+      "required": true,
+      "sensitive": false
+    },
+    "fred_api_key": {
+      "type": "string",
+      "title": "FRED API key",
+      "description": "FRED API key. Optional: without it the public fredgraph CSV is read.",
+      "required": false,
+      "sensitive": true
+    },
+    "alpaca_api_key": {
+      "type": "string",
+      "title": "Alpaca API key ID",
+      "description": "Alpaca API key ID (paper-trading keys suffice; only market data is read). Optional.",
+      "required": false,
+      "sensitive": true
+    },
+    "alpaca_secret_key": {
+      "type": "string",
+      "title": "Alpaca API secret key",
+      "description": "Alpaca API secret key (paper-trading keys suffice; only market data is read). Optional.",
+      "required": false,
+      "sensitive": true
+    }
+  },
+  "compatibility": {
+    "platforms": [
+      "darwin",
+      "linux",
+      "win32"
+    ],
+    "runtimes": {
+      "python": ">=3.11"
+    }
+  }
+}

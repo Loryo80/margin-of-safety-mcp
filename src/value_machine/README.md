@@ -98,6 +98,11 @@ Serveur MCP (stdio, aucun appel LLM, aucune ecriture hors du cache) :
 margin-of-safety-mcp [--version] (value_machine.mcp.server:main ; installation : README.md a la racine)
 ```
 
+Extension Claude Desktop : `mcpb/manifest.json` (type uv, formulaire des 4 identifiants) ;
+paquet construit par `uv run --no-sync python scripts/build_mcpb.py` -> `dist/margin-of-safety-mcp-<version>.mcpb`
+(liste blanche de fichiers ; Node.js requis pour `npx @anthropic-ai/mcpb`). Un identifiant
+recu sous forme de placeholder `${...}` non remplace est traite comme absent (`credentials.py`).
+
 Depuis le depot : `uv run margin-of-safety-mcp --version`. Un client MCP (Claude Code,
 Claude Desktop) lance lui-meme le serveur ; une session deja ouverte garde l'ancien code
 jusqu'a son redemarrage.

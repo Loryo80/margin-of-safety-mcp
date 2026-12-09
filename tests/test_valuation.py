@@ -22,10 +22,13 @@ def row(year, **kw):
 
 
 def test_parameters_match_the_register():
-    reg = (ROOT / "docs" / "REGISTER.md").read_text(encoding="utf-8")
     assert (v.RF_FLOOR, v.EPV_PREMIUM, v.HURDLE, v.HORIZON_YEARS) == (0.04, 0.05, 0.10, 10)
     assert (v.TERMINAL_GROWTH, v.BRACKET, v.TOLERANCE, v.MAX_ITERATIONS, v.MIN_MARGIN_YEARS) == (
         0.02, (-0.50, 1.00), 1e-6, 200, 5)
+    path = ROOT / "docs" / "REGISTER.md"
+    if not path.is_file():
+        pytest.skip("register not published (public MCP repository): constants checked above")
+    reg = path.read_text(encoding="utf-8")
     for needle in ("max(DGS10, 0.04)", "rf + 0.05", "0.10 / an", "g_T = 0.02", "[-0.50 ; +1.00]",
                    "tolerance 1e-6", "200 iterations", ">= 5 exercices"):
         assert needle in reg, needle

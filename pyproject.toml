@@ -36,7 +36,6 @@ dependencies = [
 Repository = "https://github.com/Loryo80/margin-of-safety-mcp"
 
 [project.scripts]
-vm = "value_machine.cli:main"
 margin-of-safety-mcp = "value_machine.mcp.server:main"
 
 [dependency-groups]

@@ -171,7 +171,7 @@ def test_user_cache_dir_linux_without_xdg(monkeypatch, tmp_path):
 
 def test_cli_does_not_touch_cache_default(monkeypatch):
     monkeypatch.delenv("VALUE_MACHINE_CACHE", raising=False)
-    import value_machine.cli  # noqa: F401
+    pytest.importorskip("value_machine.cli")              # CLI de recherche : absente du depot public
     assert "VALUE_MACHINE_CACHE" not in os.environ
 
 

@@ -12,15 +12,12 @@ fetched from your own Alpaca account; the model you connect it to
 reads them, quotes the filings and checks its quotes. The server calls no LLM, places no
 orders and writes nothing outside its cache.
 
-**Where things are.** The server is in `src/value_machine/mcp/`; the computations it serves
-are in `src/value_machine/quant/` and `providers/`. The rest of the repository is the
-research lab the methods came from: `docs/` (pre-registered hypotheses in
-`docs/REGISTER.md`, method, research notes) and `reports/` (frozen outputs of the
-hypothesis tests, including raw LLM outputs kept for traceability). You do not need them to
-use the server. This README is in English; the internal documentation (`CLAUDE.md`,
-`docs/`, code comments) is in French. The research notes that quote Berkshire Hathaway's
-shareholder letters at length are not published (the letters are copyrighted); the Buffett
-grid (`reference/buffett_grid.md`) keeps only short, sourced quotes.
+**Where things are.** This repository holds only the MCP server: `src/value_machine/mcp/`
+(the tools), `src/value_machine/quant/` and `providers/` (the computations and data sources
+it serves), `mcpb/` (the Claude Desktop extension manifest) and `tests/`. The methods were
+developed and tested in a separate, private research project, which is not published. This
+README is in English; code comments are in French. The Buffett grid served by the prompt
+(`reference/buffett_grid.md`) keeps only short, sourced quotes.
 
 ## Tools
 
@@ -191,14 +188,10 @@ Plain-language requests you can type in Claude once the server is connected:
   read (e.g. STMicroelectronics); IFRS filers (e.g. TSMC) are refused with a reason.
 - Annual filings only (10-K, and 20-F in US GAAP) for financials; no quarterly (10-Q)
   figures. Text passages come from 10-Ks only (no 20-F passages).
-- No performance is claimed. The pre-registered backtests recorded in `docs/REGISTER.md` (H3:
-  owner-earnings yield on current S&P 500 members; H4: Graham and owner-earnings signals on
-  small and mid caps outside the S&P 500; one-year cohorts 2016-2025) did not find the
-  hypothesised edge: both are recorded as not met. In H4 the owner-earnings signal had a
-  positive mean rank correlation with one-year returns, but not significant after the
-  multiple-comparison correction, and it did not significantly beat the earnings-yield or book-to-market
-  references. Both universes are built from current listings, so survivorship bias is
-  present.
+- No performance is claimed. Pre-registered backtests run in the private research project
+  (owner-earnings yield on current S&P 500 members; Graham and owner-earnings signals on small
+  and mid caps outside the S&P 500; one-year cohorts 2016-2025) did not find the hypothesised
+  edge. Both universes were built from current listings, so survivorship bias was present.
 - A 13F is up to about 4.5 months old when filed; Form 4 and 13F rows are shown as filed.
 - Banks, insurers and real estate (SIC 6000-6799) are outside the valuation model: figures
   are returned with `warnings: ["financial_sector_out_of_model"]` in `vm_financials` and
@@ -206,18 +199,13 @@ Plain-language requests you can type in Claude once the server is connected:
 - With `price`, a stock split between the cover-page filing that gives the share count (at
   most 120 days old) and `as_of` cannot be detected without prices; check `shares_filed`, or
   pass `market_cap`.
-- Multi-class issuers (e.g. GOOGL, BRK-B): SEC company facts carry no per-class share counts,
-  so `price` usually returns a `null` market cap with a reason; pass `market_cap`. If an
-  issuer tags only one class's count without a class label, `price` can understate the market
-  cap: for multi-class issuers, always pass `market_cap`.
+- Multi-class issuers (e.g. GOOGL/GOOG): the diluted share count covers all classes, and the
+  requested ticker's price is applied to all of them, so GOOGL and GOOG give slightly
+  different market caps. In `price` mode, SEC gives no per-class cover-page count, so the
+  split check cannot run: the result carries `share_count_unchecked`. For an exact figure,
+  pass `market_cap`.
 
 ## Repository
-
-The package also ships `vm`, the research command line used to build and test the methods
-(see `src/value_machine/README.md`). The research register (`docs/REGISTER.md`) stays in
-the repository as evidence of method; the server does not read it. `.claude/agents/` holds
-the Claude Code subagents ("seats") used by those research hypotheses to extract quotes from
-10-K texts; the MCP server never loads or calls them, and calls no LLM.
 
 Run from a clone (development):
 

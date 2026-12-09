@@ -20,15 +20,7 @@ SEC EDGAR
 
 Alpaca
   Market prices are fetched at run time from Alpaca with each user's own keys, under that
-  user's own Alpaca agreement. No raw price series is distributed with this project.
-  docs/REGISTER.md contains research summaries computed from prices obtained through the
-  author's Alpaca account (returns, ratios and market-cap based figures).
+  user's own Alpaca agreement. No price series or price-derived data is distributed with
+  this project.
 
-Wikipedia
-  reports/preh4/excluded_sp500.json (the SEC CIKs excluded as S&P 500 members) is derived
-  from the Wikipedia article "List of S&P 500 companies"
-  (https://en.wikipedia.org/wiki/List_of_S%26P_500_companies), by Wikipedia contributors,
-  licensed under CC BY-SA 4.0 (https://creativecommons.org/licenses/by-sa/4.0/). That file
-  is distributed under the same license; the source wikitext itself is not distributed.
-
-Not affiliated with the SEC, the Federal Reserve Bank of St. Louis, Alpaca or Wikipedia.
+Not affiliated with the SEC, the Federal Reserve Bank of St. Louis or Alpaca.

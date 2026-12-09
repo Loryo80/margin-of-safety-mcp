@@ -26,11 +26,14 @@ def row(year, **v):
 
 
 def test_thresholds_match_the_register():
-    reg = (ROOT / "docs" / "REGISTER.md").read_text(encoding="utf-8")
     assert (rf.DILUTION_CAGR_MAX, rf.DEBT_PAYBACK_MAX_YEARS, rf.DEBT_PAYBACK_FCF_YEARS) == (0.02, 4.0, 3)
     assert (rf.CAPEX_SURGE_MULTIPLE, rf.CAPEX_SURGE_LOOKBACK_YEARS, rf.CAPEX_SURGE_MIN_YEARS) == (1.5, 10, 5)
     assert (rf.RD_INTENSIVE_MIN, rf.RD_INTENSIVE_YEARS, rf.CURRENT_RATIO_MIN) == (0.05, 3, 2.0)
     assert (rf.AUDITOR_CHANGE_ITEM, rf.NON_RELIANCE_ITEM) == ("4.01", "4.02")
+    path = ROOT / "docs" / "REGISTER.md"
+    if not path.is_file():
+        pytest.skip("register not published (public MCP repository): constants checked above")
+    reg = path.read_text(encoding="utf-8")
     for needle in ("+2.0 %/an", "> 4 ans", "1.5 x mediane", ">= 5 annees", ">= 5 %", "< 2.0", "4.01 / 4.02"):
         assert needle in reg, needle
     assert re.search(r"Seuils red_flags \(gele 2026-12-07", reg)

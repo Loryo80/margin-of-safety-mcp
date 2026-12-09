@@ -1,0 +1,464 @@
+"""quarterly : trimestres fiscaux des flux reconstitues depuis les companyfacts (REGISTER 0.1.6).
+
+Cas synthetiques, une regle par test : squelette ancre sur les cumuls de chiffre d'affaires,
+fenetres de duree, cumul = debut d'exercice, ordre des methodes, meme balise, premiere valeur
+deposee, point-in-time, conflit, absence (jamais 0), exercice de 52/53 semaines.
+"""
+from __future__ import annotations
+
+from datetime import date, timedelta
+
+import pytest
+
+from value_machine.quant import parser_xbrl as px
+from value_machine.quant import quarterly as q
+
+D = date
+REV = "RevenueFromContractWithCustomerExcludingAssessedTax"
+NI = "NetIncomeLoss"
+
+S24, E24 = D(2024, 1, 1), D(2024, 12, 31)
+S25, E25 = D(2025, 1, 1), D(2025, 12, 31)
+ENDS24 = (D(2024, 3, 31), D(2024, 6, 30), D(2024, 9, 30), E24)
+ENDS25 = (D(2025, 3, 31), D(2025, 6, 30), D(2025, 9, 30), E25)
+FIL24 = (D(2024, 4, 30), D(2024, 7, 30), D(2024, 10, 30), D(2025, 2, 10))
+FIL25 = (D(2025, 4, 30), D(2025, 7, 30), D(2025, 10, 30), D(2026, 2, 10))
+FY_BOTH = [(S24, E24), (S25, E25)]
+T_LATE = D(2026, 3, 1)
+
+
+# ------------------------------------------------------------------ helpers
+
+def acc(filed: date) -> str:
+    return f"acc-{filed.isoformat()}"
+
+
+def e(tag, val, start, end, filed, form="10-Q", accn=None):
+    return (tag, {"val": val, "start": start.isoformat(), "end": end.isoformat(),
+                  "filed": filed.isoformat(), "form": form, "accn": accn or acc(filed),
+                  "fy": None, "fp": None})
+
+
+def cf_with(entries, unit="USD") -> px.CompanyFacts:
+    tags: dict[str, list[dict]] = {}
+    for tag, o in entries:
+        tags.setdefault(tag, []).append(o)
+    return px.load_company_facts({
+        "cik": 1, "entityName": "Test Co",
+        "facts": {"us-gaap": {t: {"label": t, "units": {unit: os}} for t, os in tags.items()}},
+    })
+
+
+def year_flow(tag, s, quarter_vals, ends, filings, *, with_annual=True):
+    """Cumuls 3, 6, 9 mois (10-Q) commencant a s, puis l'exercice (10-K)."""
+    out, cum = [], 0
+    for k in range(3):
+        cum += quarter_vals[k]
+        out.append(e(tag, cum, s, ends[k], filings[k]))
+    if with_annual:
+        out.append(e(tag, sum(quarter_vals), s, ends[3], filings[3], form="10-K"))
+    return out
+
+
+def world():
+    return (year_flow(REV, S24, [10, 11, 12, 13], ENDS24, FIL24)
+            + year_flow(REV, S25, [20, 21, 22, 23], ENDS25, FIL25))
+
+
+def by_q(quarters):
+    return {(qq.fiscal_year_start.year, qq.fiscal_quarter): qq for qq in quarters}
+
+
+# ------------------------------------------------------------------ squelette
+
+def test_skeleton_from_revenue_cumulatives():
+    out = q.quarters(cf_with(world()), fiscal_years=FY_BOTH, t=T_LATE)
+    assert [(x.fiscal_year_start, x.fiscal_quarter) for x in out] == [(S25, k) for k in (1, 2, 3, 4)]
+    assert [x.period_end for x in out] == list(ENDS25)
+    assert [x.period_start for x in out] == [S25, D(2025, 4, 1), D(2025, 7, 1), D(2025, 10, 1)]
+    assert [x.values["revenue"].value for x in out] == [20, 21, 22, 23]
+    assert set(out[0].values) == set(q.FLOW_FIELDS) | {q.SHARES_FIELD}
+
+
+def test_q4_only_once_annual_is_filed():
+    # 10-K de 2025 non depose a t : le dernier trimestre est le T3, meme si l'exercice est connu
+    t = D(2026, 1, 15)
+    out = q.quarters(cf_with(world()), fiscal_years=FY_BOTH, t=t)
+    assert [(x.fiscal_year_start.year, x.fiscal_quarter) for x in out] == [
+        (2024, 4), (2025, 1), (2025, 2), (2025, 3)]
+
+
+def test_other_fields_never_create_quarters():
+    facts = world() + [e(NI, 5, S25, D(2025, 5, 31), D(2025, 6, 15))]  # 5 mois : hors squelette
+    out = q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=T_LATE)
+    assert [x.period_end for x in out] == list(ENDS25)
+
+
+@pytest.mark.parametrize("k, days, accepted", [
+    (1, 79, False), (1, 80, True), (1, 100, True), (1, 101, False),
+    (2, 169, False), (2, 170, True), (2, 200, True), (2, 201, False),
+    (3, 259, False), (3, 260, True), (3, 290, True), (3, 291, False),
+])
+def test_duration_windows(k, days, accepted):
+    normal = {1: D(2025, 3, 31), 2: D(2025, 6, 30)}
+    facts = [e(REV, 46, S24, E24, D(2025, 2, 10), form="10-K")]
+    for j in range(1, k):
+        facts.append(e(REV, 10 * j, S25, normal[j], D(2025, 4, 30) + timedelta(days=90 * (j - 1))))
+    end = S25 + timedelta(days=days)
+    facts.append(e(REV, 99, S25, end, end + timedelta(days=30)))
+    out = q.quarters(cf_with(facts), fiscal_years=[(S24, E24)], t=T_LATE)
+    found = any(x.fiscal_quarter == k and x.period_end == end for x in out)
+    assert found is accepted
+
+
+@pytest.mark.parametrize("days, accepted", [(349, False), (350, True), (380, True), (381, False)])
+def test_annual_window_for_q4(days, accepted):
+    fy_end = S25 + timedelta(days=days)
+    facts = [e(REV, 46, S24, E24, D(2025, 2, 10), form="10-K"),
+             e(REV, 20, S25, D(2025, 3, 31), D(2025, 4, 30)),
+             e(REV, 41, S25, D(2025, 6, 30), D(2025, 7, 30)),
+             e(REV, 63, S25, D(2025, 9, 30), D(2025, 10, 30)),
+             e(REV, 86, S25, fy_end, fy_end + timedelta(days=40), form="10-K")]
+    out = q.quarters(cf_with(facts), fiscal_years=[(S24, E24), (S25, fy_end)], t=D(2027, 1, 1))
+    assert out[-1].fiscal_quarter == (4 if accepted else 3)
+
+
+def test_cumulative_must_start_at_fiscal_year_start():
+    # 2025 : cumuls commencant a S+1 -> ni cumul, ni 3 mois du T1 (le T1 commence a S)
+    s1 = S25 + timedelta(days=1)
+    facts = (year_flow(REV, S24, [10, 11, 12, 13], ENDS24, FIL24)
+             + year_flow(REV, s1, [20, 21, 22, 23], ENDS25, FIL25, with_annual=False))
+    out = q.quarters(cf_with(facts), fiscal_years=[(S24, E24)], t=T_LATE)
+    assert [x.fiscal_year_start for x in out] == [S24] * 4
+    assert out[-1].period_end == E24
+    # sans cumuls 2024 : aucun trimestre
+    late = [e(REV, 46, S24, E24, FIL24[3], form="10-K")] + facts[4:]
+    assert q.quarters(cf_with(late), fiscal_years=[(S24, E24)], t=T_LATE) == []
+
+
+def _without(facts, start, end):
+    return [f for f in facts if not (f[1]["start"] == start and f[1]["end"] == end)]
+
+
+def test_missing_q1_breaks_the_chain():
+    # sans cumul 3 mois de 2025, T1 et T2 2025 ne sont pas dates ; T3 l'est (fin du 6 mois
+    # connue). La suite finit a l'ancre (T3 2025) et s'arrete au trou : jamais 2024 seul.
+    facts = _without(world(), "2025-01-01", "2025-03-31")
+    out = q.quarters(cf_with(facts), fiscal_years=[(S24, E24)], t=D(2025, 11, 30))
+    assert [(x.fiscal_year_start.year, x.fiscal_quarter) for x in out] == [(2025, 3)]
+    assert out[0].period_start == D(2025, 7, 1)
+
+
+def test_quarters_returned_are_contiguous():
+    # sans cumul 9 mois de 2024, T3 et T4 2024 manquent : T1-T2 2024 ne sont pas colles a 2025
+    facts = _without(world(), "2024-01-01", "2024-09-30")
+    out = q.quarters(cf_with(facts), fiscal_years=[(S24, E24)], t=D(2025, 8, 1))
+    assert [(x.fiscal_year_start.year, x.fiscal_quarter) for x in out] == [(2025, 1), (2025, 2)]
+
+
+def test_annual_year_without_3m_never_returns_older_run():
+    # exercice 2025 connu (10-K depose) sans cumul 3 mois, t au T1 2026 : ancre = fin 2025.
+    # Rendu : T3-T4 2025 seulement, jamais les 4 trimestres de 2024 (TTM perime).
+    facts = _without(world(), "2025-01-01", "2025-03-31")
+    out = q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=D(2026, 3, 1))
+    assert [(x.fiscal_year_start.year, x.fiscal_quarter) for x in out] == [(2025, 3), (2025, 4)]
+    assert out[-1].period_end == E25
+    # sans cumul 3, 6 ni 9 mois : fin du T3 inconnue, le T4 de l'ancre n'est pas date -> rien
+    facts = _without(_without(facts, "2025-01-01", "2025-06-30"), "2025-01-01", "2025-09-30")
+    out = q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=D(2026, 3, 1))
+    assert out == []
+
+
+def test_in_progress_year_6m_without_3m_returns_nothing():
+    # exercice en cours : 6 mois depose, pas de 3 mois -> ancre = fin du 6 mois, non datee
+    facts = _without(world(), "2025-01-01", "2025-03-31")
+    out = q.quarters(cf_with(facts), fiscal_years=[(S24, E24)], t=D(2025, 8, 1))
+    assert out == []
+
+
+def test_only_quarterly_and_annual_forms():
+    # un cumul 9 mois lu dans un autre formulaire (ici 8-K) n'est ni un cumul ni une valeur
+    facts = [f for f in world() if not (f[1]["start"] == "2025-01-01" and f[1]["end"] == "2025-09-30")]
+    facts.append(e(REV, 63, S25, D(2025, 9, 30), FIL25[2], form="8-K"))
+    out = q.quarters(cf_with(facts), fiscal_years=[(S24, E24)], t=D(2025, 12, 1))
+    assert out[-1].period_end == D(2025, 6, 30)
+
+
+# ------------------------------------------------------------------ methodes
+
+def test_method_order():
+    facts = world() + [e(REV, 99, D(2025, 4, 1), D(2025, 6, 30), FIL25[1])]
+    qs = by_q(q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=T_LATE))
+    q1, q2, q3, q4 = (qs[(2025, k)].values["revenue"] for k in (1, 2, 3, 4))
+    assert (q1.value, q1.method, q1.sources) == (20, "reported_3m", (acc(FIL25[0]),))
+    assert (q2.value, q2.method, q2.sources) == (99, "reported_3m", (acc(FIL25[1]),))
+    assert (q3.value, q3.method, q3.sources) == (22, "ytd_difference", (acc(FIL25[2]), acc(FIL25[1])))
+    assert (q4.value, q4.method, q4.sources) == (23, "fy_minus_9m", (acc(FIL25[3]), acc(FIL25[2])))
+    assert q4.reason is None
+
+    # sans 3 mois publie : difference des cumuls
+    qs = by_q(q.quarters(cf_with(world()), fiscal_years=FY_BOTH, t=T_LATE))
+    assert (qs[(2025, 2)].values["revenue"].value, qs[(2025, 2)].values["revenue"].method) == (
+        21, "ytd_difference")
+
+    # T4 publie sur 3 mois dans le 10-K : prioritaire sur exercice - 9 mois
+    facts = world() + [e(REV, 77, D(2025, 10, 1), E25, FIL25[3], form="10-K")]
+    v = by_q(q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=T_LATE))[(2025, 4)].values["revenue"]
+    assert (v.value, v.method) == (77, "reported_3m")
+
+
+def test_difference_requires_same_tag():
+    facts = world()
+    facts = [f for f in facts if not (f[1]["start"] == "2025-01-01" and f[1]["end"] == "2025-06-30")]
+    facts.append(e("Revenues", 41, S25, D(2025, 6, 30), FIL25[1]))
+    qs = by_q(q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=T_LATE))
+    for k in (2, 3):
+        v = qs[(2025, k)].values["revenue"]
+        assert (v.value, v.reason, v.method) == (None, "mixed_tags", None)
+    assert qs[(2025, 4)].values["revenue"].value == 23  # exercice et 9 mois : meme balise
+
+
+def test_fy_minus_9m_requires_same_tag():
+    facts = [f for f in world() if not (f[1]["start"] == "2025-01-01" and f[1]["end"] == "2025-12-31")]
+    facts.append(e("Revenues", 86, S25, E25, FIL25[3], form="10-K"))
+    v = by_q(q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=T_LATE))[(2025, 4)].values["revenue"]
+    assert (v.value, v.reason) == (None, "mixed_tags")
+
+
+# ------------------------------------------------------------------ point-in-time
+
+def test_first_filed_and_point_in_time():
+    amended = e(REV, 500, S25, D(2025, 6, 30), D(2025, 8, 15), form="10-Q/A")
+    cf = cf_with(world() + [amended])
+
+    v = by_q(q.quarters(cf, fiscal_years=FY_BOTH, t=T_LATE))[(2025, 2)].values["revenue"]
+    assert (v.value, v.sources) == (21, (acc(FIL25[1]), acc(FIL25[0])))
+
+    # t entre le 10-Q du T2 et celui du T3 : 4 trimestres finissant au T2 2025
+    out = q.quarters(cf, fiscal_years=[(S24, E24)], t=D(2025, 8, 1))
+    assert [(x.fiscal_year_start.year, x.fiscal_quarter) for x in out] == [
+        (2024, 3), (2024, 4), (2025, 1), (2025, 2)]
+    assert [x.values["revenue"].value for x in out] == [12, 13, 20, 21]
+    assert out[-1].period_end == D(2025, 6, 30)
+
+    # le jour meme du depot : connu (filed <= t)
+    out = q.quarters(cf, fiscal_years=[(S24, E24)], t=FIL25[2])
+    assert out[-1].period_end == D(2025, 9, 30)
+    out = q.quarters(cf, fiscal_years=[(S24, E24)], t=FIL25[2] - timedelta(days=1))
+    assert out[-1].period_end == D(2025, 6, 30)
+
+
+def test_tag_conflict_nulls_one_field():
+    facts = (world() + year_flow(NI, S24, [1, 2, 3, 4], ENDS24, FIL24)
+             + year_flow(NI, S25, [5, 6, 7, 8], ENDS25, FIL25)
+             + [e(NI, 999, S25, D(2025, 6, 30), FIL25[1])])  # meme depot, autre valeur
+    qs = by_q(q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=T_LATE))
+    v = qs[(2025, 2)].values["net_income"]
+    assert (v.value, v.reason, v.method) == (None, "tag_conflict", None)
+    assert qs[(2025, 2)].values["revenue"].value == 21
+    assert qs[(2025, 1)].values["net_income"].value == 5
+    assert qs[(2025, 4)].values["net_income"].value == 8
+
+
+def test_not_reported_and_never_zero():
+    out = q.quarters(cf_with(world()), fiscal_years=FY_BOTH, t=T_LATE)
+    for x in out:
+        for field in ("operating_income", "net_income", "ocf", "capex"):
+            v = x.values[field]
+            assert (v.value, v.reason, v.method, v.sources) == (None, "not_reported", None, ())
+
+
+def test_52_53_week_year():
+    s_prev, e_prev = D(2024, 1, 1), D(2024, 12, 29)
+    s = e_prev + timedelta(days=1)
+    e1, e2, e3 = s + timedelta(days=98), s + timedelta(days=189), s + timedelta(days=280)
+    facts = [e(REV, 100, s_prev, e_prev, D(2025, 2, 20), form="10-K"),
+             e(REV, 30, s, e1, e1 + timedelta(days=30)),
+             e(REV, 61, s, e2, e2 + timedelta(days=30)),
+             e(REV, 93, s, e3, e3 + timedelta(days=30))]
+    out = q.quarters(cf_with(facts), fiscal_years=[(s_prev, e_prev)], t=T_LATE)
+    assert [(x.fiscal_quarter, x.period_start, x.period_end) for x in out] == [
+        (1, s, e1), (2, e1 + timedelta(days=1), e2), (3, e2 + timedelta(days=1), e3)]
+    assert [x.values["revenue"].value for x in out] == [30, 31, 32]
+
+
+def test_no_quarters():
+    only_annual = [e(REV, 46, S24, E24, D(2025, 2, 10), form="10-K")]
+    assert q.quarters(cf_with(only_annual), fiscal_years=[(S24, E24)], t=T_LATE) == []
+    assert q.quarters(cf_with(world()), fiscal_years=[], t=T_LATE) == []
+
+
+# ------------------------------------------------------------------ actions, TTM, bloc
+
+SH = q.SHARES_TAG
+EPS = "EarningsPerShareDiluted"
+
+
+def cf_units(entries_by_unit) -> px.CompanyFacts:
+    facts: dict[str, dict] = {}
+    for unit, entries in entries_by_unit.items():
+        for tag, o in entries:
+            facts.setdefault(tag, {"label": tag, "units": {}})["units"].setdefault(unit, []).append(o)
+    return px.load_company_facts({"cik": 1, "entityName": "Test Co", "facts": {"us-gaap": facts}})
+
+
+def shares_world(vals=(100, 101, 102, 103), *, eps=True, drop=()):
+    """CA 2024-2025 + actions de 3 mois sur 2025 (vals) ; BPA annuel pour les facteurs."""
+    shares = [e(SH, v, a, b, f) for v, a, b, f in zip(
+        vals, (S25, D(2025, 4, 1), D(2025, 7, 1), D(2025, 10, 1)), ENDS25, FIL25, strict=True)]
+    shares = [x for i, x in enumerate(shares) if i not in drop]
+    by_unit = {"USD": world(), "shares": shares}
+    if eps:
+        by_unit["USD/shares"] = [e(EPS, 1.0, S24, E24, FIL24[3], form="10-K"),
+                                 e(EPS, 1.0, S25, E25, FIL25[3], form="10-K")]
+    return by_unit
+
+
+def test_shares_only_reported_3m():
+    # 3 mois du T2 absent, cumul 6 mois present : non derivable ; T1 (3 mois) publie
+    facts = shares_world(drop=(1,))
+    facts["shares"].append(e(SH, 99, S25, ENDS25[1], FIL25[1]))
+    qs = by_q(q.quarters(cf_units(facts), fiscal_years=FY_BOTH, t=T_LATE))
+    v = qs[(2025, 2)].values[q.SHARES_FIELD]
+    assert (v.value, v.reason, v.method, v.sources) == (None, "not_derivable_from_cumulative", None, ())
+    assert qs[(2025, 2)].diluted_shares_latest_basis is None
+    v1 = qs[(2025, 1)].values[q.SHARES_FIELD]
+    assert (v1.value, v1.method, v1.sources) == (100.0, "reported_3m", (acc(FIL25[0]),))
+    # rien du tout : not_reported
+    v3 = by_q(q.quarters(cf_units(shares_world(drop=(2,))), fiscal_years=FY_BOTH,
+                         t=T_LATE))[(2025, 3)].values[q.SHARES_FIELD]
+    assert (v3.value, v3.reason) == (None, "not_reported")
+
+
+def test_shares_latest_basis_uses_source_filing_factor():
+    qs = by_q(q.quarters(cf_units(shares_world()), fiscal_years=FY_BOTH, t=T_LATE))
+    assert qs[(2025, 1)].diluted_shares_latest_basis == 100.0
+    # sans BPA annuel : facteur inconnu -> None, la valeur publiee reste
+    out = q.quarters(cf_units(shares_world(eps=False)), fiscal_years=FY_BOTH, t=T_LATE)
+    assert all(x.diluted_shares_latest_basis is None for x in out)
+    assert out[0].values[q.SHARES_FIELD].value == 100.0
+
+
+def test_split_factor_unknown_reason_reaches_the_ttm():
+    # sans depot annuel a BPA : facteur inconnu, raison propre (pas not_reported), jusqu'au TTM
+    b = _block(shares_world(eps=False), fy=[(S24, E24)], t=D(2025, 11, 15))
+    last = b.quarters[-1]
+    assert (last.values[q.SHARES_FIELD].value, last.diluted_shares_latest_basis,
+            last.diluted_shares_latest_basis_reason) == (102.0, None, "split_factor_unknown")
+    v = b.ttm.values[q.SHARES_FIELD]
+    assert (v.value, v.reason) == (None, "split_factor_unknown")
+
+
+def _split_in_fy25_10k(extra_usd=(), extra_shares=()):
+    """Split 2:1 montre pour la premiere fois par le 10-K FY25 (BPA FY24 retraite 4.0 -> 2.0) :
+    facteur du 10-K FY24 = 2, du 10-K FY25 = 1."""
+    facts = shares_world(eps=False)
+    facts["USD"] = [*facts["USD"], *extra_usd]
+    facts["shares"] = [*facts["shares"], *extra_shares]
+    facts["USD/shares"] = [
+        e(EPS, 4.0, S24, E24, FIL24[3], form="10-K"),
+        e(EPS, 2.0, S24, E24, FIL25[3], form="10-K"),
+        e(EPS, 2.2, S25, E25, FIL25[3], form="10-K")]
+    return facts
+
+
+def test_shares_latest_basis_unknown_between_split_and_annual_filing():
+    # amendement 1 : 10-Q 2025 entre le 10-K FY24 (facteur 2) et le 10-K FY25 (facteur 1),
+    # connu a T : base inconnue, valeur publiee rendue, aucun faux saut
+    b = _block(_split_in_fy25_10k())
+    qs = by_q(b.quarters)
+    for k, v in zip((1, 2, 3), (100.0, 101.0, 102.0), strict=True):
+        x = qs[(2025, k)]
+        assert x.values[q.SHARES_FIELD].value == v
+        assert (x.diluted_shares_latest_basis, x.diluted_shares_latest_basis_reason) == (
+            None, "split_basis_unknown")
+    assert b.warnings == ()
+
+
+def test_shares_latest_basis_before_the_split_filing_is_known():
+    # T avant le 10-K FY25 : aucun split connu, 10-Q en base du 10-K FY24 (facteur 1)
+    qs = by_q(q.quarters(cf_units(_split_in_fy25_10k()), fiscal_years=[(S24, E24)],
+                         t=D(2025, 11, 15)))
+    assert [qs[(2025, k)].diluted_shares_latest_basis for k in (1, 2, 3)] == [100.0, 101.0, 102.0]
+    assert all(qs[(2025, k)].diluted_shares_latest_basis_reason is None for k in (1, 2, 3))
+
+
+def test_shares_latest_basis_after_last_annual_filing_unaffected():
+    # 10-Q du T1 2026 depose apres le 10-K FY25 : aucun depot annuel apres lui, facteur 1
+    s26, e26, f26 = D(2026, 1, 1), D(2026, 3, 31), D(2026, 4, 30)
+    facts = _split_in_fy25_10k(extra_usd=[e(REV, 30, s26, e26, f26)],
+                               extra_shares=[e(SH, 104, s26, e26, f26)])
+    b = _block(facts, t=D(2026, 5, 15))
+    last = b.quarters[-1]
+    assert (last.period_end, last.diluted_shares_latest_basis,
+            last.diluted_shares_latest_basis_reason) == (e26, 104.0, None)
+    v = b.ttm.values[q.SHARES_FIELD]
+    assert (v.value, v.method) == (104.0, "latest_quarter")
+    assert by_q(b.quarters)[(2025, 3)].diluted_shares_latest_basis_reason == "split_basis_unknown"
+
+
+def _block(by_unit, *, t=T_LATE, annual=None, form="10-K", fy=FY_BOTH):
+    return q.quarterly_block(cf_units(by_unit), fiscal_years=fy, t=t, last_annual_form=form,
+                             annual_shares_latest_basis={E25: 555.0} if annual is None else annual)
+
+
+def test_ttm_is_sum_of_four():
+    b = _block(shares_world())
+    v = b.ttm.values["revenue"]
+    assert (v.value, v.method, v.reason) == (20 + 21 + 22 + 23, "sum_of_4_quarters", None)
+    assert len(set(v.sources)) == 4
+    ni = b.ttm.values["net_income"]
+    assert (ni.value, ni.reason, ni.method) == (None, "incomplete_quarters", None)
+    full = shares_world()
+    full["USD"] = world() + year_flow(NI, S25, [1, 2, 3, 4], ENDS25, FIL25)
+    assert _block(full).ttm.values["net_income"].value == 10
+    # un trimestre null (T2 : ni 3 mois ni cumul 6 mois) : TTM null
+    gap = shares_world()
+    gap["USD"] = world() + [x for i, x in enumerate(year_flow(NI, S25, [1, 2, 3, 4], ENDS25, FIL25))
+                            if i != 1]
+    assert _block(gap).ttm.values["net_income"].reason == "incomplete_quarters"
+
+
+def test_ttm_shares_latest_quarter_or_fiscal_year():
+    # dernier trimestre = T4 : moyenne de l'exercice, meme sans actions des trimestres anterieurs
+    v = _block(shares_world(drop=(0, 1))).ttm.values[q.SHARES_FIELD]
+    assert (v.value, v.method, v.reason, v.sources) == (555.0, "fiscal_year_weighted_average", None, ())
+    nb = _block(shares_world(), annual={E25: None})
+    assert nb.ttm.values[q.SHARES_FIELD].reason == "not_reported"
+    # dernier trimestre = T2 : actions du T2, base recente
+    b2 = _block(shares_world(drop=(0,)), t=D(2025, 8, 15))
+    assert b2.quarters[-1].fiscal_quarter == 2
+    v2 = b2.ttm.values[q.SHARES_FIELD]
+    assert (v2.value, v2.method, v2.sources) == (101.0, "latest_quarter", (acc(FIL25[1]),))
+
+
+@pytest.mark.parametrize("last, expected", [(119, ()), (120, ("share_count_jump",))])
+def test_share_count_jump_warning(last, expected):
+    assert _block(shares_world(vals=(100, 100, 100, last))).warnings == expected
+
+
+def test_share_count_jump_falling_and_unknown_pairs():
+    assert _block(shares_world(vals=(120, 100, 100, 100))).warnings == ("share_count_jump",)
+    # le trimestre inconnu coupe la paire : pas d'avertissement
+    assert _block(shares_world(vals=(100, 100, 100, 150), drop=(2,))).warnings == ()
+
+
+def test_foreign_and_empty_reasons():
+    b = _block(shares_world(), form="20-F")
+    assert (b.quarters, b.ttm, b.reason, b.warnings) == ((), None, "foreign_annual_filer", ())
+    empty = _block({"USD": [e(REV, 46, S24, E24, D(2025, 2, 10), form="10-K")]}, fy=[(S24, E24)])
+    assert (empty.quarters, empty.ttm, empty.reason) == ((), None, "no_quarterly_data")
+    ok = _block(shares_world())
+    assert ok.reason is None and len(ok.quarters) == 4
+
+
+def test_ttm_period_bounds():
+    b = _block(shares_world())
+    assert (b.ttm.period_start, b.ttm.period_end) == (S25, E25)
+    # moins de 4 trimestres : bornes des trimestres rendus, flux null
+    short = shares_world()
+    short["USD"] = [x for x in world() if not (x[1]["start"] == "2025-01-01" and x[1]["end"] == "2025-03-31")]
+    b2 = _block(short)
+    assert len(b2.quarters) == 2  # sans fin de T1, T2 n'est pas date
+    assert (b2.ttm.period_start, b2.ttm.period_end) == (D(2025, 7, 1), E25)
+    assert b2.ttm.values["revenue"].reason == "incomplete_quarters"

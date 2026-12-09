@@ -1,0 +1,102 @@
+{
+"cik": 1015922,
+"name": "CHECK POINT SOFTWARE TECHNOLOGIES LTD",
+"sic": "7372",
+"exchanges": [
+"Nasdaq"
+],
+"fiscal_year_end": "1231",
+"filings": [
+{
+"form": "20-F",
+"filing_date": "2026-03-31",
+"report_date": "2025-12-31",
+"accession": "0001178913-26-001932",
+"items": null
+},
+{
+"form": "20-F",
+"filing_date": "2025-03-17",
+"report_date": "2024-12-31",
+"accession": "0001178913-25-000867",
+"items": null
+},
+{
+"form": "20-F",
+"filing_date": "2024-04-02",
+"report_date": "2023-12-31",
+"accession": "0001178913-24-001196",
+"items": null
+},
+{
+"form": "20-F",
+"filing_date": "2023-04-27",
+"report_date": "2022-12-31",
+"accession": "0001193125-23-122355",
+"items": null
+},
+{
+"form": "20-F",
+"filing_date": "2022-04-14",
+"report_date": "2021-12-31",
+"accession": "0001193125-22-105648",
+"items": null
+},
+{
+"form": "20-F",
+"filing_date": "2021-04-02",
+"report_date": "2020-12-31",
+"accession": "0001193125-21-104893",
+"items": null
+},
+{
+"form": "20-F",
+"filing_date": "2020-04-02",
+"report_date": "2019-12-31",
+"accession": "0001193125-20-095941",
+"items": null
+},
+{
+"form": "20-F",
+"filing_date": "2019-04-23",
+"report_date": "2018-12-31",
+"accession": "0001193125-19-114952",
+"items": null
+},
+{
+"form": "20-F",
+"filing_date": "2018-04-27",
+"report_date": "2017-12-31",
+"accession": "0001193125-18-138808",
+"items": null
+},
+{
+"form": "20-F",
+"filing_date": "2017-04-28",
+"report_date": "2016-12-31",
+"accession": "0001193125-17-148090",
+"items": null
+},
+{
+"form": "20-F",
+"filing_date": "2016-04-28",
+"report_date": "2015-12-31",
+"accession": "0001193125-16-564301",
+"items": null
+},
+{
+"form": "20-F",
+"filing_date": "2015-04-24",
+"report_date": "2014-12-31",
+"accession": "0001193125-15-146312",
+"items": null
+},
+{
+"form": "20-F",
+"filing_date": "2014-03-28",
+"report_date": "2013-12-31",
+"accession": "0001193125-14-121617",
+"items": null
+}
+]
+}

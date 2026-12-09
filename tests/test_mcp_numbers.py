@@ -106,7 +106,9 @@ async def test_financials_concise_is_small(googl_offline):
     assert not r.is_error
     s = r.structured_content
     assert len(s["rows"]) == 10 and set(s["rows"][0]) <= {"fiscal_year_end", "original_filing_date", "debt_components", "debt_method",
-                                                      *CONCISE_FIELDS}
+                                                      "dividends_paid_reason", "buybacks_reason",
+                                                      "total_assets_reason", "retained_earnings_reason",
+                                                      "gross_profit_reason", *CONCISE_FIELDS}
     assert set(s["rows"][0]) >= {"fiscal_year_end", "original_filing_date", "revenue"}
     assert {"ticker", "name", "cik", "buffett", "flags", "source"} <= set(s)
     assert s["cik"] == 1652044
@@ -163,7 +165,8 @@ async def test_financials_full_window_has_no_years_note(googl_offline, fmt):
 
 
 def test_concise_fields_are_used_by_metrics():
-    assert 10 <= len(CONCISE_FIELDS) <= 14
+    # 0.1.8 : + total_assets, retained_earnings, gross_profit (entrees des scores)
+    assert 10 <= len(CONCISE_FIELDS) <= 17
     assert {"revenue", "ocf", "capex", "sbc", "net_income", "equity", "debt"} <= set(CONCISE_FIELDS)
 
 
@@ -719,3 +722,101 @@ async def test_price_mode_without_cover_warns_unchecked(foreign_20f, dgs10):
     else:
         assert s["market_cap"] == pytest.approx(180.0 * s["shares"])
         assert "share_count_unchecked" in s["warnings"] and s["market_cap_reason"] is None
+
+
+# --- 0.1.5 : bloc graham dans vm_valuation, latest_10q dans vm_financials et vm_valuation
+
+GRAHAM_KEYS = ["fiscal_year_end",
+               *[k for m in ("net_cash", "net_cash_to_cap", "current_ratio", "ncav", "ncav_to_cap",
+                             "pe", "pb", "pe_x_pb") for k in (m, f"{m}_reason")],
+               "ncav_to_cap_reference", "pe_x_pb_reference", "rd_intensive", "pe_price", "pe_price_basis"]
+
+
+async def test_graham_block_keys_and_references(googl_offline):
+    from value_machine import pipeline
+    from value_machine.mcp.tools_numbers import GRAHAM_MEASURES, graham_block, implied_price
+
+    assert GRAHAM_MEASURES == ("net_cash", "net_cash_to_cap", "current_ratio", "ncav", "ncav_to_cap",
+                               "pe", "pb", "pe_x_pb")
+    rep = await pipeline.company_report("GOOGL", years=5, as_of=date(2025, 6, 30))
+    shares = rep.rows[-1]["diluted_shares"]
+    price = implied_price(2.0e12, shares)
+    g = graham_block(rep.rows, 2.0e12, price, rep.flags)
+    assert list(g) == GRAHAM_KEYS
+    assert g["ncav_to_cap_reference"] == 1.5 and g["pe_x_pb_reference"] == 22.5
+    assert g["pe_price"] == price and g["pe_price_basis"] == "implied_price"
+    assert g["pe_x_pb"] == pytest.approx(g["pe"] * g["pb"])
+    assert g["pb"] == pytest.approx(2.0e12 / rep.rows[-1]["equity"])
+    assert g["fiscal_year_end"] == rep.rows[-1].fiscal_year_end.isoformat()
+    assert not [k for k, v in g.items() if isinstance(v, bool)]
+
+
+async def test_valuation_graham_user_market_cap_uses_implied_price(googl_offline, dgs10):
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                     "market_cap": 2.0e12})).structured_content
+    g = s["graham"]
+    assert g["pe"] is not None and g["pe_price"] == pytest.approx(s["implied_price"])
+    assert g["pe_price_basis"] == "implied_price"
+    json.dumps(s, allow_nan=False)
+
+
+async def test_valuation_graham_alpaca_price_equals_raw_close_times_split(googl_offline, dgs10, monkeypatch):
+    from value_machine.providers.prices import alpaca, pit
+
+    async def bars(symbol, start, end):
+        return [pit.Bar(date(2025, 6, 27), 175.0)]
+    monkeypatch.setattr(alpaca, "fetch_bars", bars)
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30"})).structured_content
+    assert s["graham"]["pe_price"] == pytest.approx(175.0)
+    json.dumps(s, allow_nan=False)
+
+
+async def test_valuation_graham_without_market_cap(googl_offline, dgs10):
+    g = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30"})).structured_content["graham"]
+    for m in ("pb", "net_cash_to_cap", "ncav_to_cap"):
+        assert g[m] is None and g[f"{m}_reason"] == "missing_market_cap"
+    assert g["pe"] is None and g["pe_reason"] == "missing_price"
+    assert g["pe_x_pb"] is None and g["pe_x_pb_reason"] == "missing_price"
+    for m in ("net_cash", "current_ratio"):
+        assert g[m] is not None and g[f"{m}_reason"] is None
+    # GOOGL ne porte aucune action preferentielle dans la fixture : ncav null, raison explicite
+    assert g["ncav"] is None and g["ncav_reason"] == "missing_input"
+    assert g["pe_price"] is None
+
+
+async def test_valuation_graham_kept_for_financial_sector(googl_offline, dgs10, monkeypatch):
+    _with_sic(monkeypatch, "6021")
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                     "market_cap": 2.0e12})).structured_content
+    assert s["epv"]["equity"] is None and s["graham"]["pb"] is not None
+
+
+_Q1 = {"accession": "q1", "form": "10-Q", "filing_date": "2025-04-25", "report_date": "2025-03-31"}
+_Q1_JSON = {"form": "10-Q", "filed": "2025-04-25", "period_end": "2025-03-31", "accession": "q1"}
+
+
+@pytest.mark.parametrize("fmt", ["concise", "detailed"])
+async def test_valuation_and_financials_expose_latest_10q(googl_offline, dgs10, monkeypatch, fmt):
+    from value_machine.providers.sec_edgar import history
+
+    async def hist(cik, since):
+        return history.FilingHistory(cik, since, (_Q1,), True, ("p-001.json",))
+    monkeypatch.setattr(history, "filing_history", hist)
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                     "market_cap": 2.0e12})).structured_content
+    assert s["latest_10q"] == _Q1_JSON and s["latest_10q_reason"] is None
+    f = (await call("vm_financials", {"ticker": "GOOGL", "as_of": "2025-06-30", "years": 5,
+                                      "response_format": fmt})).structured_content
+    assert f["latest_10q"] == _Q1_JSON and f["latest_10q_reason"] is None
+
+
+async def test_latest_10q_null_reasons(googl_offline, dgs10):
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                     "market_cap": 2.0e12})).structured_content
+    assert s["latest_10q"] is None and s["latest_10q_reason"] == "none_filed_after_last_annual"
+
+
+async def test_latest_10q_foreign_filer(foreign_20f, dgs10):
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                     "market_cap": 2.0e12})).structured_content
+    assert s["latest_10q"] is None and s["latest_10q_reason"] == "foreign_annual_filer"

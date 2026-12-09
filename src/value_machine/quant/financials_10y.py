@@ -62,7 +62,29 @@ CONCEPTS: dict[str, tuple[list[str], str, px.Kind]] = {
                "USD", "instant"),
     # Baux : exclus de la dette (REGISTER), gardes comme engagement pour red_flags.
     "operating_lease_liabilities": (["OperatingLeaseLiability"], "USD", "instant"),
+    # Allocation du capital (REGISTER 0.1.7, point 1) : montants tels que tagues, sans changement
+    # de signe. Comme toute chaine, l'ordre ne departage que les faits deposes le meme jour : la
+    # balise source peut changer d'un exercice a l'autre (gardee dans ``sources``).
+    "dividends_paid": (["PaymentsOfDividendsCommonStock", "PaymentsOfDividends"], "USD", "flow"),
+    "buybacks": (["PaymentsForRepurchaseOfCommonStock", "PaymentsForRepurchaseOfEquity"], "USD", "flow"),
+    # Scores Piotroski et Altman (REGISTER 0.1.8, point 1). Benefices non distribues : negatif
+    # possible (deficit cumule), garde tel quel.
+    "total_assets": (["Assets"], "USD", "instant"),
+    "retained_earnings": (["RetainedEarningsAccumulatedDeficit"], "USD", "instant"),
+    # Marge brute : sans balise, repli CA - cout des ventes lus dans le MEME depot que le CA retenu.
+    "gross_profit": (["GrossProfit"], "USD", "flow"),
+    "cost_of_revenue": (["CostOfRevenue", "CostOfGoodsAndServicesSold"], "USD", "flow"),
 }
+
+# Champs d'allocation du capital : absents -> None (jamais 0 derive de l'instance) ; un conflit de
+# balises (A6.2) les rend inconnus pour tous les exercices, comme ``preferred_stock``.
+CAPITAL_FIELDS: tuple[str, ...] = ("dividends_paid", "buybacks")
+
+# Entrees des scores (REGISTER 0.1.8, point 1) : meme regle d'absence et de conflit.
+SCORE_FIELDS: tuple[str, ...] = ("total_assets", "retained_earnings", "gross_profit", "cost_of_revenue")
+
+# Champs dont un conflit de balises (A6.2) est isole au lieu de faire echouer le build.
+_ISOLATED_CONFLICT_FIELDS: tuple[str, ...] = ("preferred_stock", *CAPITAL_FIELDS, *SCORE_FIELDS)
 
 
 @dataclass
@@ -80,6 +102,7 @@ class FinancialYear:
     liabilities_method: str | None = None   # "chain" | "total_minus_equity" | "total_minus_equity_no_nci"
     eps_split_factor: float | None = None   # base du depot du BPA dilue -> base la plus recente (A6.1)
     conflicts: tuple[str, ...] = ()         # champs laisses inconnus pour conflit de balises (A6.2)
+    gross_profit_method: str | None = None  # "tagged" | "revenue_minus_cost" (REGISTER 0.1.8)
 
     def note_conflicts(self, names) -> None:
         """Ajoute des champs en conflit (sans doublon, ordre d'arrivee)."""
@@ -112,6 +135,18 @@ class FinancialYear:
         return max(dates)
 
 
+def field_reason(row: FinancialYear, name: str) -> str | None:
+    """Raison d'un champ inconnu (allocation du capital, entrees des scores) : None si la valeur
+    est connue, ``"tag_conflict"`` si le champ est en conflit de balises, sinon ``"not_reported"``."""
+    if row[name] is not None:
+        return None
+    return "tag_conflict" if name in row.conflicts else "not_reported"
+
+
+# Nom 0.1.7, garde comme alias.
+capital_reason = field_reason
+
+
 def build_financials(
     cf: px.CompanyFacts,
     *,
@@ -127,15 +162,17 @@ def build_financials(
         tags, unit, kind = CONCEPTS[name]
         return px.resolve_chain(cf, tags, unit=unit, kind=kind, policy=policy, as_of=as_of)
 
-    series = {name: resolve(name) for name in CONCEPTS if name != "preferred_stock"}
-    preferred_conflict = False
-    try:
-        series["preferred_stock"] = resolve("preferred_stock")
-    except px.XbrlError as exc:
-        # A6.2 : conflit de balises sur les preferentielles -> champ inconnu pour tous les exercices
-        if not amendment5 or not px.is_conflict(exc):
-            raise
-        series["preferred_stock"], preferred_conflict = {}, True
+    series = {name: resolve(name) for name in CONCEPTS if name not in _ISOLATED_CONFLICT_FIELDS}
+    isolated_conflicts: list[str] = []
+    for name in _ISOLATED_CONFLICT_FIELDS:
+        try:
+            series[name] = resolve(name)
+        except px.XbrlError as exc:
+            # A6.2 : conflit de balises -> champ inconnu pour tous les exercices
+            if not amendment5 or not px.is_conflict(exc):
+                raise
+            series[name] = {}
+            isolated_conflicts.append(name)
     ends = sorted(series["revenue"])[-years:]
     if not ends:
         if any(tax == "ifrs-full" for tax, _ in cf.facts):
@@ -171,7 +208,24 @@ def build_financials(
                 sources["ebit"] = interest
                 ebit_method = "pretax_plus_interest"
 
-        conflicts: list[str] = ["preferred_stock"] if preferred_conflict else []
+        # Repli de la marge brute (REGISTER 0.1.8) : cout des ventes lu dans le depot du CA retenu.
+        # Un conflit sur la marge ou sur le cout laisse la marge au seul fait tague.
+        gross_profit_method = "tagged" if values["gross_profit"] is not None else None
+        if (values["gross_profit"] is None and "gross_profit" not in isolated_conflicts
+                and "cost_of_revenue" not in isolated_conflicts):
+            rev = series["revenue"][end]
+            # Conflit du cout dans ce depot : isole avant par resolve_chain (repli saute), fact_in_filing ne leve pas ici.
+            cost = next(
+                (f for t in CONCEPTS["cost_of_revenue"][0]
+                 if (f := px.fact_in_filing(cf, t, unit="USD", end=end, accession=rev.accession))),
+                None,
+            )
+            if cost is not None:
+                values["gross_profit"] = rev.value - cost.value
+                sources["gross_profit"] = cost
+                gross_profit_method = "revenue_minus_cost"
+
+        conflicts: list[str] = list(isolated_conflicts)
         net_income_method = "chain" if values["net_income"] is not None else None
         if values["net_income"] is None and amendment5:
             fb = nz.net_income_fallback(cf, end, originals[end][0], conflicts)
@@ -208,5 +262,6 @@ def build_financials(
         )
         rows.append(FinancialYear(end, values, sources, sh, factor, debts[end], first.get(end), ebit_method,
                                  net_income_method=net_income_method, liabilities_method=liabilities_method,
-                                 eps_split_factor=eps_factor, conflicts=tuple(dict.fromkeys(conflicts))))
+                                 eps_split_factor=eps_factor, conflicts=tuple(dict.fromkeys(conflicts)),
+                                 gross_profit_method=gross_profit_method))
     return rows

@@ -5,6 +5,95 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.8] - 2026-12-09
+
+### Added
+- `vm_financials`: annual fields `total_assets`, `retained_earnings`, `gross_profit` and, in
+  detailed output, `cost_of_revenue`. When no gross profit is tagged, `gross_profit` is revenue
+  minus cost of revenue from the same filing (`gross_profit_method` in detailed output). Null with
+  a reason, never 0 (`total_assets_reason`, `retained_earnings_reason`, `gross_profit_reason`,
+  in concise and detailed output).
+- `vm_financials`: a `scores` block, per fiscal year. Piotroski F: nine criteria, each with
+  `point`, `reason`, `value` and `prior_value`; `score` is null with `incomplete_components`
+  unless all nine are known. `prior_value` is the prior year's figure, except that `roa_positive`
+  and `cfo_positive` have none and `accrual` compares two figures of the same year (`value` = cash
+  flow from operations / opening total assets, `prior_value` = ROA of that year). Altman Z'' (emerging-market form) with `x1` to `x4`. The published
+  reference cut-offs are shown for reading only and are compared with nothing. Not computed for
+  financial issuers (`financial_issuer`).
+- `vm_valuation`: `altman_z`, the 1968 Altman Z at the given price, with `x1` to `x5`,
+  `reference_lower` (1.81) and `reference_upper` (2.99), for reading only.
+
+### Known limits
+- Departures from the papers: net income as reported, total debt instead of long-term debt (with
+  a zero-debt rule), the diluted share count instead of equity issuance, and an EBIT field.
+- A Piotroski score is null whenever one criterion is unknown; this is frequent when the debt of
+  one fiscal year is unknown.
+- Scores are not computed for financial issuers.
+- The 1968 Z was fitted on manufacturers.
+
+## [0.1.7] - 2026-12-09
+
+### Added
+- `vm_financials`: `dividends_paid` and `buybacks` per fiscal year, the cash-flow statement amounts
+  as tagged; null with `dividends_paid_reason` / `buybacks_reason` (`not_reported`,
+  `tag_conflict`), never 0 for an issuer that tags none. A tag conflict on these fields never
+  fails the report nor shortens the history.
+- `vm_financials`: a `capital_allocation` block, per fiscal year: `payout_ratio` (dividends paid /
+  net income) and `shareholder_return_to_fcf` ((dividends paid + buybacks) / (ocf - capex)); null
+  with `missing_input` or `non_positive_denominator`.
+- `vm_financials`: a `trends` block over the fiscal years returned, for `revenue`,
+  `operating_margin`, `roic_total` and `roic_ex_cash`: median of the first half of the known
+  years, median of the last half, their `change`, and `declines` out of `pairs_compared`; all null
+  with `insufficient_years` under 4 known years. `revenue_cagr` runs between the first and last
+  known years. Descriptive figures only: no threshold, no verdict.
+- `vm_valuation`: `capital_return` with `dividend_yield`, `buyback_yield` and `shareholder_yield`
+  (their sum) on the last fiscal year; null with a reason when an input or the market cap is
+  missing, or `non_positive_market_cap` when the market cap is 0 or negative.
+
+### Known limits
+- Amounts are as tagged: the XBRL tag can change from one fiscal year to the next, and
+  `PaymentsOfDividends` may include preferred dividends.
+- Detailed sources give the filing, not the XBRL tag.
+- A 0 tagged only as a comparative in a later 10-K is null before that filing (point in time).
+- The yields use the last fiscal year, not the trailing twelve months.
+
+## [0.1.6] - 2026-12-09
+
+### Added
+- `vm_financials`: a `quarterly` block, separate from the audited fiscal years: the last 4 fiscal
+  quarters known at `as_of` and their trailing-twelve-month sum (`ttm`) for `revenue`,
+  `operating_income`, `net_income`, `ocf`, `capex` and `diluted_shares`. 10-Q figures are
+  unaudited and periods are identified by their dates. Each value states its method
+  (`reported_3m`, `ytd_difference`, `fy_minus_9m`) and the filings it comes from. `ttm` is null
+  with `incomplete_quarters` if a quarter is missing. Nothing in the block feeds the metrics,
+  the flags or `vm_valuation`.
+- `quarterly` reasons: `foreign_annual_filer` (20-F issuers file no 10-Q), `no_quarterly_data`,
+  `not_computed`. Warning `share_count_jump` when two consecutive quarters differ 1.2x or more;
+  `diluted_shares_latest_basis` is null with `split_basis_unknown` for a 10-Q filed between a
+  split and the annual filing that first shows it.
+
+### Known limits
+- Banks whose 10-Qs tag no revenue concept of the chain (for example JPM) get
+  `no_quarterly_data`.
+- When the 10-K tags annual revenue under a different concept than the 10-Qs, Q4 (`fy_minus_9m`)
+  is null (`mixed_tags`) and the TTM revenue stays null while that Q4 is in the window (for
+  example GOOGL 2021-02 to 2023-01, NVDA 2021-03 to 2023-02).
+
+## [0.1.5] - 2026-12-09
+
+### Added
+- `vm_valuation`: a `graham` block with Graham's ratios for the latest fiscal year: `net_cash`,
+  `net_cash_to_cap`, `current_ratio`, `ncav`, `ncav_to_cap`, `pe`, `pb`, `pe_x_pb`, each with a
+  `*_reason` when null. Graham's published marks (`ncav_to_cap_reference` 1.5 and
+  `pe_x_pb_reference` 22.5) are shown for reading only; nothing is compared. `pe_price` is the
+  implied price (`pe_price_basis` "implied_price"); `rd_intensive` gives the status of that red
+  flag. The block is also returned for SIC 6000-6799, where `epv` is null.
+- `vm_financials` and `vm_valuation`: `latest_10q` and `latest_10q_reason`. `latest_10q` is the
+  most recent 10-Q filed on or before `as_of`, after the annual filing of the latest fiscal year returned, for a period
+  ending after that fiscal year. It only signals that fresher unaudited figures exist; every figure
+  still comes from annual filings. It is null with reason `foreign_annual_filer` or
+  `none_filed_after_last_annual`.
+
 ## [0.1.4] - 2026-12-09
 
 Published on PyPI: `uvx margin-of-safety-mcp`.

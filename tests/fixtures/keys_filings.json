@@ -1,0 +1,1131 @@
+{
+"cik": 1601046,
+"name": "Keysight Technologies, Inc.",
+"sic": "3823",
+"exchanges": [
+"NYSE"
+],
+"fiscal_year_end": "1031",
+"filings": [
+{
+"form": "8-K",
+"filing_date": "2026-11-23",
+"report_date": "2026-11-18",
+"accession": "0001601046-26-000042",
+"items": "5.02"
+},
+{
+"form": "8-K",
+"filing_date": "2026-11-19",
+"report_date": "2026-11-19",
+"accession": "0001601046-26-000040",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2026-11-02",
+"report_date": "2026-10-29",
+"accession": "0001601046-26-000038",
+"items": "5.02,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2026-09-02",
+"report_date": "2026-07-31",
+"accession": "0001601046-26-000036",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2026-08-26",
+"report_date": "2026-08-26",
+"accession": "0001601046-26-000032",
+"items": "5.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2026-08-18",
+"report_date": "2026-08-18",
+"accession": "0001601046-26-000029",
+"items": "2.02,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2026-06-04",
+"report_date": "2026-04-30",
+"accession": "0001601046-26-000024",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2026-05-19",
+"report_date": "2026-05-19",
+"accession": "0001601046-26-000019",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2026-04-23",
+"report_date": "2026-04-21",
+"accession": "0001601046-26-000017",
+"items": "2.03,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2026-03-24",
+"report_date": "2026-03-19",
+"accession": "0001601046-26-000015",
+"items": "5.07"
+},
+{
+"form": "8-K",
+"filing_date": "2026-03-13",
+"report_date": "2026-03-12",
+"accession": "0001601046-26-000011",
+"items": "5.02"
+},
+{
+"form": "10-Q",
+"filing_date": "2026-03-05",
+"report_date": "2026-01-31",
+"accession": "0001601046-26-000008",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2026-02-23",
+"report_date": "2026-02-23",
+"accession": "0001601046-26-000003",
+"items": "2.02,9.01"
+},
+{
+"form": "10-K",
+"filing_date": "2025-12-17",
+"report_date": "2025-10-31",
+"accession": "0001601046-25-000127",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2025-11-24",
+"report_date": "2025-11-24",
+"accession": "0001601046-25-000121",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2025-11-20",
+"report_date": "2025-11-20",
+"accession": "0001601046-25-000119",
+"items": "5.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2025-10-20",
+"report_date": "2025-10-20",
+"accession": "0001601046-25-000104",
+"items": "7.01,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2025-08-29",
+"report_date": "2025-07-31",
+"accession": "0001601046-25-000091",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2025-08-19",
+"report_date": "2025-08-19",
+"accession": "0001601046-25-000088",
+"items": "2.02,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2025-06-03",
+"report_date": "2025-04-30",
+"accession": "0001601046-25-000073",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2025-05-27",
+"report_date": "2025-05-26",
+"accession": "0001601046-25-000057",
+"items": "5.02"
+},
+{
+"form": "8-K",
+"filing_date": "2025-05-20",
+"report_date": "2025-05-15",
+"accession": "0001601046-25-000053",
+"items": "2.02,5.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2025-04-17",
+"report_date": "2025-04-17",
+"accession": "0001193125-25-084343",
+"items": "2.03,8.01,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2025-04-11",
+"report_date": "2025-04-10",
+"accession": "0001193125-25-079129",
+"items": "8.01,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2025-03-25",
+"report_date": "2025-03-20",
+"accession": "0001601046-25-000035",
+"items": "5.07"
+},
+{
+"form": "10-Q",
+"filing_date": "2025-03-06",
+"report_date": "2025-01-31",
+"accession": "0001601046-25-000009",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2025-02-25",
+"report_date": "2025-02-25",
+"accession": "0001601046-25-000006",
+"items": "2.02,9.01"
+},
+{
+"form": "10-K",
+"filing_date": "2024-12-17",
+"report_date": "2024-10-31",
+"accession": "0001601046-24-000159",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2024-11-19",
+"report_date": "2024-11-19",
+"accession": "0001601046-24-000072",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2024-11-04",
+"report_date": "2024-11-04",
+"accession": "0001601046-24-000065",
+"items": "5.02"
+},
+{
+"form": "8-K",
+"filing_date": "2024-10-09",
+"report_date": "2024-10-09",
+"accession": "0001193125-24-235221",
+"items": "2.03,8.01,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2024-10-03",
+"report_date": "2024-10-02",
+"accession": "0001193125-24-232247",
+"items": "8.01,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2024-08-29",
+"report_date": "2024-07-31",
+"accession": "0001601046-24-000061",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2024-08-20",
+"report_date": "2024-08-20",
+"accession": "0001601046-24-000055",
+"items": "2.02,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2024-05-31",
+"report_date": "2024-04-30",
+"accession": "0001601046-24-000043",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2024-05-20",
+"report_date": "2024-05-20",
+"accession": "0001601046-24-000033",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2024-03-26",
+"report_date": "2024-03-21",
+"accession": "0001601046-24-000019",
+"items": "5.07"
+},
+{
+"form": "10-Q",
+"filing_date": "2024-03-05",
+"report_date": "2024-01-31",
+"accession": "0001601046-24-000005",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2024-02-20",
+"report_date": "2024-02-20",
+"accession": "0001601046-24-000002",
+"items": "2.02,9.01"
+},
+{
+"form": "10-K",
+"filing_date": "2023-12-15",
+"report_date": "2023-10-31",
+"accession": "0001601046-23-000134",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2023-11-20",
+"report_date": "2023-11-20",
+"accession": "0001601046-23-000099",
+"items": "2.02,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2023-08-30",
+"report_date": "2023-07-31",
+"accession": "0001601046-23-000073",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2023-08-17",
+"report_date": "2023-08-17",
+"accession": "0001601046-23-000070",
+"items": "2.02,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2023-05-31",
+"report_date": "2023-04-30",
+"accession": "0001601046-23-000054",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2023-05-31",
+"report_date": "2023-05-30",
+"accession": "0001601046-23-000053",
+"items": "5.02"
+},
+{
+"form": "8-K",
+"filing_date": "2023-05-16",
+"report_date": "2023-05-16",
+"accession": "0001601046-23-000038",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2023-03-17",
+"report_date": "2023-03-14",
+"accession": "0001601046-23-000018",
+"items": "5.02,5.07"
+},
+{
+"form": "10-Q",
+"filing_date": "2023-03-03",
+"report_date": "2023-01-31",
+"accession": "0001601046-23-000015",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2023-03-02",
+"report_date": "2023-02-27",
+"accession": "0001601046-23-000013",
+"items": "5.02"
+},
+{
+"form": "8-K",
+"filing_date": "2023-02-21",
+"report_date": "2023-02-21",
+"accession": "0001601046-23-000008",
+"items": "2.02,9.01"
+},
+{
+"form": "10-K",
+"filing_date": "2022-12-15",
+"report_date": "2022-10-31",
+"accession": "0001601046-22-000161",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2022-11-17",
+"report_date": "2022-11-17",
+"accession": "0001601046-22-000089",
+"items": "2.02,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2022-08-30",
+"report_date": "2022-07-31",
+"accession": "0001601046-22-000066",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2022-08-17",
+"report_date": "2022-08-17",
+"accession": "0001601046-22-000063",
+"items": "2.02,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2022-06-01",
+"report_date": "2022-04-30",
+"accession": "0001601046-22-000052",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2022-05-20",
+"report_date": "2022-05-18",
+"accession": "0001601046-22-000043",
+"items": "5.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2022-05-17",
+"report_date": "2022-05-17",
+"accession": "0001601046-22-000041",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2022-03-22",
+"report_date": "2022-03-17",
+"accession": "0001601046-22-000015",
+"items": "5.07,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2022-03-01",
+"report_date": "2022-01-31",
+"accession": "0001601046-22-000011",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2022-02-24",
+"report_date": "2022-02-22",
+"accession": "0001601046-22-000006",
+"items": "5.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2022-02-22",
+"report_date": "2022-02-16",
+"accession": "0001601046-22-000004",
+"items": "5.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2022-02-17",
+"report_date": "2022-02-17",
+"accession": "0001601046-22-000002",
+"items": "2.02,9.01"
+},
+{
+"form": "10-K",
+"filing_date": "2021-12-17",
+"report_date": "2021-10-31",
+"accession": "0001601046-21-000197",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2021-12-06",
+"report_date": "2021-12-01",
+"accession": "0001601046-21-000169",
+"items": "5.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2021-11-22",
+"report_date": "2021-11-22",
+"accession": "0001601046-21-000138",
+"items": "2.02,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2021-08-31",
+"report_date": "2021-07-31",
+"accession": "0001601046-21-000064",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2021-08-18",
+"report_date": "2021-08-18",
+"accession": "0001601046-21-000059",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2021-08-04",
+"report_date": "2021-07-30",
+"accession": "0001601046-21-000057",
+"items": "2.03,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2021-05-28",
+"report_date": "2021-04-30",
+"accession": "0001601046-21-000044",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2021-05-21",
+"report_date": "2021-05-20",
+"accession": "0001601046-21-000035",
+"items": "5.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2021-05-19",
+"report_date": "2021-05-19",
+"accession": "0001601046-21-000032",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2021-03-23",
+"report_date": "2021-03-18",
+"accession": "0001601046-21-000011",
+"items": "5.07,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2021-03-03",
+"report_date": "2021-01-31",
+"accession": "0001601046-21-000006",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2021-02-18",
+"report_date": "2021-02-18",
+"accession": "0001601046-21-000003",
+"items": "2.02,9.01"
+},
+{
+"form": "10-K",
+"filing_date": "2020-12-17",
+"report_date": "2020-10-31",
+"accession": "0001601046-20-000154",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2020-11-18",
+"report_date": "2020-11-18",
+"accession": "0001601046-20-000087",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2020-10-01",
+"report_date": "2020-09-30",
+"accession": "0001601046-20-000058",
+"items": "5.02,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2020-09-01",
+"report_date": "2020-07-31",
+"accession": "0001601046-20-000056",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2020-08-20",
+"report_date": "2020-08-20",
+"accession": "0001601046-20-000053",
+"items": "2.02,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2020-06-02",
+"report_date": "2020-04-30",
+"accession": "0001601046-20-000045",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2020-05-26",
+"report_date": "2020-05-26",
+"accession": "0001601046-20-000031",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2020-03-24",
+"report_date": "2020-03-19",
+"accession": "0001601046-20-000027",
+"items": "5.07"
+},
+{
+"form": "8-K",
+"filing_date": "2020-03-18",
+"report_date": "2020-03-18",
+"accession": "0001601046-20-000009",
+"items": "7.01,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2020-03-05",
+"report_date": "2020-01-31",
+"accession": "0001601046-20-000005",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2020-02-24",
+"report_date": "2020-02-24",
+"accession": "0001601046-20-000002",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2019-12-19",
+"report_date": "2019-12-19",
+"accession": "0001601046-19-000112",
+"items": "8.01,9.01"
+},
+{
+"form": "10-K",
+"filing_date": "2019-12-18",
+"report_date": "2019-10-31",
+"accession": "0001601046-19-000110",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2019-11-26",
+"report_date": "2019-11-26",
+"accession": "0001601046-19-000093",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2019-11-01",
+"report_date": "2019-11-01",
+"accession": "0001601046-19-000051",
+"items": "8.01,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2019-10-23",
+"report_date": "2019-05-23",
+"accession": "0001601046-19-000046",
+"items": "5.02"
+},
+{
+"form": "8-K",
+"filing_date": "2019-10-22",
+"report_date": "2019-10-22",
+"accession": "0001193125-19-271653",
+"items": "8.01,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2019-08-30",
+"report_date": "2019-07-31",
+"accession": "0001601046-19-000038",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2019-08-21",
+"report_date": "2019-08-21",
+"accession": "0001601046-19-000035",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2019-06-25",
+"report_date": "2018-10-31",
+"accession": "0001601046-19-000033",
+"items": "8.01,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2019-05-30",
+"report_date": "2019-04-30",
+"accession": "0001601046-19-000025",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2019-05-29",
+"report_date": "2019-05-29",
+"accession": "0001601046-19-000023",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2019-05-24",
+"report_date": "2019-05-23",
+"accession": "0001601046-19-000017",
+"items": "5.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2019-03-26",
+"report_date": "2019-03-21",
+"accession": "0001601046-19-000013",
+"items": "5.02,5.07,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2019-03-05",
+"report_date": "2019-01-31",
+"accession": "0001601046-19-000010",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2019-02-26",
+"report_date": "2019-02-26",
+"accession": "0001601046-19-000006",
+"items": "5.02"
+},
+{
+"form": "8-K",
+"filing_date": "2019-02-21",
+"report_date": "2019-02-21",
+"accession": "0001601046-19-000004",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2019-01-16",
+"report_date": "2019-01-16",
+"accession": "0001601046-19-000002",
+"items": "8.01,9.01"
+},
+{
+"form": "10-K",
+"filing_date": "2018-12-18",
+"report_date": "2018-10-31",
+"accession": "0001601046-18-000030",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2018-11-20",
+"report_date": "2018-11-20",
+"accession": "0001601046-18-000026",
+"items": "2.02,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2018-08-31",
+"report_date": "2018-07-31",
+"accession": "0001601046-18-000024",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2018-08-21",
+"report_date": "2018-08-21",
+"accession": "0001601046-18-000021",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2018-07-20",
+"report_date": "2018-07-19",
+"accession": "0001601046-18-000019",
+"items": "5.02"
+},
+{
+"form": "10-Q",
+"filing_date": "2018-06-05",
+"report_date": "2018-04-30",
+"accession": "0001601046-18-000017",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2018-05-30",
+"report_date": "2018-05-30",
+"accession": "0001601046-18-000012",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2018-03-27",
+"report_date": "2018-03-22",
+"accession": "0001601046-18-000010",
+"items": "5.07"
+},
+{
+"form": "10-Q",
+"filing_date": "2018-03-08",
+"report_date": "2018-01-31",
+"accession": "0001601046-18-000008",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2018-03-01",
+"report_date": "2018-03-01",
+"accession": "0001601046-18-000002",
+"items": "2.02,9.01"
+},
+{
+"form": "10-K",
+"filing_date": "2017-12-20",
+"report_date": "2017-10-31",
+"accession": "0001601046-17-000033",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2017-12-06",
+"report_date": "2017-12-06",
+"accession": "0001601046-17-000029",
+"items": "2.02,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2017-09-06",
+"report_date": "2017-07-31",
+"accession": "0001601046-17-000026",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2017-08-30",
+"report_date": "2017-08-30",
+"accession": "0001601046-17-000023",
+"items": "2.02,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2017-06-07",
+"report_date": "2017-04-30",
+"accession": "0001601046-17-000020",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2017-06-06",
+"report_date": "2017-06-06",
+"accession": "0001601046-17-000017",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2017-04-18",
+"report_date": "2017-04-18",
+"accession": "0000903423-17-000272",
+"items": "2.01,2.03,7.01,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2017-04-06",
+"report_date": "2017-04-06",
+"accession": "0001193125-17-113557",
+"items": "1.01,2.03,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2017-04-03",
+"report_date": "2017-03-28",
+"accession": "0001193125-17-108603",
+"items": "1.01,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2017-03-28",
+"report_date": "2017-03-22",
+"accession": "0001193125-17-099848",
+"items": "1.01,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2017-03-20",
+"report_date": "2017-03-20",
+"accession": "0001193125-17-089523",
+"items": "7.01,8.01,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2017-03-20",
+"report_date": "2017-03-16",
+"accession": "0001601046-17-000011",
+"items": "5.07"
+},
+{
+"form": "10-Q",
+"filing_date": "2017-02-28",
+"report_date": "2017-01-31",
+"accession": "0001601046-17-000009",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2017-02-22",
+"report_date": "2017-02-15",
+"accession": "0000903423-17-000129",
+"items": "1.01,2.03,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2017-02-16",
+"report_date": "2017-02-16",
+"accession": "0001601046-17-000006",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2017-02-01",
+"report_date": "2017-01-30",
+"accession": "0000903423-17-000033",
+"items": "1.01,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2017-01-30",
+"report_date": "2017-01-30",
+"accession": "0000903423-17-000031",
+"items": "8.01,9.01"
+},
+{
+"form": "10-K",
+"filing_date": "2016-12-19",
+"report_date": "2016-10-31",
+"accession": "0001601046-16-000077",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2016-11-17",
+"report_date": "2016-11-17",
+"accession": "0001601046-16-000075",
+"items": "2.02,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2016-09-02",
+"report_date": "2016-07-31",
+"accession": "0001601046-16-000073",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2016-09-01",
+"report_date": "2016-09-01",
+"accession": "0001601046-16-000071",
+"items": "5.02"
+},
+{
+"form": "8-K",
+"filing_date": "2016-08-17",
+"report_date": "2016-08-17",
+"accession": "0001601046-16-000069",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2016-08-03",
+"report_date": "2016-08-03",
+"accession": "0001601046-16-000067",
+"items": "8.01,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2016-06-03",
+"report_date": "2016-04-30",
+"accession": "0001601046-16-000065",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2016-05-19",
+"report_date": "2016-05-19",
+"accession": "0001601046-16-000060",
+"items": "2.02,9.01"
+},
+{
+"form": "10-K/A",
+"filing_date": "2016-05-04",
+"report_date": "2015-10-31",
+"accession": "0001601046-16-000058",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2016-03-22",
+"report_date": "2016-03-17",
+"accession": "0001601046-16-000053",
+"items": "5.07"
+},
+{
+"form": "10-Q",
+"filing_date": "2016-03-04",
+"report_date": "2016-01-31",
+"accession": "0001601046-16-000050",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2016-02-18",
+"report_date": "2016-02-18",
+"accession": "0001601046-16-000047",
+"items": "2.02,8.01,9.01"
+},
+{
+"form": "10-K",
+"filing_date": "2015-12-21",
+"report_date": "2015-10-31",
+"accession": "0001601046-15-000044",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2015-11-25",
+"report_date": "2015-11-19",
+"accession": "0001601046-15-000040",
+"items": "5.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2015-11-19",
+"report_date": "2015-11-19",
+"accession": "0001601046-15-000038",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2015-10-26",
+"report_date": "2015-10-20",
+"accession": "0001601046-15-000036",
+"items": "5.02,8.01,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2015-09-03",
+"report_date": "2015-07-31",
+"accession": "0001601046-15-000033",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2015-08-19",
+"report_date": "2015-08-19",
+"accession": "0001601046-15-000027",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2015-07-21",
+"report_date": "2015-07-21",
+"accession": "0001601046-15-000024",
+"items": "1.01,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2015-06-17",
+"report_date": "2015-06-16",
+"accession": "0001601046-15-000022",
+"items": "1.01,7.01,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2015-06-04",
+"report_date": "2015-04-30",
+"accession": "0001601046-15-000018",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2015-05-19",
+"report_date": "2015-05-19",
+"accession": "0001601046-15-000012",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2015-03-24",
+"report_date": "2015-03-18",
+"accession": "0001601046-15-000010",
+"items": "5.02,5.07,9.01"
+},
+{
+"form": "10-Q",
+"filing_date": "2015-03-05",
+"report_date": "2015-01-31",
+"accession": "0001601046-15-000007",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2015-02-19",
+"report_date": "2015-02-19",
+"accession": "0001601046-15-000004",
+"items": "2.02,9.01"
+},
+{
+"form": "10-K",
+"filing_date": "2014-12-22",
+"report_date": "2014-10-31",
+"accession": "0001601046-14-000008",
+"items": null
+},
+{
+"form": "8-K",
+"filing_date": "2014-11-17",
+"report_date": "2014-11-17",
+"accession": "0001601046-14-000003",
+"items": "2.02,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2014-11-05",
+"report_date": "2014-10-31",
+"accession": "0001104659-14-076800",
+"items": "8.01"
+},
+{
+"form": "8-K",
+"filing_date": "2014-11-03",
+"report_date": "2014-10-30",
+"accession": "0001104659-14-076024",
+"items": "1.01,5.02,5.03,5.05,8.01,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2014-10-17",
+"report_date": "2014-10-15",
+"accession": "0001104659-14-072101",
+"items": "2.03,9.01"
+},
+{
+"form": "8-K",
+"filing_date": "2014-10-07",
+"report_date": "2014-10-06",
+"accession": "0001104659-14-070363",
+"items": "7.01,9.01"
+}
+]
+}

@@ -55,7 +55,9 @@ def test_known_at_vs_original_filing_date(rows):
     by = {x.fiscal_year_end.year: x for x in rows}
     assert by[2016].original_filing_date == date(2017, 2, 3)
     assert by[2016].known_at == date(2019, 2, 5)
-    assert by[2023].known_at == by[2023].original_filing_date == date(2024, 1, 31)
+    # 0.1.7 : les dividendes (0 tague en comparatif par le 10-K de 2025) entrent dans known_at (FY2022 et FY2023) ; original_filing_date inchangee
+    assert by[2023].original_filing_date == date(2024, 1, 31)
+    assert by[2023].known_at == date(2025, 2, 5)
 
 
 def test_debt_is_read_from_the_original_filing_point_in_time(googl):

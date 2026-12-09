@@ -72,3 +72,55 @@ def googl_offline(monkeypatch):
     monkeypatch.setattr(history, "filing_history", hist)
     monkeypatch.setattr(instance, "fetch_instance", no_instance)
     return seen
+
+
+_FIXTURES = __import__("pathlib").Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture
+def issuer_offline(monkeypatch):
+    """Fabrique : ``issuer_offline("MSFT")`` pose les memes seams que ``googl_offline`` depuis
+    ``<ticker>_companyfacts.json.gz`` et ``<ticker>_filings.json`` (emetteurs reels). L'instance
+    XBRL reste absente."""
+    import gzip
+    import json
+
+    from value_machine import pipeline
+    from value_machine.providers.sec_edgar import history, instance, service
+    from value_machine.quant import parser_xbrl as px
+
+    monkeypatch.setenv("SEC_USER_AGENT", "ValueMachineTests research (tests@value-machine.invalid)")
+
+    def install(ticker):
+        key = ticker.lower()
+        meta = json.loads((_FIXTURES / f"{key}_filings.json").read_text(encoding="utf-8"))
+        raw = json.loads(gzip.decompress((_FIXTURES / f"{key}_companyfacts.json.gz").read_bytes()))
+        padded = f"{meta['cik']:010d}"
+        rows = tuple(meta["filings"])
+
+        async def resolve(t):
+            return {"cik": meta["cik"], "cik_padded": padded, "name": meta["name"], "ticker": t.upper()}
+
+        async def facts(cik):
+            return px.load_company_facts(raw)
+
+        async def hist(cik, since):
+            kept = tuple(r for r in rows if r["filing_date"] >= since.isoformat())
+            return history.FilingHistory(cik, since, kept, True, ())
+
+        async def no_instance(cik, accession):
+            return None
+
+        async def submissions(cik_padded):
+            return {"cik": meta["cik"], "name": meta["name"], "sic": meta["sic"], "sic_description": None,
+                    "exchanges": meta["exchanges"], "fiscal_year_end": meta["fiscal_year_end"],
+                    "filings": [], "older_filings_available": False, "older_files": []}
+
+        monkeypatch.setattr(service, "resolve_ticker", resolve)
+        monkeypatch.setattr(service, "_submissions", submissions)
+        monkeypatch.setattr(pipeline, "company_facts", facts)
+        monkeypatch.setattr(history, "filing_history", hist)
+        monkeypatch.setattr(instance, "fetch_instance", no_instance)
+        return meta
+
+    return install

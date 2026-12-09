@@ -6,9 +6,12 @@ Point-in-Time : avec ``as_of``, aucun depot posterieur n'est lu (XBRL ni 8-K).
 from __future__ import annotations
 
 import json
+import logging
 import math
 from dataclasses import dataclass
+from collections.abc import Mapping, Sequence
 from datetime import date, timedelta
+from typing import Any
 
 from value_machine.providers.sec_edgar import history, instance, provider, service
 from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
@@ -16,7 +19,23 @@ from value_machine.quant import buffett_metrics as bm
 from value_machine.quant import financials_10y as f10
 from value_machine.quant import normalizer as nz
 from value_machine.quant import parser_xbrl as px
+from value_machine.quant import quarterly as qt
 from value_machine.quant import red_flags as rf
+
+# Journal (stderr) : le serveur MCP masque toute valeur d'identifiant dans ses handlers.
+log = logging.getLogger("value_machine.pipeline")
+
+
+@dataclass(frozen=True)
+class QuarterlyFiling:
+    form: str
+    filed: date
+    period_end: date | None
+    accession: str
+
+
+NO_10Q_FOREIGN = "foreign_annual_filer"
+NO_10Q_NONE = "none_filed_after_last_annual"
 
 
 @dataclass(frozen=True)
@@ -33,6 +52,12 @@ class CompanyReport:
     history: tuple[f10.FinancialYear, ...] = ()
     # Non None si l'historique de mediane a ete reduit a l'exercice d'ouverture (``HISTORY_NOTE``).
     history_note: str | None = None
+    # Signal seulement (aucun chiffre du 10-Q n'est lu) : dernier 10-Q depose apres le depot annuel.
+    latest_10q: QuarterlyFiling | None = None
+    latest_10q_reason: str | None = None
+    # Bloc SEPARE des exercices audites (REGISTER 0.1.6) : None si son calcul a echoue (point 9).
+    # Rien n'en est lu par rows, buffett, flags ni la valorisation.
+    quarterly: qt.QuarterlyBlock | None = None
 
 
 # Exercices lus en plus de la fenetre pour que chaque annee affichee ait MAINT_CAPEX_WINDOW_YEARS
@@ -137,6 +162,68 @@ def window_start(rows: list[f10.FinancialYear]) -> date:
     return min(r.fiscal_year_end for r in rows) - timedelta(days=364)
 
 
+def _q_key(q: QuarterlyFiling) -> tuple:
+    return (q.filed, q.period_end or date.min, q.accession)
+
+
+def latest_10q(filings: Sequence[Mapping[str, Any]], *, last_annual_filed: date,
+               last_fiscal_year_end: date, t: date) -> QuarterlyFiling | None:
+    """Plus recent depot de forme exactement ``10-Q`` : depose <= t, depose apres le depot
+    annuel d'origine du dernier exercice, fin de periode > fin de cet exercice (fin de periode
+    absente : la condition de depot suffit). REGISTER 0.1.5, point 3."""
+    best: QuarterlyFiling | None = None
+    for row in filings:
+        if row.get("form") != "10-Q":
+            continue
+        filed = date.fromisoformat(row["filing_date"])
+        if filed > t or filed <= last_annual_filed:
+            continue
+        # fin de periode illisible (ex. "2025-03-00") : traitee comme absente
+        try:
+            period_end = date.fromisoformat(row["report_date"]) if row.get("report_date") else None
+        except (ValueError, TypeError):
+            period_end = None
+        if period_end is not None and period_end <= last_fiscal_year_end:
+            continue
+        # egalite de date de depot : choix independant de l'ordre (cle depot, fin, accession)
+        cand = QuarterlyFiling("10-Q", filed, period_end, row["accession"])
+        if best is None or _q_key(cand) > _q_key(best):
+            best = cand
+    return best
+
+
+def latest_10q_reason(found: QuarterlyFiling | None, last_annual_form: str) -> str | None:
+    """Raison de l'absence de 10-Q (None si trouve)."""
+    if found is not None:
+        return None
+    return NO_10Q_FOREIGN if last_annual_form in px.FOREIGN_FORMS else NO_10Q_NONE
+
+
+def fiscal_years(rows: Sequence[f10.FinancialYear]) -> list[tuple[date, date]]:
+    """(debut S, fin) des exercices des lignes (deja Point-in-Time) : S = debut du fait annuel
+    de CA retenu (REGISTER 0.1.6, point 2). Ligne sans debut de CA : ignoree."""
+    out = []
+    for r in rows:
+        src = r.sources.get("revenue")
+        if src is not None and src.start is not None:
+            out.append((src.start, r.fiscal_year_end))
+    return out
+
+
+def quarterly_or_none(cf: px.CompanyFacts, rows: Sequence[f10.FinancialYear], *, t: date,
+                      ticker: str) -> qt.QuarterlyBlock | None:
+    """Bloc trimestriel ; toute erreur inattendue -> None et journal, jamais un echec du
+    rapport (REGISTER 0.1.6, point 9)."""
+    try:
+        return qt.quarterly_block(
+            cf, fiscal_years=fiscal_years(rows), t=t, last_annual_form=rows[-1].original_form,
+            annual_shares_latest_basis={r.fiscal_year_end: r["diluted_shares_latest_basis"]
+                                        for r in rows})
+    except Exception as exc:  # noqa: BLE001 - bloc facultatif : on degrade, on journalise
+        log.warning("quarterly block not computed for %s: %s: %s", ticker, type(exc).__name__, exc)
+        return None
+
+
 async def company_report(ticker: str, *, years: int = 10, as_of: date | None = None,
                          amendment5: bool = True) -> CompanyReport:
     ident = await service.resolve_ticker(ticker)
@@ -172,8 +259,12 @@ async def company_report(ticker: str, *, years: int = 10, as_of: date | None = N
                          filings_until=as_of or date.today())
     opening = rows_ext[0] if len(rows_ext) > years else None
     buffett = bm.buffett_report(rows, opening=opening, history=earlier)
+    t = as_of or date.today()
+    found = latest_10q(hist.filings, last_annual_filed=rows[-1].original_filing_date,
+                       last_fiscal_year_end=rows[-1].fiscal_year_end, t=t)
+    quarterly = quarterly_or_none(cf, (*earlier, *rows), t=t, ticker=ident["ticker"])
     return CompanyReport(ident["ticker"], ident["name"], cik, rows, buffett, flags, hist.pages_read, earlier,
-                         history_note)
+                         history_note, found, latest_10q_reason(found, rows[-1].original_form), quarterly)
 
 
 # ------------------------------------------------------------------ valorisation (Phase 2)

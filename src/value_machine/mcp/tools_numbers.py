@@ -6,11 +6,20 @@ Chaque outil appelle un service existant (``service.company_profile``,
 """
 from __future__ import annotations
 
+from collections.abc import Sequence
+from datetime import date
 from typing import Any
 
 from mcp.server import MCPServer
 
 from value_machine import pipeline
+from value_machine.quant import buffett_metrics as _bm
+from value_machine.quant import capital as _capital
+from value_machine.quant import financials_10y as _f10
+from value_machine.quant import graham_metrics as _graham
+from value_machine.quant import quarterly as _quarterly
+from value_machine.quant import scores as _scores
+from value_machine.quant import trends as _trends
 from value_machine.quant import valuation as _valuation
 from value_machine.mcp.errors import log, mask, tool_errors
 from value_machine.mcp.params import as_of_date as _as_of
@@ -45,12 +54,19 @@ MARKET_CAP_HINTS: dict[str, str] = {
         "No diluted share count in the last 10-K (SEC company facts): pass market_cap."),
 }
 
+# Entrees des scores rendues en forme concise (REGISTER 0.1.8, point 1) ; ``cost_of_revenue``
+# (champ de service du repli) et ``gross_profit_method`` restent en forme detaillee seulement.
+CONCISE_SCORE_FIELDS: tuple[str, ...] = ("total_assets", "retained_earnings", "gross_profit")
+
 # Champs de ``FinancialYear.values`` lus par buffett_metrics, owner_earnings et valuation
-# (EPV, OE_0) : la forme concise ne garde qu'eux.
+# (EPV, OE_0), plus dividendes et rachats (REGISTER 0.1.7) et entrees des scores (0.1.8) :
+# la forme concise ne garde qu'eux.
 CONCISE_FIELDS: tuple[str, ...] = (
     "revenue", "ebit", "tax_rate_normalized", "nopat", "net_income",
     "ocf", "capex", "sbc",
     "equity", "debt", "excess_cash", "diluted_shares_latest_basis",
+    *_f10.CAPITAL_FIELDS,
+    *CONCISE_SCORE_FIELDS,
 )
 
 
@@ -110,6 +126,26 @@ def implied_price(market_cap: float | None, shares: float | None) -> float | Non
     return market_cap / shares
 
 
+GRAHAM_MEASURES = ("net_cash", "net_cash_to_cap", "current_ratio", "ncav", "ncav_to_cap",
+                   "pe", "pb", "pe_x_pb")
+
+
+def graham_block(rows: Any, market_cap: float | None, price: float | None, flags: Any) -> dict[str, Any]:
+    """Mesures de Graham du dernier exercice, au prix implicite (REGISTER 0.1.5, point 1).
+    Chaque mesure : valeur + raison ; reperes publies affiches seulement, aucune comparaison."""
+    g = _graham.at_price(rows, market_cap, price)
+    out: dict[str, Any] = {"fiscal_year_end": g.fiscal_year_end.isoformat()}
+    for name in GRAHAM_MEASURES:
+        ratio = getattr(g, name)
+        out[name], out[f"{name}_reason"] = to_jsonable(ratio.value), ratio.reason
+    out["ncav_to_cap_reference"] = _graham.NCAV_TO_CAP_REFERENCE
+    out["pe_x_pb_reference"] = _graham.PE_X_PB_REFERENCE
+    out["rd_intensive"] = flags["rd_intensive"].status
+    out["pe_price"] = to_jsonable(price)
+    out["pe_price_basis"] = "implied_price"
+    return out
+
+
 def listing_warnings(price: float | None, exchanges: Any, source: str | None) -> list[str]:
     """``[LISTING_WARNING]`` si la capitalisation vient d'une valeur fournie (``source`` dans
     ``USER_VALUE_SOURCES``, amendement 1), ``price < 1 $`` (strict) et un emetteur NYSE ou Nasdaq
@@ -161,10 +197,161 @@ def _debt_components(debt: Any) -> dict[str, float] | None:
     return {tag: to_jsonable(v) for tag, v in debt.components}
 
 
+# Bloc quarterly (REGISTER 0.1.6, point 7) : texte exact de "basis".
+QUARTERLY_BASIS = ("unaudited 10-Q figures and audited 10-K figures; quarters derived as stated "
+                   "in method")
+QUARTERLY_NOT_COMPUTED = "not_computed"
+_QUARTERLY_FIELDS = (*_quarterly.FLOW_FIELDS, _quarterly.SHARES_FIELD)
+
+
+def quarterly_payload(block: _quarterly.QuarterlyBlock | None,
+                      fiscal_years: Sequence[tuple[date, date]] = ()) -> dict[str, Any]:
+    """Bloc ``quarterly`` de vm_financials, meme dict en concise et detailed. ``fiscal_years``
+    (debut, fin) donne la fin de l'exercice d'un trimestre ; exercice en cours -> null.
+    ``block`` None (calcul en echec, point 9) -> aucun trimestre, raison ``not_computed``."""
+    if block is None:
+        return {"basis": QUARTERLY_BASIS, "quarters": [], "ttm": None,
+                "reason": QUARTERLY_NOT_COMPUTED, "warnings": []}
+    ends = dict(fiscal_years)
+    quarters = []
+    for q in block.quarters:
+        out: dict[str, Any] = {
+            "fiscal_year_start": q.fiscal_year_start.isoformat(),
+            "fiscal_year_end": to_jsonable(ends.get(q.fiscal_year_start)),
+            "fiscal_quarter": f"Q{q.fiscal_quarter}",
+            "period_start": q.period_start.isoformat(), "period_end": q.period_end.isoformat(),
+        }
+        for f in _QUARTERLY_FIELDS:
+            v = q.values[f]
+            out[f], out[f"{f}_reason"], out[f"{f}_method"] = to_jsonable(v.value), v.reason, v.method
+            out[f"{f}_sources"] = list(v.sources)
+        out["diluted_shares_latest_basis"] = to_jsonable(q.diluted_shares_latest_basis)
+        out["diluted_shares_latest_basis_reason"] = q.diluted_shares_latest_basis_reason
+        quarters.append(out)
+    ttm = None
+    if block.ttm is not None:
+        ttm = {"period_start": block.ttm.period_start.isoformat(),
+               "period_end": block.ttm.period_end.isoformat()}
+        for f in _QUARTERLY_FIELDS:
+            v = block.ttm.values[f]
+            ttm[f], ttm[f"{f}_reason"], ttm[f"{f}_method"] = to_jsonable(v.value), v.reason, v.method
+    return {"basis": QUARTERLY_BASIS, "quarters": quarters, "ttm": ttm, "reason": block.reason,
+            "warnings": list(block.warnings)}
+
+
+# ------------------------------------------------------------------ allocation du capital, tendances
+# REGISTER "Serveur MCP 0.1.7" : chiffres descriptifs, aucun seuil ni drapeau.
+
+def capital_reasons(r: _f10.FinancialYear) -> dict[str, str | None]:
+    """``{dividends_paid_reason, buybacks_reason}`` d'une ligne (None si la valeur est connue)."""
+    return {f"{name}_reason": _f10.capital_reason(r, name) for name in _f10.CAPITAL_FIELDS}
+
+
+def _ratio(x: _bm.Ratio) -> dict[str, Any]:
+    return {"value": to_jsonable(x.value), "reason": x.reason}
+
+
+def capital_allocation_payload(rows: Sequence[_f10.FinancialYear]) -> list[dict[str, Any]]:
+    """Bloc ``capital_allocation`` : un element par exercice rendu, dans l'ordre des lignes."""
+    return [{"fiscal_year_end": r.fiscal_year_end.isoformat(),
+             "payout_ratio": _ratio(_capital.payout_ratio(r)),
+             "shareholder_return_to_fcf": _ratio(_capital.shareholder_return_to_fcf(r))}
+            for r in rows]
+
+
+def _trend(t: _trends.Trend) -> dict[str, Any]:
+    return {"n_years": t.n_years, "n_known": t.n_known,
+            "first_half_median": to_jsonable(t.first_half_median),
+            "last_half_median": to_jsonable(t.last_half_median), "change": to_jsonable(t.change),
+            "declines": t.declines, "pairs_compared": t.pairs_compared, "reason": t.reason}
+
+
+def trends_payload(rows: Sequence[_f10.FinancialYear], buffett: _bm.BuffettReport) -> dict[str, Any]:
+    """Bloc ``trends`` sur les exercices rendus (``history`` exclu) ; dates du TCAM a part
+    (REGISTER 0.1.7, point 5 : ``revenue_cagr_from`` / ``revenue_cagr_to``)."""
+    t = _trends.trends(rows, buffett)
+    cagr = t.revenue_cagr
+    return {"window_years": len(rows),
+            "revenue": _trend(t.revenue), "operating_margin": _trend(t.operating_margin),
+            "roic_total": _trend(t.roic_total), "roic_ex_cash": _trend(t.roic_ex_cash),
+            "revenue_cagr": {"value": to_jsonable(cagr.value), "reason": cagr.reason},
+            "revenue_cagr_from": to_jsonable(cagr.period_from),
+            "revenue_cagr_to": to_jsonable(cagr.period_to)}
+
+
+def capital_return_payload(rows: Sequence[_f10.FinancialYear], market_cap: float | None,
+                           market_cap_reason: str | None) -> dict[str, Any] | None:
+    """Bloc ``capital_return`` de vm_valuation sur le dernier exercice ; None sans exercice."""
+    if not rows:
+        return None
+    last = max(rows, key=lambda r: r.fiscal_year_end)
+    c = _capital.capital_return(last, market_cap, market_cap_reason)
+    return {"fiscal_year_end": c.fiscal_year_end.isoformat(), "basis": c.basis,
+            "dividend_yield": _ratio(c.dividend_yield), "buyback_yield": _ratio(c.buyback_yield),
+            "shareholder_yield": _ratio(c.shareholder_yield)}
+
+
+# ------------------------------------------------------------------ scores Piotroski et Altman
+# REGISTER "Serveur MCP 0.1.8" : chiffres descriptifs ; les reperes publies sont des nombres
+# nommes ``reference_*``, aucun classement. Emetteur financier (point 8) : non calcules.
+FINANCIAL_ISSUER = "financial_issuer"
+
+
+def _criterion(c: _scores.Criterion) -> dict[str, Any]:
+    return {"point": c.point, "reason": c.reason,
+            "value": to_jsonable(c.value), "prior_value": to_jsonable(c.prior_value)}
+
+
+def _year_scores(y: _scores.YearScores) -> dict[str, Any]:
+    p, z = y.piotroski, y.altman_z2
+    return {"fiscal_year_end": y.fiscal_year_end.isoformat(),
+            "piotroski": {"score": p.score, "reason": p.reason,
+                          "components_known": p.components_known,
+                          "criteria": {k: _criterion(p.criteria[k]) for k in _scores.CRITERIA}},
+            "altman_z2": {"score": to_jsonable(z.score), "reason": z.reason,
+                          "x1": to_jsonable(z.x1), "x2": to_jsonable(z.x2),
+                          "x3": to_jsonable(z.x3), "x4": to_jsonable(z.x4)}}
+
+
+def scores_payload(rows: Sequence[_f10.FinancialYear], history: Sequence[_f10.FinancialYear],
+                   financial: bool) -> dict[str, Any]:
+    """Bloc ``scores`` de vm_financials, meme dict en concise et detailed : un element par
+    exercice rendu ; ``history`` sert de t-1 / t-2 au premier exercice. Emetteur financier
+    (SIC 6000-6799) -> ``years`` vide, raison ``financial_issuer``."""
+    years = [] if financial else [_year_scores(y) for y in _scores.yearly_scores(rows, history)]
+    return {"piotroski_reference_low_max": _scores.PIOTROSKI_REFERENCE_LOW_MAX,
+            "piotroski_reference_high_min": _scores.PIOTROSKI_REFERENCE_HIGH_MIN,
+            "altman_z2_reference_lower": _scores.Z2_REFERENCE[0],
+            "altman_z2_reference_upper": _scores.Z2_REFERENCE[1],
+            "reason": FINANCIAL_ISSUER if financial else None,
+            "years": years}
+
+
+def altman_z_payload(rows: Sequence[_f10.FinancialYear], market_cap: float | None,
+                     market_cap_reason: str | None, financial: bool) -> dict[str, Any] | None:
+    """Bloc ``altman_z`` de vm_valuation sur le bilan du dernier exercice ; None sans exercice.
+    Emetteur financier -> score et ratios null, raison ``financial_issuer``."""
+    if not rows:
+        return None
+    last = max(rows, key=lambda r: r.fiscal_year_end)
+    refs = {"reference_lower": _scores.Z_REFERENCE[0], "reference_upper": _scores.Z_REFERENCE[1]}
+    if financial:
+        return {"fiscal_year_end": last.fiscal_year_end.isoformat(), "basis": _capital.BASIS,
+                "score": None, "reason": FINANCIAL_ISSUER,
+                **{f"x{i}": None for i in range(1, 6)}, **refs}
+    z = _scores.altman_z(last, market_cap, market_cap_reason)
+    return {"fiscal_year_end": z.fiscal_year_end.isoformat(), "basis": z.basis,
+            "score": to_jsonable(z.score), "reason": z.reason,
+            "x1": to_jsonable(z.x1), "x2": to_jsonable(z.x2), "x3": to_jsonable(z.x3),
+            "x4": to_jsonable(z.x4), "x5": to_jsonable(z.x5), **refs}
+
+
 def _concise_report(report: pipeline.CompanyReport) -> dict[str, Any]:
     rows = [{"fiscal_year_end": r.fiscal_year_end.isoformat(),
              "original_filing_date": r.original_filing_date.isoformat(),
              **{k: to_jsonable(r.values.get(k)) for k in CONCISE_FIELDS},
+             **capital_reasons(r),
+             **{f"{k}_reason": _f10.field_reason(r, k) for k in CONCISE_SCORE_FIELDS},
              # composantes de la dette (element XBRL -> valeur) et methode ; null si dette inconnue
              "debt_components": _debt_components(r.debt), "debt_method": r.debt.method if r.debt else None}
             for r in report.rows]
@@ -173,6 +360,11 @@ def _concise_report(report: pipeline.CompanyReport) -> dict[str, Any]:
         "buffett": to_jsonable(report.buffett), "flags": to_jsonable(report.flags),
         "rows": rows, "source": COMPANYFACTS_URL.format(cik_padded=report.cik_padded),
         "history_note": report.history_note,
+        "latest_10q": to_jsonable(report.latest_10q), "latest_10q_reason": report.latest_10q_reason,
+        "quarterly": quarterly_payload(report.quarterly,
+                                       pipeline.fiscal_years((*report.history, *report.rows))),
+        "capital_allocation": capital_allocation_payload(report.rows),
+        "trends": trends_payload(report.rows, report.buffett),
     }
 
 
@@ -209,11 +401,82 @@ def register_numbers(server: MCPServer) -> None:
         warnings: ["financial_sector_out_of_model"] for banks, insurers and real estate
         (SIC 6000-6799), else [].
         history_note: null, or a sentence when an early filing has conflicting XBRL values and
-        only the opening year (not up to 10 earlier years) fed the CapEx median and capex_surge."""
+        only the opening year (not up to 10 earlier years) fed the CapEx median and capex_surge.
+        latest_10q: the most recent 10-Q filed on or before as_of and after the annual
+        filing of the latest fiscal year returned, for a period ending after that fiscal year: {form, filed, period_end,
+        accession}. It only signals that fresher unaudited figures exist; every figure here still
+        comes from annual filings. null with latest_10q_reason "foreign_annual_filer" (20-F
+        issuers file no 10-Q) or "none_filed_after_last_annual". 10-Q/A amendments are ignored.
+        quarterly: a block SEPARATE from the audited fiscal years: the last 4 fiscal quarters
+        known at as_of and their trailing-twelve-month sum (ttm), for revenue, operating_income,
+        net_income, ocf, capex and diluted_shares. 10-Q figures are unaudited. Periods are
+        identified by their dates. Each value states its method: reported_3m (a published
+        three-month figure), ytd_difference (difference of two year-to-date figures with the
+        same XBRL tag) or fy_minus_9m (fiscal year minus nine months, for Q4), and the filings
+        it comes from. ttm methods: sum_of_4_quarters (null with incomplete_quarters if one
+        is missing); for diluted_shares, latest_quarter, or fiscal_year_weighted_average when
+        the latest quarter is a Q4. Null values carry a reason: not_reported; mixed_tags (the
+        two terms of a difference carry different XBRL tags, e.g. the 10-K and the 10-Qs tag
+        revenue differently: Q4 and so the TTM are then null); tag_conflict;
+        not_derivable_from_cumulative; incomplete_quarters; split_basis_unknown (see below);
+        split_factor_unknown (no earlier annual filing gives the split factor). Shares are as reported and on the latest
+        split basis; warning share_count_jump when two consecutive quarters differ 1.2x or
+        more (a split after the last 10-K is not adjusted). share_count_jump cannot compare a
+        Q4 (10-Ks rarely give a three-month share count); a split shown in the 10-K is already
+        adjusted through the annual split factors. ttm values carry no sources; see the quarters
+        (and, for fiscal_year_weighted_average, the last annual row). If quarterly ends before
+        latest_10q, the newer quarters could not be dated (most often their 10-Qs tag no
+        revenue concept used here). diluted_shares_latest_basis is null with
+        split_basis_unknown for a 10-Q filed between a split and the annual filing that first
+        shows it. quarterly is empty with reason not_computed if the block could not be
+        computed. Nothing here feeds the metrics, flags or
+        vm_valuation. reason: foreign_annual_filer (20-F issuers file no 10-Q) or
+        no_quarterly_data.
+        dividends_paid and buybacks are the cash-flow statement amounts as tagged (null with
+        dividends_paid_reason / buybacks_reason: not_reported or tag_conflict; never 0 for an
+        issuer that tags none; the XBRL tag of the chain can change between years (the
+        detailed sources give the filing, not the tag)). capital_allocation: payout_ratio = dividends_paid / net_income;
+        shareholder_return_to_fcf = (dividends_paid + buybacks) / (ocf - capex); null with
+        missing_input or non_positive_denominator. trends, over the fiscal years returned: for
+        revenue, operating_margin (ebit / revenue), roic_total and roic_ex_cash, the median of
+        the first half of the known years against the median of the last half (the middle year
+        is left out when the count is odd), their difference (change), and declines = number of
+        consecutive known years where the value fell, out of pairs_compared (a missing year
+        breaks the pairs around it: no comparison across a gap); all null with
+        insufficient_years under 4 known years. change of a ratio is a fraction (0.01 = one
+        point). revenue_cagr is between the first and last known years; null with
+        insufficient_years or non_positive_base. These are descriptive figures: no threshold, no verdict.
+        Rows also carry total_assets, retained_earnings and gross_profit (null with
+        *_reason not_reported or tag_conflict, in both forms); detailed rows add cost_of_revenue
+        and gross_profit_method ("tagged", or "revenue_minus_cost" when no gross profit is
+        tagged: revenue less cost of revenue from the same filing). Concise rows omit
+        gross_profit_method: a change of method between two years shows as mixed_methods in
+        scores, and detailed rows show the method of each year.
+        scores, per fiscal year returned: piotroski = the nine Piotroski (2000) criteria, each
+        1, 0 or null with a reason (missing_input, missing_prior_year, non_positive_denominator,
+        mixed_methods), with the two values compared; score is their sum, null with
+        incomplete_components unless all nine are known (components_known says how many).
+        value is the year's figure and prior_value the prior year's, except: roa_positive and
+        cfo_positive have prior_value null, and accrual has value = cash flow from operations /
+        opening total assets and prior_value = ROA of the same year (not a prior-year value).
+        Returns and turnover use opening total assets; earlier fiscal years outside the window
+        serve as prior years. Departures from the paper: net income as reported (not before
+        extraordinary items), total debt under this server's debt definition instead of
+        long-term debt (a company with no debt in both years keeps the point), share count
+        instead of equity issuance, and the ebit field (operating income, or pretax income plus
+        interest, see ebit_method) instead of Altman's EBIT. altman_z2 = Altman (1995) Z'' for
+        non-manufacturers: 6.56 x1 + 3.26 x2 + 6.72 x3 + 1.05 x4 with x1 working capital / total
+        assets, x2 retained earnings / total assets, x3 ebit / total assets, x4 book equity /
+        total liabilities. The reference_* values are the cut-offs published by the authors, shown
+        for reading only: nothing here classifies the company. Not computed for banks, insurers
+        and REITs (reason financial_issuer)."""
         n, t, fmt = _years(years), _as_of(as_of), _response_format(response_format)
         report = await pipeline.company_report(ticker, years=n, as_of=t)
         warnings = await _warnings(report.ticker)
-        concise = {**_concise_report(report), "warnings": warnings, "years_requested": n,
+        concise = {**_concise_report(report),
+                   "scores": scores_payload(report.rows, report.history,
+                                            FINANCIAL_WARNING in warnings),
+                   "warnings": warnings, "years_requested": n,
                    "years_returned": len(report.rows)}
         if len(report.rows) < n:
             concise["years_note"] = years_note(len(report.rows), t)
@@ -222,6 +485,13 @@ def register_numbers(server: MCPServer) -> None:
             return fit(concise)
         detailed = {**to_jsonable(report), "source": concise["source"], "warnings": warnings, **coverage}
         detailed.pop("history", None)               # exercices de mediane seulement : hors fenetre affichee
+        detailed["quarterly"] = concise["quarterly"]  # meme bloc que la forme concise
+        for row, r in zip(detailed["rows"], report.rows):
+            row.update(capital_reasons(r))
+            row.update({f"{k}_reason": _f10.field_reason(r, k) for k in CONCISE_SCORE_FIELDS})
+        detailed["capital_allocation"] = concise["capital_allocation"]
+        detailed["trends"] = concise["trends"]
+        detailed["scores"] = concise["scores"]
         return fit(detailed, concise=lambda: concise)
 
     def _rf_rule() -> str:
@@ -278,7 +548,36 @@ def register_numbers(server: MCPServer) -> None:
         so margin_of_safety is null too); "share_count_unchecked" (above); "capex_surge" when
         the latest fiscal year's CapEx/revenue is well above its median (owner earnings then
         count much less CapEx as maintenance than was spent); the listing warning above. history_note: same as vm_financials (null, or why fewer
-        earlier years fed the CapEx median behind owner earnings). No recommendation."""
+        earlier years fed the CapEx median behind owner earnings).
+        graham: Graham's balance-sheet and price ratios for the latest fiscal year (fiscal_year_end),
+        each with a *_reason when null: net_cash (excess cash - debt), net_cash_to_cap,
+        current_ratio, ncav (current assets - total liabilities - preferred stock), ncav_to_cap,
+        pe (pe_price / mean diluted EPS of the last 3 fiscal years, split-aligned), pb (market cap /
+        equity), pe_x_pb. pe_price is implied_price (market cap / diluted shares of the last 10-K),
+        whatever the market cap source. pe_price is null when market_cap is null (see
+        market_cap_reason), even if you gave price. ncav_to_cap_reference (1.5) and pe_x_pb_reference (22.5) are
+        Graham's published marks, shown for reading only: nothing is compared in code. rd_intensive
+        is the status of that red flag (expensed R&D understates book value). The block is also
+        returned for SIC 6000-6799, where epv is null.
+        latest_10q: the most recent 10-Q filed on or before as_of and after the annual
+        filing of the latest fiscal year returned, for a period ending after that fiscal year: {form, filed, period_end,
+        accession}. It only signals that fresher unaudited figures exist; every figure here still
+        comes from annual filings. null with latest_10q_reason "foreign_annual_filer" (20-F
+        issuers file no 10-Q) or "none_filed_after_last_annual". 10-Q/A amendments are ignored.
+        capital_return: dividend_yield, buyback_yield and shareholder_yield (their sum) = last
+        fiscal year amounts / market_cap (basis last_fiscal_year, not trailing twelve months);
+        null with a reason when an input or market_cap is missing; market_cap <= 0 gives
+        non_positive_market_cap. For an issuer that tags no dividend, see dividends_paid_reason
+        in vm_financials.
+        altman_z: Altman (1968) Z = 1.2 x1 + 1.4 x2 + 3.3 x3 + 0.6 x4 + 1.0 x5, x4 = market_cap /
+        total liabilities, x5 = revenue / total assets, on the last fiscal year balance sheet
+        (the model was fitted on manufacturers). Dates differ: market cap at as_of, balance
+        sheet at fiscal_year_end (same offset as graham). x3 uses the ebit field, not
+        Altman's EBIT. reference_lower 1.81 and reference_upper 2.99
+        are the published cut-offs, shown for reading only. Null with a reason (missing_input,
+        non_positive_denominator, non_positive_market_cap, the market_cap reason,
+        financial_issuer).
+        No recommendation."""
         t = _as_of(as_of)
         try:
             pipeline.check_user_value(market_cap, price)
@@ -309,6 +608,13 @@ def register_numbers(server: MCPServer) -> None:
                       if r.dgs10 else None),
             "epv": epv, "oe0": to_jsonable(r.oe0),
             "history_note": r.company.history_note,
+            "latest_10q": to_jsonable(r.company.latest_10q),
+            "latest_10q_reason": r.company.latest_10q_reason,
+            "graham": graham_block(r.company.rows, r.market_cap, price_implied, r.company.flags),
+            "capital_return": capital_return_payload(r.company.rows, r.market_cap,
+                                                     r.market_cap_reason),
+            "altman_z": altman_z_payload(r.company.rows, r.market_cap, r.market_cap_reason,
+                                         FINANCIAL_WARNING in sector),
             "oe_yield": to_jsonable(r.oe_yield), "implied_growth": to_jsonable(r.implied_growth),
             "margin_of_safety": to_jsonable(margin), "margin_of_safety_reason": margin_reason,
             "warnings": warnings, "disclaimer": DISCLAIMER,

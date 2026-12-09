@@ -2,22 +2,60 @@
 
 <!-- mcp-name: io.github.Loryo80/margin-of-safety-mcp -->
 
-Verified fundamentals, valuation math and filing evidence for value investors: SEC, FRED and market data, point-in-time, every number traceable to its source. Research tool, no buy or sell signals.
+Fundamentals your AI cannot make up. An MCP server that gives Claude (or any MCP client)
+financials, valuation math and filing text computed from SEC EDGAR, FRED and market data:
+point in time, and every number traceable to the filing it came from.
 
-> **Research tool. Not investment advice. No recommendation is produced. No buy or sell signals.**
+> Research tool. Not investment advice: no recommendation, no buy or sell signals.
 
-`margin-of-safety-mcp` is a read-only [Model Context Protocol](https://modelcontextprotocol.io)
-server (stdio). Python computes every number from SEC EDGAR filings, FRED series and prices
-fetched from your own Alpaca account; the model you connect it to
-reads them, quotes the filings and checks its quotes. The server calls no LLM, places no
-orders and writes nothing outside its cache.
+## Why use it
 
-**Where things are.** This repository holds only the MCP server: `src/value_machine/mcp/`
-(the tools), `src/value_machine/quant/` and `providers/` (the computations and data sources
-it serves), `mcpb/` (the Claude Desktop extension manifest) and `tests/`. The methods were
-developed and tested in a separate, private research project, which is not published. This
-README is in English; code comments are in French. The Buffett grid served by the prompt
-(`reference/buffett_grid.md`) keeps only short, sourced quotes.
+Ask a language model for a company's return on capital over ten years and it will answer,
+whether or not it knows. This server removes the guessing:
+
+- **Computed, not generated.** Python reads the XBRL facts in SEC filings and does the
+  arithmetic. The model only reads the result. The server itself calls no LLM.
+- **Traceable.** Each figure carries the filing it came from: form, filing date, accession
+  number. You can open the 10-K and find it.
+- **Point in time.** Pass `as_of` and nothing filed after that date is read. You see a
+  company as an investor could have seen it then, without hindsight.
+- **Quotes are checked.** The model can read 10-K sections and `vm_check_quote` confirms that
+  a quote appears verbatim in the filing.
+- **Gaps stay visible.** Missing data is `null` with a reason, never a silent `0`.
+
+## What you can do with it
+
+| Question | What the server gives |
+| --- | --- |
+| Is this a good business? | 10 years of revenue, margins, ROIC, free cash flow and owner earnings, red flags (dilution, debt payback, capex surge), and the `buffett_review` prompt that walks through them with sourced evidence. |
+| Is this cheap, or a value trap? | Earnings power value, owner earnings yield, Graham ratios, and the signals of deterioration: 10-year trends, Piotroski F, Altman Z. |
+| What growth does the price assume? | A reverse DCF: the growth rate the current market cap implies. |
+| What did we know at the time? | Any analysis at a past date with `as_of`, without hindsight. |
+| What are insiders and big managers doing? | Form 4 open-market buys and sells; 13F holdings of a manager and what changed last quarter. |
+| What does the 10-K actually say? | The Business, Risk Factors and MD&A sections, and verbatim checks of the quotes drawn from them. |
+| What is the macro backdrop? | Rates, inflation and employment from FRED, with changes and 5-year percentiles. |
+
+## What an answer looks like
+
+Microsoft, fiscal year ended 2026-06-30: values from one `vm_financials` call
+(`response_format: "detailed"`), gathered from several blocks of the answer and trimmed:
+
+```json
+{
+  "revenue": {"value": 331839000000, "form": "10-K", "filed": "2026-07-29",
+              "accession": "0001193125-26-323660"},
+  "roic_total": {"value": 0.2548, "reason": null},
+  "flags": [
+    {"name": "capex_surge", "status": "raised", "value": 3.02, "threshold": 1.5,
+     "detail": "CapEx/revenue 34.9% vs median 11.6% over 10 prior years"}
+  ],
+  "piotroski": {"score": 6, "components_known": 9},
+  "altman_z2": {"score": 4.593}
+}
+```
+
+Each Piotroski criterion comes with the two values it compares, so the model can explain the score
+instead of only quoting it. The same call with `as_of: "2019-01-01"` stops at fiscal 2018.
 
 ## Tools
 
@@ -201,15 +239,17 @@ its full path as `command`, e.g. `"C:\\Users\\<you>\\.local\\bin\\uvx.exe"` (run
 The first data call for a company fills the cache, so it can be slow; later calls are
 faster.
 
-## Example calls
+## Example requests
 
-Plain-language requests you can type in Claude once the server is connected:
+Once the server is connected, ask in plain language:
 
 - "Run the `buffett_review` prompt for KO." (in Claude Code: `/mcp__margin-of-safety__buffett_review KO`)
-- "Show Apple's last 10 fiscal years of financials with ROIC and red flags."
-- "Value MSFT with `vm_valuation`, passing `market_cap` = the market cap in USD you looked up for today."
+- "Show Apple's last 10 fiscal years with ROIC and red flags, and where each number comes from."
+- "Has Intel's business deteriorated? Use the 10-year trends and the Piotroski and Altman scores."
+- "Value MSFT with `vm_valuation`, passing `market_cap` = the market cap in USD you looked up for today. What growth does that price imply?"
+- "How did Netflix look on 2019-01-01, using only what was filed by then?"
 - "List insider open-market buys and sells at Costco over the last 12 months."
-- "Does this sentence appear verbatim in the Risk Factors of NVIDIA's latest 10-K? ..."
+- "Quote what NVIDIA's latest 10-K says about customer concentration, and check each quote."
 
 ## Limits
 
@@ -236,6 +276,13 @@ Plain-language requests you can type in Claude once the server is connected:
   pass `market_cap`.
 
 ## Repository
+
+This repository holds only the MCP server: `src/value_machine/mcp/` (the tools),
+`src/value_machine/quant/` and `providers/` (the computations and data sources it serves),
+`mcpb/` (the Claude Desktop extension manifest) and `tests/`. The methods were developed and
+tested in a separate, private research project, which is not published. This README is in
+English; code comments are in French. The Buffett grid served by the prompt
+(`reference/buffett_grid.md`) keeps only short, sourced quotes.
 
 Run from a clone (development):
 

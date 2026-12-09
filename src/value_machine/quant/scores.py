@@ -1,10 +1,20 @@
-"""Scores Piotroski F (2000), Altman Z'' (1995) et Altman Z (1968) (module pur, sans I/O).
+"""Scores Piotroski F (2000), Altman Z'' (1995), Altman Z (1968) et M-score de Beneish (1999)
+(module pur, sans I/O).
 
 Chiffres descriptifs seulement : aucun classement, aucune zone, aucun drapeau. Les seuils publies
 sont des reperes nommes ; l'utilisateur juge (REGISTER "Serveur MCP 0.1.8", points 2 a 9).
 Ecarts assumes aux articles (point 7) : resultat = `net_income` du depot (plus d'elements
 extraordinaires en US GAAP depuis ASU 2015-01) ; dette = dette TOTALE gelee (`default_debt`),
 pas la dette a long terme ; actions = diluees en base la plus recente ; EBIT = champ `ebit`.
+
+Beneish (REGISTER "Serveur MCP 0.1.9", points 2 a 7) : modele non pondere de 1999 (8 indices),
+coefficients de Beneish, Lee et Nichols 2013, annexe A. Repere `BENEISH_REFERENCE` = -1.78, le
+seuil de l'article : dans l'article, un score plus eleve rapproche la societe des manipulateurs de
+l'echantillon de 1982-1992 ; ce n'est ni un classement ni un drapeau. Ecarts assumes (point 7) :
+dette TOTALE gelee au lieu de la dette a long terme (LVGI) ; D&A quand la depreciation seule n'est
+pas balisee (DEPI) ; SG&A = frais commerciaux + administratifs du meme depot quand le total n'est
+pas balise (SGAI) ; `net_income` au lieu du resultat avant elements extraordinaires ; TATA par le
+tableau des flux (version 2013), pas la methode bilancielle de 1999.
 """
 from __future__ import annotations
 
@@ -36,6 +46,12 @@ Z2_REFERENCE = (1.1, 2.6)
 Z_REFERENCE = (1.81, 2.99)
 Z2_COEFFICIENTS = (6.56, 3.26, 6.72, 1.05)
 Z_COEFFICIENTS = (1.2, 1.4, 3.3, 0.6, 1.0)
+
+BENEISH_INDICES = ("dsri", "gmi", "aqi", "sgi", "depi", "sgai", "lvgi", "tata")
+BENEISH_INTERCEPT = -4.84
+BENEISH_COEFFICIENTS = {"dsri": 0.920, "gmi": 0.528, "aqi": 0.404, "sgi": 0.892, "depi": 0.115,
+                        "sgai": -0.172, "lvgi": -0.327, "tata": 4.679}
+BENEISH_REFERENCE = -1.78   # seuil de l'article, repere nomme (jamais un classement)
 
 # Ordre de priorite quand plusieurs raisons se cumulent
 _PRIORITY = (MISSING_PRIOR_YEAR, MISSING_INPUT, MIXED_METHODS, NON_POSITIVE_DENOMINATOR)
@@ -84,10 +100,27 @@ class AltmanZ:
 
 
 @dataclass(frozen=True)
+class Index:
+    value: float | None     # l'indice (rapport des deux ratios, ou TATA)
+    reason: str | None
+    current: float | None   # ratio de t (None pour tata)
+    prior: float | None     # ratio de t-1 (None pour tata)
+
+
+@dataclass(frozen=True)
+class Beneish:
+    score: float | None
+    reason: str | None
+    components_known: int
+    indices: dict[str, Index]
+
+
+@dataclass(frozen=True)
 class YearScores:
     fiscal_year_end: date
     piotroski: Piotroski
     altman_z2: AltmanZ2
+    beneish: Beneish
 
 
 def _first_reason(*reasons: str | None) -> str | None:
@@ -246,6 +279,89 @@ def altman_z(r: FY, market_cap: float | None, market_cap_reason: str | None) -> 
     return AltmanZ(r.fiscal_year_end, BASIS, score, why, *(v for v, _ in xs))
 
 
+# ---------- Beneish ----------
+
+def _receivables_ratio(r: FY) -> Val:
+    return _div(r["receivables"], r["revenue"])
+
+
+def _soft_assets(r: FY) -> Val:
+    """1 - (actif courant + immobilisations nettes) / actif."""
+    ca, ppe, a = r["current_assets"], r["ppe_net"], r["total_assets"]
+    if ca is None or ppe is None:
+        return None, MISSING_INPUT
+    v, why = _div(ca + ppe, a)
+    return (None, why) if why is not None else (1 - v, None)
+
+
+def _sales(r: FY) -> Val:
+    v = r["revenue"]
+    return (v, None) if v is not None else (None, MISSING_INPUT)
+
+
+def _dep_rate(r: FY) -> Val:
+    """depreciation / (depreciation + immobilisations nettes)."""
+    d, ppe = r["depreciation"], r["ppe_net"]
+    if d is None or ppe is None:
+        return None, MISSING_INPUT
+    return _div(d, d + ppe)
+
+
+def _sga_ratio(r: FY) -> Val:
+    return _div(r["sga"], r["revenue"])
+
+
+def _beneish_leverage(r: FY) -> Val:
+    """(passif courant + dette TOTALE gelee) / actif."""
+    cl, d = r["current_liabilities"], bm.default_debt(r)
+    if cl is None or d is None:
+        return None, MISSING_INPUT
+    return _div(cl + d, r["total_assets"])
+
+
+def _change(t: FY, prev: FY | None, ratio: Callable[[FY], Val], prior_on_top: bool = False,
+            method: str | None = None) -> Index:
+    """Indice de variation : ratio(t) / ratio(t-1), ou l'inverse (GMI, DEPI). `current` reste
+    le ratio de t ; denominateur <= 0 a chaque etage -> non_positive_denominator."""
+    (c, rc), (p, rp) = ratio(t), _need(prev, ratio)
+    mixed = None
+    if method is not None and prev is not None and getattr(t, method) != getattr(prev, method):
+        mixed = MIXED_METHODS    # jamais une comparaison entre deux definitions
+    why = _first_reason(rc, rp, mixed)
+    if why is None:
+        v, why = _div(p, c) if prior_on_top else _div(c, p)
+        if why is None:
+            return Index(v, None, c, p)
+    return Index(None, why, c, p)
+
+
+def _tata(r: FY) -> Index:
+    """(resultat net - flux d'exploitation) / actif, exercice t seul."""
+    ni, ocf = r["net_income"], r["ocf"]
+    v, why = _div(None if ni is None or ocf is None else ni - ocf, r["total_assets"])
+    return Index(v, why, None, None)
+
+
+def beneish(t: FY, prev: FY | None) -> Beneish:
+    """M-score de Beneish de l'exercice t ; prev deja verifie consecutif par l'appelant.
+    Score null (incomplete_components) des qu'un des 8 indices est inconnu."""
+    indices = {
+        "dsri": _change(t, prev, _receivables_ratio, method="receivables_method"),
+        "gmi": _change(t, prev, _gross_margin, prior_on_top=True, method="gross_profit_method"),
+        "aqi": _change(t, prev, _soft_assets),
+        "sgi": _change(t, prev, _sales),
+        "depi": _change(t, prev, _dep_rate, prior_on_top=True, method="depreciation_method"),
+        "sgai": _change(t, prev, _sga_ratio, method="sga_method"),
+        "lvgi": _change(t, prev, _beneish_leverage),
+        "tata": _tata(t),
+    }
+    known = [k for k in BENEISH_INDICES if indices[k].value is not None]
+    if len(known) < len(BENEISH_INDICES):
+        return Beneish(None, INCOMPLETE, len(known), indices)
+    score = BENEISH_INTERCEPT + sum(BENEISH_COEFFICIENTS[k] * indices[k].value for k in known)
+    return Beneish(score, None, len(known), indices)
+
+
 def yearly_scores(rows: Sequence[FY], history: Sequence[FY]) -> list[YearScores]:
     """Un element par ligne de `rows` (ordre chronologique) ; t-1 et t-2 cherches dans
     l'historique et les lignes, exiges consecutifs (fiscal_years_between == 1)."""
@@ -265,5 +381,6 @@ def yearly_scores(rows: Sequence[FY], history: Sequence[FY]) -> list[YearScores]
         i = index[r.fiscal_year_end]
         prev = before(i)
         prev2 = before(i - 1) if prev is not None else None
-        out.append(YearScores(r.fiscal_year_end, piotroski(r, prev, prev2), altman_z2(r)))
+        out.append(YearScores(r.fiscal_year_end, piotroski(r, prev, prev2), altman_z2(r),
+                              beneish(r, prev)))
     return out

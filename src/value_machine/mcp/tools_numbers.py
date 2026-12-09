@@ -291,9 +291,9 @@ def capital_return_payload(rows: Sequence[_f10.FinancialYear], market_cap: float
             "shareholder_yield": _ratio(c.shareholder_yield)}
 
 
-# ------------------------------------------------------------------ scores Piotroski et Altman
-# REGISTER "Serveur MCP 0.1.8" : chiffres descriptifs ; les reperes publies sont des nombres
-# nommes ``reference_*``, aucun classement. Emetteur financier (point 8) : non calcules.
+# ------------------------------------------------------------------ scores Piotroski, Altman et Beneish
+# REGISTER "Serveur MCP 0.1.8" (et 0.1.9 pour Beneish) : chiffres descriptifs ; les reperes publies
+# sont des nombres nommes ``*reference*``, aucun classement. Emetteur financier (point 8) : non calcules.
 FINANCIAL_ISSUER = "financial_issuer"
 
 
@@ -310,7 +310,20 @@ def _year_scores(y: _scores.YearScores) -> dict[str, Any]:
                           "criteria": {k: _criterion(p.criteria[k]) for k in _scores.CRITERIA}},
             "altman_z2": {"score": to_jsonable(z.score), "reason": z.reason,
                           "x1": to_jsonable(z.x1), "x2": to_jsonable(z.x2),
-                          "x3": to_jsonable(z.x3), "x4": to_jsonable(z.x4)}}
+                          "x3": to_jsonable(z.x3), "x4": to_jsonable(z.x4)},
+            "beneish": _beneish(y.beneish)}
+
+
+def _index(name: str, ix: _scores.Index) -> dict[str, Any]:
+    out = {"value": to_jsonable(ix.value), "reason": ix.reason}
+    if name != "tata":   # tata n'utilise que t : ni current ni prior (REGISTER 0.1.9 point 3)
+        out.update(current=to_jsonable(ix.current), prior=to_jsonable(ix.prior))
+    return out
+
+
+def _beneish(b: _scores.Beneish) -> dict[str, Any]:
+    return {"score": to_jsonable(b.score), "reason": b.reason, "components_known": b.components_known,
+            "indices": {k: _index(k, b.indices[k]) for k in _scores.BENEISH_INDICES}}
 
 
 def scores_payload(rows: Sequence[_f10.FinancialYear], history: Sequence[_f10.FinancialYear],
@@ -323,6 +336,7 @@ def scores_payload(rows: Sequence[_f10.FinancialYear], history: Sequence[_f10.Fi
             "piotroski_reference_high_min": _scores.PIOTROSKI_REFERENCE_HIGH_MIN,
             "altman_z2_reference_lower": _scores.Z2_REFERENCE[0],
             "altman_z2_reference_upper": _scores.Z2_REFERENCE[1],
+            "beneish_reference": _scores.BENEISH_REFERENCE,
             "reason": FINANCIAL_ISSUER if financial else None,
             "years": years}
 
@@ -469,7 +483,28 @@ def register_numbers(server: MCPServer) -> None:
         assets, x2 retained earnings / total assets, x3 ebit / total assets, x4 book equity /
         total liabilities. The reference_* values are the cut-offs published by the authors, shown
         for reading only: nothing here classifies the company. Not computed for banks, insurers
-        and REITs (reason financial_issuer)."""
+        and REITs (reason financial_issuer).
+        beneish = Beneish (1999) M-score, 8-variable unweighted model: M = -4.84 + 0.920 dsri +
+        0.528 gmi + 0.404 aqi + 0.892 sgi + 0.115 depi - 0.172 sgai + 4.679 tata - 0.327 lvgi.
+        Each index gives value (the index), current and prior (the ratio in this year and the
+        prior year; gmi and depi put the prior year on top; for sgi, the two revenues), tata gives value only. Null with a
+        reason (missing_input, missing_prior_year, non_positive_denominator, mixed_methods when an
+        input's definition changed between the two years); score is null with
+        incomplete_components unless all eight are known. In the 1999 sample (1982-1992), higher
+        scores were closer to the companies that manipulated earnings; beneish_reference (-1.78)
+        is the paper's cut-off, shown for reading only. Departures from the paper: total debt
+        instead of long-term debt in lvgi, depreciation and amortization when depreciation alone
+        is not tagged, selling plus general and administrative expenses when SG&A is not tagged
+        as one line, net income as reported, and tata computed from the cash-flow statement
+        (net income minus cash flow from operations, over total assets; the authors' 2013
+        version) instead of the 1999 balance-sheet accruals method.
+        Detailed rows also carry the Beneish inputs receivables, ppe_net, depreciation and sga
+        (null with *_reason not_reported or tag_conflict), depreciation_method ("depreciation", or
+        "depreciation_and_amortization"), sga_method ("tagged", or "selling_plus_ga": selling
+        and marketing plus general and administrative expenses from the same filing) and
+        receivables_method ("accounts_receivable" for trade receivables, "receivables_total" for
+        all receivables: dsri is null with mixed_methods when it changes between the two years);
+        concise rows omit them."""
         n, t, fmt = _years(years), _as_of(as_of), _response_format(response_format)
         report = await pipeline.company_report(ticker, years=n, as_of=t)
         warnings = await _warnings(report.ticker)
@@ -487,8 +522,15 @@ def register_numbers(server: MCPServer) -> None:
         detailed.pop("history", None)               # exercices de mediane seulement : hors fenetre affichee
         detailed["quarterly"] = concise["quarterly"]  # meme bloc que la forme concise
         for row, r in zip(detailed["rows"], report.rows):
+            # Champs de service des replis Beneish (REGISTER 0.1.9) : jamais rendus
+            for name in _f10.SERVICE_FIELDS:
+                row["values"].pop(name, None)
+                row["sources"].pop(name, None)
+            row["conflicts"] = [c for c in row["conflicts"] if c not in _f10.SERVICE_FIELDS]
             row.update(capital_reasons(r))
             row.update({f"{k}_reason": _f10.field_reason(r, k) for k in CONCISE_SCORE_FIELDS})
+            # entrees Beneish (REGISTER 0.1.9 point 5) : forme detaillee seulement
+            row.update({f"{k}_reason": _f10.field_reason(r, k) for k in _f10.BENEISH_FIELDS})
         detailed["capital_allocation"] = concise["capital_allocation"]
         detailed["trends"] = concise["trends"]
         detailed["scores"] = concise["scores"]

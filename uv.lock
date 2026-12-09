@@ -1260,7 +1260,7 @@ wheels = [
 
 [[package]]
 name = "margin-of-safety-mcp"
-version = "0.1.8"
+version = "0.1.9"
 source = { editable = "." }
 dependencies = [
     { name = "duckdb" },

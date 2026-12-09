@@ -5,6 +5,31 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.9] - 2026-12-09
+
+### Added
+- `vm_financials`: the `scores` block gains `beneish`, the Beneish (1999) M-score per fiscal year.
+  Eight indices (`dsri`, `gmi`, `aqi`, `sgi`, `depi`, `sgai`, `lvgi`, `tata`), each with `value`,
+  `current` and `prior` (`tata` has `value` only), null with a reason (`missing_input`,
+  `missing_prior_year`, `non_positive_denominator`, `mixed_methods`). `score` is null with
+  `incomplete_components` unless all eight are known. `beneish_reference` (-1.78), the paper's
+  cut-off, is shown for reading only and is compared with nothing. Not computed for financial
+  issuers (`financial_issuer`).
+- `vm_financials`, detailed rows: `receivables`, `ppe_net`, `depreciation`, `sga`, null with a
+  reason (`receivables_reason`, `ppe_net_reason`, `depreciation_reason`, `sga_reason`), plus
+  `depreciation_method`, `sga_method` and `receivables_method` (trade receivables or all
+  receivables; `dsri` is null with `mixed_methods` when it changes between the two years). A tag
+  conflict on these fields never fails the report nor shortens the history.
+
+### Known limits
+- Departures from the paper: total debt instead of long-term debt in `lvgi`; depreciation and
+  amortization when depreciation alone is not tagged; selling plus general and administrative
+  expenses when SG&A is not tagged as one line; net income as reported; `tata` computed from the
+  cash-flow statement (the authors' 2013 version), not the 1999 balance-sheet accruals method.
+- The score is null whenever one index is unknown.
+- Not computed for financial issuers.
+- The model was estimated on 1982-1992 data.
+
 ## [0.1.8] - 2026-12-09
 
 ### Added

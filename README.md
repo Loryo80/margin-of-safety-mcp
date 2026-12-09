@@ -28,7 +28,7 @@ whether or not it knows. This server removes the guessing:
 | Question | What the server gives |
 | --- | --- |
 | Is this a good business? | 10 years of revenue, margins, ROIC, free cash flow and owner earnings, red flags (dilution, debt payback, capex surge), and the `buffett_review` prompt that walks through them with sourced evidence. |
-| Is this cheap, or a value trap? | Earnings power value, owner earnings yield, Graham ratios, and the signals of deterioration: 10-year trends, Piotroski F, Altman Z. |
+| Is this cheap, or a value trap? | Earnings power value, owner earnings yield, Graham ratios, and the signals of deterioration: 10-year trends, Piotroski F, Altman Z, Beneish M-score. |
 | What growth does the price assume? | A reverse DCF: the growth rate the current market cap implies. |
 | What did we know at the time? | Any analysis at a past date with `as_of`, without hindsight. |
 | What are insiders and big managers doing? | Form 4 open-market buys and sells; 13F holdings of a manager and what changed last quarter. |
@@ -84,7 +84,7 @@ cash flow, ROIC, dividends paid, buybacks), the result carries these blocks:
 | `quarterly` | Last 4 fiscal quarters and their trailing-twelve-month sum (revenue, operating income, net income, operating cash flow, capex, diluted shares). Unaudited; feeds no metric. |
 | `capital_allocation` | Per fiscal year: payout ratio, and (dividends + buybacks) / free cash flow. |
 | `trends` | First half against last half of the period for revenue, operating margin and ROIC, year-over-year declines, revenue CAGR. |
-| `scores` | Per fiscal year: the nine Piotroski F criteria and their score, and Altman Z'' with its ratios. Not computed for financial issuers. |
+| `scores` | Per fiscal year: the nine Piotroski F criteria and their score, Altman Z'' with its ratios, and the Beneish M-score with its eight indices. Not computed for financial issuers. |
 
 ### `vm_valuation`
 
@@ -100,9 +100,9 @@ share count; it is `null` with a reason when that check fails (then pass `market
 | `altman_z` | The 1968 Altman Z at the given price, with its five ratios. |
 | `latest_10q` | Same signal as in `vm_financials`. |
 
-Published marks (Graham's 1.5 and 22.5, the Piotroski and Altman cut-offs) are shown for
+Published marks (Graham's 1.5 and 22.5, the Piotroski and Altman cut-offs, Beneish's -1.78) are shown for
 reading only: the server compares them with nothing and gives no verdict. The scores depart
-from the original papers on a few inputs (total debt, share count, EBIT definition); each
+from the original papers on a few inputs (total debt, share count, EBIT, D&A and SG&A definitions); each
 tool's description lists every field, null reason and departure.
 
 Also served: the prompt `buffett_review` (an ordered review of one company: numbers, then
@@ -149,7 +149,7 @@ Run from PyPI (the server speaks MCP over stdio; an MCP client starts it for you
 uvx margin-of-safety-mcp
 ```
 
-To pin a release: `uvx margin-of-safety-mcp@0.1.8`. From the latest commit on GitHub instead:
+To pin a release: `uvx margin-of-safety-mcp@0.1.9`. From the latest commit on GitHub instead:
 `uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp`.
 
 First start: `uvx` downloads and installs the package, which can take longer than the time

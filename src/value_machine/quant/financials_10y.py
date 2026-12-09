@@ -74,6 +74,18 @@ CONCEPTS: dict[str, tuple[list[str], str, px.Kind]] = {
     # Marge brute : sans balise, repli CA - cout des ventes lus dans le MEME depot que le CA retenu.
     "gross_profit": (["GrossProfit"], "USD", "flow"),
     "cost_of_revenue": (["CostOfRevenue", "CostOfGoodsAndServicesSold"], "USD", "flow"),
+    # M-score de Beneish (REGISTER 0.1.9, point 1). Immobilisations : la balise qui inclut les
+    # droits d'usage des locations-financement n'est pas dans la chaine (autre definition).
+    "receivables": (["AccountsReceivableNetCurrent", "ReceivablesNetCurrent"], "USD", "instant"),
+    "ppe_net": (["PropertyPlantAndEquipmentNet"], "USD", "instant"),
+    "depreciation": (["Depreciation"], "USD", "flow"),
+    "sga": (["SellingGeneralAndAdministrativeExpense"], "USD", "flow"),
+    # Champs de service des replis, jamais rendus : D&A (si la depreciation n'est pas taguee),
+    # frais commerciaux + frais administratifs lus dans le depot du CA (si le SG&A ne l'est pas).
+    "depreciation_and_amortization": (["DepreciationDepletionAndAmortization", "DepreciationAndAmortization"],
+                                      "USD", "flow"),
+    "selling_marketing": (["SellingAndMarketingExpense"], "USD", "flow"),
+    "general_admin": (["GeneralAndAdministrativeExpense"], "USD", "flow"),
 }
 
 # Champs d'allocation du capital : absents -> None (jamais 0 derive de l'instance) ; un conflit de
@@ -83,8 +95,19 @@ CAPITAL_FIELDS: tuple[str, ...] = ("dividends_paid", "buybacks")
 # Entrees des scores (REGISTER 0.1.8, point 1) : meme regle d'absence et de conflit.
 SCORE_FIELDS: tuple[str, ...] = ("total_assets", "retained_earnings", "gross_profit", "cost_of_revenue")
 
+# Entrees du M-score de Beneish (REGISTER 0.1.9, point 1) : meme regle d'absence et de conflit.
+BENEISH_FIELDS: tuple[str, ...] = ("receivables", "ppe_net", "depreciation", "sga")
+# Methode des creances par balise (REGISTER 0.1.9, precision) : creances clients ou toutes
+# les creances, deux perimetres que DSRI ne compare jamais entre eux.
+_RECEIVABLES_METHODS = {"AccountsReceivableNetCurrent": "accounts_receivable",
+                        "ReceivablesNetCurrent": "receivables_total"}
+
+# Champs de service des replis Beneish : lus, jamais rendus par aucune sortie.
+SERVICE_FIELDS: tuple[str, ...] = ("depreciation_and_amortization", "selling_marketing", "general_admin")
+
 # Champs dont un conflit de balises (A6.2) est isole au lieu de faire echouer le build.
-_ISOLATED_CONFLICT_FIELDS: tuple[str, ...] = ("preferred_stock", *CAPITAL_FIELDS, *SCORE_FIELDS)
+_ISOLATED_CONFLICT_FIELDS: tuple[str, ...] = ("preferred_stock", *CAPITAL_FIELDS, *SCORE_FIELDS,
+                                              *BENEISH_FIELDS, *SERVICE_FIELDS)
 
 
 @dataclass
@@ -103,6 +126,9 @@ class FinancialYear:
     eps_split_factor: float | None = None   # base du depot du BPA dilue -> base la plus recente (A6.1)
     conflicts: tuple[str, ...] = ()         # champs laisses inconnus pour conflit de balises (A6.2)
     gross_profit_method: str | None = None  # "tagged" | "revenue_minus_cost" (REGISTER 0.1.8)
+    depreciation_method: str | None = None  # "depreciation" | "depreciation_and_amortization" (0.1.9)
+    sga_method: str | None = None           # "tagged" | "selling_plus_ga" (REGISTER 0.1.9)
+    receivables_method: str | None = None   # "accounts_receivable" | "receivables_total" (0.1.9 precision)
 
     def note_conflicts(self, names) -> None:
         """Ajoute des champs en conflit (sans doublon, ordre d'arrivee)."""
@@ -128,7 +154,8 @@ class FinancialYear:
     def known_at(self) -> date:
         """Date a laquelle TOUTES les valeurs de la ligne etaient deposees (>= 10-K d'origine
         quand un champ n'a ete tague que dans un 10-K posterieur)."""
-        dates = [f.filed for f in self.sources.values()]
+        # les champs de service (replis Beneish) sont lus, jamais rendus : hors known_at
+        dates = [f.filed for n, f in self.sources.items() if n not in SERVICE_FIELDS]
         for extra in (self.shares, self.debt):
             if extra is not None and extra.value is not None and extra.filed is not None:
                 dates.append(extra.filed)
@@ -136,8 +163,8 @@ class FinancialYear:
 
 
 def field_reason(row: FinancialYear, name: str) -> str | None:
-    """Raison d'un champ inconnu (allocation du capital, entrees des scores) : None si la valeur
-    est connue, ``"tag_conflict"`` si le champ est en conflit de balises, sinon ``"not_reported"``."""
+    """Raison d'un champ inconnu (allocation du capital, entrees des scores et du M-score) : None si
+    la valeur est connue, ``"tag_conflict"`` si le champ est en conflit de balises, sinon ``"not_reported"``."""
     if row[name] is not None:
         return None
     return "tag_conflict" if name in row.conflicts else "not_reported"
@@ -225,6 +252,32 @@ def build_financials(
                 sources["gross_profit"] = cost
                 gross_profit_method = "revenue_minus_cost"
 
+        # Repli de la depreciation (REGISTER 0.1.9) : la D&A de l'exercice quand la depreciation
+        # seule n'est pas taguee. Un conflit sur la depreciation laisse le champ inconnu.
+        depreciation_method = "depreciation" if values["depreciation"] is not None else None
+        da = series["depreciation_and_amortization"].get(end)
+        if values["depreciation"] is None and "depreciation" not in isolated_conflicts and da is not None:
+            values["depreciation"] = da.value
+            sources["depreciation"] = da
+            depreciation_method = "depreciation_and_amortization"
+
+        # Repli du SG&A (REGISTER 0.1.9) : frais commerciaux + frais administratifs, les DEUX lus
+        # dans le depot du CA retenu. Un conflit sur le total ou sur une partie saute le repli.
+        sga_method = "tagged" if values["sga"] is not None else None
+        if values["sga"] is None and not {"sga", "selling_marketing", "general_admin"} & set(isolated_conflicts):
+            rev = series["revenue"][end]
+            # Conflit d'une partie dans ce depot : isole avant par resolve_chain, fact_in_filing ne leve pas ici.
+            parts = [px.fact_in_filing(cf, CONCEPTS[name][0][0], unit="USD", end=end, accession=rev.accession)
+                     for name in ("selling_marketing", "general_admin")]
+            if all(p is not None for p in parts):
+                values["sga"] = parts[0].value + parts[1].value
+                sources["sga"] = parts[1]
+                sga_method = "selling_plus_ga"
+
+        # Balise retenue des creances (REGISTER 0.1.9, precision) : deux perimetres differents.
+        rec = sources.get("receivables") if values["receivables"] is not None else None
+        receivables_method = None if rec is None else _RECEIVABLES_METHODS[rec.tag]
+
         conflicts: list[str] = list(isolated_conflicts)
         net_income_method = "chain" if values["net_income"] is not None else None
         if values["net_income"] is None and amendment5:
@@ -263,5 +316,7 @@ def build_financials(
         rows.append(FinancialYear(end, values, sources, sh, factor, debts[end], first.get(end), ebit_method,
                                  net_income_method=net_income_method, liabilities_method=liabilities_method,
                                  eps_split_factor=eps_factor, conflicts=tuple(dict.fromkeys(conflicts)),
-                                 gross_profit_method=gross_profit_method))
+                                 gross_profit_method=gross_profit_method,
+                                 depreciation_method=depreciation_method, sga_method=sga_method,
+                                 receivables_method=receivables_method))
     return rows

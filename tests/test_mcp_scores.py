@@ -18,8 +18,10 @@ from value_machine.providers.fred import service as fred
 from value_machine.providers.prices import alpaca
 
 SCORES_KEYS = {"piotroski_reference_low_max", "piotroski_reference_high_min",
-               "altman_z2_reference_lower", "altman_z2_reference_upper", "reason", "years"}
-YEAR_KEYS = {"fiscal_year_end", "piotroski", "altman_z2"}
+               "altman_z2_reference_lower", "altman_z2_reference_upper", "reason", "years",
+               # 0.1.9 : repere Beneish, ajout seul
+               "beneish_reference"}
+YEAR_KEYS = {"fiscal_year_end", "piotroski", "altman_z2", "beneish"}  # beneish : 0.1.9
 PIOTROSKI_KEYS = {"score", "reason", "components_known", "criteria"}
 CRITERIA = ("roa_positive", "cfo_positive", "roa_up", "accrual", "leverage_down",
             "current_ratio_up", "no_dilution", "gross_margin_up", "asset_turnover_up")
@@ -43,7 +45,11 @@ DETAILED_ROW_KEYS = {"fiscal_year_end", "values", "sources", "shares", "split_fa
                      "original", "ebit_method", "zero_from_instance", "net_income_method",
                      "liabilities_method", "eps_split_factor", "conflicts", "dividends_paid_reason",
                      "buybacks_reason", "gross_profit_method", "total_assets_reason",
-                     "retained_earnings_reason", "gross_profit_reason"}
+                     "retained_earnings_reason", "gross_profit_reason",
+                     # 0.1.9 : methodes des replis Beneish (dataclass FinancialYear) et raisons
+                     # des entrees Beneish, ajout seul
+                     "depreciation_method", "sga_method", "receivables_method", "receivables_reason", "ppe_net_reason",
+                     "depreciation_reason", "sga_reason"}
 SCORE_REASON_KEYS = ("total_assets_reason", "retained_earnings_reason", "gross_profit_reason")
 FINANCIALS_TOP_KEYS = {"ticker", "name", "cik", "buffett", "flags", "rows", "source", "history_note",
                        "latest_10q", "latest_10q_reason", "quarterly", "capital_allocation",

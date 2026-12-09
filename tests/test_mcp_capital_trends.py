@@ -229,7 +229,12 @@ async def test_existing_blocks_and_row_keys_unchanged(ticker, issuer_offline, go
         # des scores, ajout seul
         assert set(r) == OLD_DETAILED_ROW_KEYS | {"dividends_paid_reason", "buybacks_reason",
                                                   "gross_profit_method", "total_assets_reason",
-                                                  "retained_earnings_reason", "gross_profit_reason"}
+                                                  "retained_earnings_reason", "gross_profit_reason",
+                                                  # 0.1.9 : methodes des replis Beneish et raisons
+                                                  # des entrees Beneish, ajout seul
+                                                  "depreciation_method", "sga_method", "receivables_method",
+                                                  "receivables_reason", "ppe_net_reason",
+                                                  "depreciation_reason", "sga_reason"}
         assert {"dividends_paid", "buybacks"} <= set(r["values"])
     assert {"dividends_paid", "buybacks"} <= set(CONCISE_FIELDS)
     v = await _tool("vm_valuation", {"ticker": ticker, "as_of": "2026-07-29", "market_cap": 3.0e12})

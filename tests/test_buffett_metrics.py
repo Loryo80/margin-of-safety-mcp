@@ -305,3 +305,14 @@ def test_maint_capex_none_when_capex_or_revenue_missing_or_window_empty():
     assert m[date(2020, 12, 31)] is None and m[date(2021, 12, 31)] is None
     assert m[date(2022, 12, 31)] == pytest.approx(5)          # fenetre = 2022 seule
     assert bm.maint_capex([row(2020, revenue=0, capex=5)])[date(2020, 12, 31)] is None
+
+
+def test_buffett_report_median_reads_history_but_reports_only_the_window():
+    """Correctif #1 : history ne sert qu'a la mediane ; by_year ne couvre que rows."""
+    hist = [row(y, revenue=100, capex=2, ocf=50, sbc=0) for y in range(2012, 2019)]   # 2 %
+    rows = [row(2019, revenue=100, capex=30, ocf=50, sbc=0), row(2020, revenue=100, capex=40, ocf=50, sbc=0)]
+    rep = bm.buffett_report(rows, history=hist)
+    assert sorted(rep.by_year) == [date(2019, 12, 31), date(2020, 12, 31)]
+    # 2019 : mediane(7 x 2 %, 30 %) = 2 % -> CapEx maint 2 -> 50 - 2 ; sans history : 30 % -> 50 - 30
+    assert rep.by_year[date(2019, 12, 31)].owner_earnings_maint_est == pytest.approx(48)
+    assert bm.buffett_report(rows).by_year[date(2019, 12, 31)].owner_earnings_maint_est == pytest.approx(20)

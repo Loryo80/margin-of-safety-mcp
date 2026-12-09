@@ -85,3 +85,12 @@ def test_stage_runs_the_public_guard(tmp_path, monkeypatch):
                         lambda root, files: ["README.md:1: email"])
     with pytest.raises(build_mcpb.GuardViolation, match="README.md:1"):
         stage(ROOT, tmp_path / "s")
+
+
+def test_pack_command_pins_the_mcpb_cli_version():
+    """La CLI mcpb est epinglee (pas de `npx -y` sur la derniere version publiee)."""
+    cmd = build_mcpb.pack_command("npx", Path("stage"), Path("out.mcpb"))
+    assert build_mcpb.MCPB_CLI in cmd
+    assert build_mcpb.MCPB_CLI.startswith("@anthropic-ai/mcpb@")
+    assert build_mcpb.MCPB_CLI.rsplit("@", 1)[1][0].isdigit()
+    assert cmd[cmd.index("pack"):] == ["pack", str(Path("stage")), str(Path("out.mcpb"))]

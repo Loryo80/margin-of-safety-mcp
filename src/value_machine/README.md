@@ -100,7 +100,7 @@ margin-of-safety-mcp [--version] (value_machine.mcp.server:main ; installation :
 
 Extension Claude Desktop : `mcpb/manifest.json` (type uv, formulaire des 4 identifiants) ;
 paquet construit par `uv run --no-sync python scripts/build_mcpb.py` -> `dist/margin-of-safety-mcp-<version>.mcpb`
-(liste blanche de fichiers ; Node.js requis pour `npx @anthropic-ai/mcpb`). Un identifiant
+(liste blanche de fichiers ; Node.js requis pour `npx -y @anthropic-ai/mcpb@2.1.2`, CLI epinglee par `MCPB_CLI` dans `scripts/build_mcpb.py`). Un identifiant
 recu sous forme de placeholder `${...}` non remplace est traite comme absent (`credentials.py`).
 
 Depuis le depot : `uv run margin-of-safety-mcp --version`. Un client MCP (Claude Code,

@@ -279,6 +279,24 @@ def _today() -> date:
 # Tool: insider transactions (Form 4)
 # ---------------------------------------------------------------------------------
 
+def _covered_since(matched: list[dict[str, Any]], fetched: list[dict[str, Any]],
+                   submissions: dict[str, Any], since: date) -> str | None:
+    """Filing date from which the window was actually read, or None when all of it was.
+
+    Two cuts, the later one binds: our own ``max_filings`` cap (date of the OLDEST Form 4
+    read) and SEC's recent-filings slice (date of the OLDEST filing on the page read, when
+    SEC has older pages and that date falls inside the window). The boundary day itself may
+    be only partly covered: other filings of that same date can sit beyond the cut."""
+    cuts: list[str] = []
+    if len(matched) > len(fetched) and fetched and fetched[-1].get("filing_date"):
+        cuts.append(fetched[-1]["filing_date"])
+    if submissions.get("older_filings_available"):
+        dates = [f.get("filing_date") for f in submissions.get("filings") or [] if f.get("filing_date")]
+        if dates and min(dates) > since.isoformat():
+            cuts.append(min(dates))
+    return max(cuts) if cuts else None
+
+
 async def insider_transactions(
     ticker: str,
     months: float = 3.0,
@@ -384,6 +402,9 @@ async def insider_transactions(
         "filings_matched": len(matched),
         "filings_examined": len(fetched),
         "truncated": len(matched) > len(fetched),
+        # Where the read slice stops: null when the whole window was read. Always present
+        # so the payload shape does not change. See `_covered_since`.
+        "covered_since": _covered_since(matched, fetched, submissions, since),
         # The OTHER bound, and the silent one. `truncated` reports this function's own
         # `max_filings` cap; this reports SEC's. `filings.recent` carries only the most
         # recent ~1000 filings or one year, whichever is smaller, and `months` accepts up
@@ -407,9 +428,8 @@ async def insider_transactions(
     if payload["truncated"]:
         payload["truncation_note"] = (
             f"{len(matched)} Form 4 filings matched but only the {len(fetched)} most "
-            "recent were read (max_filings). Older transactions in this window were "
-            "NOT examined — narrow `months` or raise `max_filings` rather than "
-            "treating this as the complete picture."
+            "recent were read; older transactions in this window were not examined. "
+            "Narrow months for a complete picture."
         )
     if response_format == "concise":
         payload["transactions"] = transactions[:25]
@@ -1108,6 +1128,81 @@ async def _info_table(cik: int, filing: dict[str, Any]) -> list[dict[str, Any]]:
     )
 
 
+_AMENDMENT_TYPES = frozenset({"RESTATEMENT", "NEW HOLDINGS"})
+
+
+async def _amendment_type(cik: int, filing: dict[str, Any]) -> str:
+    """Read a 13F-HR/A cover page and return its ``amendmentType``.
+
+    Transport errors (TIMEOUT, RATE_LIMITED, UPSTREAM_ERROR, 403) propagate unchanged,
+    as in ``_info_table``: relabelling them PARSE_FAILED would make a retryable hiccup
+    read as a permanent format problem. Only a cover that parses but carries no known
+    amendment type is a content failure — merging an amendment whose effect is unknown
+    would either duplicate a quarter or delete it, so the quarter is reported unread.
+    """
+    name = _raw_ownership_path(filing.get("primary_document")) or "primary_doc.xml"
+    payload = await provider.get_provider().fetch(
+        f"{_archive_dir(cik, filing['accession'])}/{name}",
+        host="www", fresh_ttl=provider.TTL_ARCHIVE_DOC,
+    )
+    cover = parsers.parse_13f_cover(payload)
+    kind = cover["amendment_type"]
+    if kind not in _AMENDMENT_TYPES:
+        raise EdgarError(
+            ErrorCode.PARSE_FAILED,
+            f"Amendment {filing['accession']} does not say whether it restates the "
+            f"quarter or adds new holdings (amendmentType: {kind!r}), so it cannot be "
+            "merged into its quarter.",
+        )
+    return kind
+
+
+async def _quarter_positions(
+    cik: int, documents: list[dict[str, Any]], filings_out: list[dict[str, Any]]
+) -> list[dict[str, Any]]:
+    """Build ONE quarter (one report date) from its original and its amendments.
+
+    ``documents`` are every 13F-HR / 13F-HR/A for that report date, in filing order.
+    Start from the original; a RESTATEMENT replaces every row, NEW HOLDINGS adds its
+    rows. Each document's values are converted with ITS OWN filing date, because the
+    thousands-to-dollars switch is keyed on the filing date, not the quarter.
+
+    ``filings_out`` is filled as documents are read (one entry per document), so the
+    caller can list them even when this raises.
+    """
+    for doc in documents:
+        filings_out.append({
+            "accession": doc.get("accession"),
+            "form": doc.get("form"),
+            "amendment_type": None,
+            "filing_date": doc.get("filing_date"),
+        })
+    rows: list[dict[str, Any]] | None = None
+    for doc, entry in zip(documents, filings_out):
+        kind = None
+        if doc.get("form") == "13F-HR/A":
+            kind = await _amendment_type(cik, doc)
+            entry["amendment_type"] = kind
+        if kind == "NEW HOLDINGS" and rows is None:
+            raise EdgarError(
+                ErrorCode.NO_RESULTS,
+                f"Amendment {doc.get('accession')} adds holdings to a quarter whose "
+                "original report is not in this filer's filing list, so the quarter "
+                "cannot be rebuilt.",
+            )
+        filed = _parse_iso_date(doc.get("filing_date"))
+        converted = [{
+            "issuer": row["issuer"],
+            "cusip": row["cusip"],
+            "class": row["class"],
+            "shares": row["shares"],
+            "value_usd": _thirteen_f_value_usd(row["value_raw"], filed),
+        } for row in await _info_table(cik, doc)]
+        # An original or a RESTATEMENT is the whole quarter; NEW HOLDINGS appends.
+        rows = rows + converted if kind == "NEW HOLDINGS" else converted
+    return rows or []
+
+
 async def institution_holdings(
     cik: str,
     quarters: int = 2,
@@ -1117,13 +1212,14 @@ async def institution_holdings(
     """A 13F filer's reported holdings, plus what changed since the prior quarter.
 
     Keyed by institution, not by held security — see this server's README for why.
+    One period per REPORT DATE: amendments (13F-HR/A) are merged into the quarter they
+    amend, never counted as a quarter of their own.
     """
     quarters = max(1, min(int(quarters), _MAX_THIRTEEN_F_DOCS))
     cik_padded = _normalize_cik(cik)
     submissions = await _submissions(cik_padded)
 
     matched = _select(submissions["filings"], forms=set(THIRTEEN_F_FORMS))
-    matched.sort(key=lambda f: f.get("filing_date") or "", reverse=True)
     if not matched:
         raise EdgarError(
             ErrorCode.NO_RESULTS,
@@ -1131,18 +1227,33 @@ async def institution_holdings(
             "institutional managers with over $100M in 13F securities file one; this "
             "is not an error, and it is not evidence the manager holds nothing.",
         )
-    selected = matched[:quarters]
+    # Group by REPORT date, not filing date. Taking the N most recent FILINGS made a
+    # 1-line amendment of Q2 filed alongside Q3 into "the prior quarter", and `changes`
+    # then compared a full quarter with one row: every other holding a phantom exit.
+    by_quarter: dict[str, list[dict[str, Any]]] = {}
+    for filing in matched:
+        by_quarter.setdefault(filing.get("report_date") or "", []).append(filing)
+    report_dates = sorted(by_quarter, reverse=True)[:quarters]
 
     periods: list[dict[str, Any]] = []
-    for filing in selected:
-        filed = _parse_iso_date(filing.get("filing_date"))
+    for report_date in report_dates:
+        documents = sorted(
+            by_quarter[report_date],
+            key=lambda f: (f.get("filing_date") or "", f.get("accession") or ""),
+        )
+        # The period keeps the ORIGINAL's accession and filing date (the fields this
+        # payload always had); `filings` lists every document used.
+        base = next((d for d in documents if d.get("form") == "13F-HR"), documents[0])
+        filed = _parse_iso_date(base.get("filing_date"))
+        filings: list[dict[str, Any]] = []
         try:
-            rows = await _info_table(int(cik_padded), filing)
+            rows = await _quarter_positions(int(cik_padded), documents, filings)
         except EdgarError as exc:
             periods.append({
-                "accession": filing.get("accession"),
-                "filing_date": filing.get("filing_date"),
-                "report_date": filing.get("report_date"),
+                "accession": base.get("accession"),
+                "filing_date": base.get("filing_date"),
+                "report_date": base.get("report_date"),
+                "filings": filings,
                 "error": exc.code.value,
                 "message": exc.message,
                 "positions": [],
@@ -1152,14 +1263,9 @@ async def institution_holdings(
         # several times — split by investment discretion and by "other managers" — and
         # the merge must happen HERE, upstream of both the filter and the delta, or
         # each of them silently operates on a fraction of the position. See
-        # `_aggregate_by_cusip` for the failure this closes.
-        all_positions = _aggregate_by_cusip([{
-            "issuer": row["issuer"],
-            "cusip": row["cusip"],
-            "class": row["class"],
-            "shares": row["shares"],
-            "value_usd": _thirteen_f_value_usd(row["value_raw"], filed),
-        } for row in rows])
+        # `_aggregate_by_cusip` for the failure this closes. It also merges a NEW
+        # HOLDINGS amendment's rows into the original's.
+        all_positions = _aggregate_by_cusip(rows)
         positions = [
             p for p in all_positions
             if p["value_usd"] is None or p["value_usd"] >= min_value_usd
@@ -1173,9 +1279,10 @@ async def institution_holdings(
         # exists to prevent, reintroduced one layer up by the filter.
         all_positions.sort(key=lambda p: p["value_usd"] or 0, reverse=True)
         periods.append({
-            "accession": filing.get("accession"),
-            "filing_date": filing.get("filing_date"),
-            "report_date": filing.get("report_date"),
+            "accession": base.get("accession"),
+            "filing_date": base.get("filing_date"),
+            "report_date": base.get("report_date"),
+            "filings": filings,
             "positions_reported": len(rows),
             # Rows in the filing vs SECURITIES held. These differ whenever the filer
             # splits a position across managers, which is normal — reporting only the
@@ -1197,6 +1304,16 @@ async def institution_holdings(
             # threshold crossing cannot masquerade as a trade.
             "_all_positions": all_positions,
         })
+        amendments = [f for f in filings if f["amendment_type"]]
+        if amendments:
+            applied = ", ".join(
+                f"{f['amendment_type']} filed {f['filing_date']}" for f in amendments
+            )
+            periods[-1]["amendments_note"] = (
+                f"This quarter includes {len(amendments)} amendment(s): {applied}. "
+                "Rows an amendment added or restated were public only from that "
+                "amendment's filing date, not from the original report's."
+            )
         if len(all_positions) < len(rows):
             periods[-1]["aggregation_note"] = (
                 f"{len(rows)} filed rows were merged into {len(all_positions)} "
@@ -1220,8 +1337,10 @@ async def institution_holdings(
     elif len(periods) >= 2:
         payload["changes"] = {
             "status": "UNCHECKED",
-            "reason": "one of the two most recent information tables could not be "
-                      "read, so no comparison was made. This is not 'no changes'.",
+            "reason": "one of the two most recent quarters could not be rebuilt (an "
+                      "information table or an amendment cover page could not be read, or an "
+                      "amendment has no original), so no comparison was made. "
+                      "This is not 'no changes'.",
         }
 
     if response_format == "concise":
@@ -1359,7 +1478,7 @@ def _holdings_delta(current: dict[str, Any], prior: dict[str, Any]) -> dict[str,
         bucket.sort(key=lambda p: p.get("value_usd") or 0, reverse=True)
 
     return {
-        "comparing": {
+        "compared": {
             "current": current.get("report_date") or current.get("filing_date"),
             "prior": prior.get("report_date") or prior.get("filing_date"),
         },

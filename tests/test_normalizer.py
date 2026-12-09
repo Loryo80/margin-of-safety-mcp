@@ -509,6 +509,74 @@ def test_debt_in_filing_with_proof_of_no_borrowings_keeps_finance_leases():
     assert _debt({"LongTermDebtNoncurrent": 10}, no_borrowings=True).method == "excl_finance_leases"
 
 
+def _components_sum_to_value(d):
+    return sum(v for _, v in d.components) == pytest.approx(d.value)
+
+
+def test_debt_components_route1_sum_to_value_and_name_the_finance_lease():
+    d = _debt({"LongTermDebtNoncurrent": 100, "LongTermDebtCurrent": 10, "FinanceLeaseLiability": 7,
+               "CommercialPaper": 3})
+    assert dict(d.components) == {"LongTermDebtNoncurrent": 100, "LongTermDebtCurrent": 10,
+                                  "FinanceLeaseLiability": 7, "CommercialPaper": 3}
+    assert d.method == "excl_finance_leases" and _components_sum_to_value(d)
+
+
+def test_debt_components_untagged_parts_appear_with_zero():
+    d = _debt({"LongTermDebtNoncurrent": 100})
+    comps = dict(d.components)
+    assert comps["ShortTermBorrowings|CommercialPaper"] == 0.0 and comps["FinanceLeaseLiability"] == 0.0
+    assert set(d.assumed_zero) <= set(comps) and _components_sum_to_value(d)
+
+
+def test_debt_components_route2_sum_to_value():
+    d = _debt({"LongTermDebtAndCapitalLeaseObligations": 100,
+               "LongTermDebtAndCapitalLeaseObligationsCurrent": 12, "ShortTermBorrowings": 4})
+    assert d.method == "incl_finance_leases" and _components_sum_to_value(d)
+    assert dict(d.components)["LongTermDebtAndCapitalLeaseObligationsCurrent"] == 12
+    d = _debt({"LongTermDebtAndCapitalLeaseObligations": 100, "LongTermDebtCurrent": 10,
+               "FinanceLeaseLiabilityCurrent": 2})
+    assert _components_sum_to_value(d) and dict(d.components)["FinanceLeaseLiabilityCurrent"] == 2
+
+
+def test_debt_components_route3_list_sub_elements_and_current_parts():
+    d = _debt({"SeniorLongTermNotes": 80, "OtherLongTermDebtNoncurrent": 20, "UnsecuredDebtCurrent": 5,
+               "LongTermDebtCurrent": 1})
+    assert d.method == "noncurrent_components" and d.value == 106
+    comps = dict(d.components)
+    assert comps["SeniorLongTermNotes"] == 80 and comps["OtherLongTermDebtNoncurrent"] == 20
+    assert comps["UnsecuredDebtCurrent"] == 5 and _components_sum_to_value(d)
+
+
+def test_debt_components_amendment2_and_later_filing_survive():
+    d = _debt({"FinanceLeaseLiability": 2.9, "FinanceLeaseLiabilityCurrent": 1.0}, no_borrowings=True)
+    assert d.method == "none_reported_instance" and _components_sum_to_value(d)
+    assert dict(d.components)["FinanceLeaseLiability"] == 2.9
+    # revue : le zero non courant prouve par l'instance n'est pas un fait LongTermDebtNoncurrent
+    assert dict(d.components)["none_reported_instance"] == 0.0
+    assert "LongTermDebtNoncurrent" not in dict(d.components)
+    cf = _bs({"A1": ("2025-02-01", {"LongTermDebtCurrent": 10}),
+              "A2": ("2026-02-01", {"LongTermDebtNoncurrent": 100, "LongTermDebtCurrent": 10})})
+    d = nz.debt_by_year(cf, {date(2024, 12, 31): ("A1", date(2025, 2, 1))})[date(2024, 12, 31)]
+    assert d.method.endswith("_later_filing") and _components_sum_to_value(d)
+
+
+def test_debt_components_empty_when_no_value():
+    assert _debt({"LongTermDebtCurrent": 10}).components == ()
+
+
+def test_googl_debt_components_sum_to_value_for_every_year(googl):
+    from value_machine.quant import financials_10y as f10
+    seen = 0
+    for r in f10.build_financials(googl):
+        d = r.debt
+        if d is not None and d.value is not None:
+            seen += 1
+            assert sum(v for _, v in d.components) == pytest.approx(d.value)
+            if d.method.startswith("excl_finance_leases"):
+                assert "FinanceLeaseLiability" in dict(d.components)
+    assert seen >= 5
+
+
 def test_no_minority_interest_reported():
     assert nz.no_minority_interest_reported([], D)
     assert not nz.no_minority_interest_reported([fact("MinorityInterest", 5)], D)

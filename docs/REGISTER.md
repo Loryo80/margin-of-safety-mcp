@@ -20,6 +20,10 @@ Une ligne par section de niveau 2, dans l'ordre du fichier ; le statut renvoie a
 - Finder `vm screen` - filtres F1 - 2026-12-08
 - Grille Buffett v1 (sha256) - 2026-12-08
 - Amendement 7 et filtres F1 - precisions (A7.2-A7.4, F1.9) - 2026-12-08
+- Serveur MCP 0.1.2 - prix implicite (avertissement de cotation) - 2026-12-08
+- Serveur MCP 0.1.2 - prix implicite, amendement 1 (portee de l'avertissement) - 2026-12-09
+- Serveur MCP 0.1.2 - garde de split du mode price (1,2) - 2026-12-09
+- Serveur MCP 0.1.2 - constantes d'affichage (hors mesure) - 2026-12-09
 
 ## Parametres geles (valorisation)
 | Parametre | Valeur | Statut |
@@ -1749,3 +1753,76 @@ positifs ; inconnue sinon.
 F1.8 : le drapeau gele `ebit_discontinuity` est leve quand un EBIT est inconnu (il ne rend
 jamais `unknown`) : un trou d'EBIT ELIMINE donc la societe (regle gelee, non modifiee ;
 c'est le sens prudent).
+
+## Serveur MCP 0.1.2 - prix implicite (avertissement de cotation) - 2026-12-08
+Parametre inscrit AVANT usage (CLAUDE.md regle 4). Aucun resultat consulte pour le choisir.
+
+| Parametre | Valeur | Statut |
+| :--- | :--- | :--- |
+| Prix implicite | `implied_price = capitalisation / actions diluees du dernier 10-K` (les memes actions que `shares`) ; inconnu (None) si l'un des deux est inconnu ou si les actions sont <= 0 | gele 2026-12-08 |
+| Seuil | `LISTING_MIN_PRICE_USD = 1.0` (USD par action) | gele 2026-12-08 |
+| Avertissement | `implied_price_below_listing_minimum` si `implied_price < 1.0` (strict : exactement 1,0 sans avertissement) ET l'une des bourses du profil SEC est NYSE ou Nasdaq (comparaison insensible a la casse) | gele 2026-12-08 |
+| Portee | avertissement seulement, jamais un refus ; aucun chiffre modifie ; ajoute a la liste `warnings` de `vm_valuation` | gele 2026-12-08 |
+
+Source du seuil : regles de prix minimum de cotation continue. Verifie le 2026-12-08 par
+recherche web (resumes de textes de reglement et depots SEC/Federal Register ; le texte
+officiel integral du manuel n'a pas pu etre lu directement, a reverifier avant toute
+citation publique) :
+- NYSE Listed Company Manual 802.01C (Price Criteria) : non-conformite quand le cours de
+  cloture moyen est inferieur a 1,00 $ sur 30 jours de bourse consecutifs. Reference :
+  https://www.federalregister.gov/documents/2009/09/09/E9-21646/self-regulatory-organizations-notice-of-filing-and-immediate-effectiveness-of-proposed-rule-change
+  et https://www.sec.gov/files/rules/sro/nyse/2025/34-104385.pdf
+- Nasdaq Rules 5450(a)(1) (Global et Global Select Market) et 5550(a)(2) (Capital Market) :
+  prix de soumission minimum (bid) de 1,00 $ ; carence apres 30 jours ouvrables consecutifs
+  de cloture sous 1,00 $ (Rule 5810(c)(3)(A)). References :
+  https://www.govinfo.gov/content/pkg/FR-2024-10-11/html/2024-23535.htm et
+  https://sec.gov/files/rules/sro/nasdaq/2024/34-101271.pdf
+Limites assumees : les regles portent sur un cours de cloture moyen (NYSE) ou un cours
+acheteur (Nasdaq) sur 30 jours, pas sur un prix implicite ponctuel ; l'avertissement signale
+seulement qu'une valeur saisie (market_cap ou price) est probablement fausse (unite,
+milliers/millions) pour un emetteur cote sur ces deux bourses.
+
+## Serveur MCP 0.1.2 - prix implicite, amendement 1 (portee de l'avertissement) - 2026-12-09
+Amendement inscrit AVANT usage (CLAUDE.md regle 4). Aucun resultat consulte. Motif : constat
+de la revue finale de la branche fix/mcp-0.1.2 (cas de raisonnement, pas une mesure).
+
+| Parametre | Valeur | Statut |
+| :--- | :--- | :--- |
+| Portee de l'avertissement | `implied_price_below_listing_minimum` n'est leve que si la capitalisation vient d'une valeur fournie par l'utilisateur (`market_cap_source` egal a `user_market_cap` ou `user_price`) ; jamais pour un prix Alpaca | gele 2026-12-09 |
+| Definition du prix implicite | inchangee : capitalisation / actions diluees du dernier 10-K (base d'actions du dernier 10-K) | inchange |
+| Seuil | inchange : `LISTING_MIN_PRICE_USD = 1.0`, comparaison stricte, bourses NYSE ou Nasdaq | inchange |
+
+Raison : en mode Alpaca, la capitalisation est cloture brute x actions x facteur de split
+depuis le 10-K ; le prix implicite (base d'actions du 10-K) differe donc du cours cote apres
+un split. Exemple : apres un regroupement 1 pour 10, une vraie cloture de 5 $ donne un prix
+implicite de 0,50 $ et leverait un faux avertissement. L'avertissement existe pour reperer une
+valeur saisie fausse ; il ne s'applique donc qu'aux valeurs saisies.
+
+## Serveur MCP 0.1.2 - garde de split du mode price (1,2) - 2026-12-09
+Inscrit AVANT tout changement de code (CLAUDE.md regle 4). Aucun resultat consulte. Motif :
+revue de code de la branche fix/mcp-0.1.2 (un split 5:4 ou 4:3 passait la garde 1,5 ;
+raisonnement, pas une mesure).
+
+| Parametre | Valeur | Statut |
+| :--- | :--- | :--- |
+| Mode price | capitalisation = cours fourni x actions diluees du dernier 10-K (definition gelee ; base de split alignee sur ce 10-K) | gele 2026-12-09 |
+| Verification de l'alignement | sans cours lu ni facteur de split, l'alignement est verifie par la garde : rapport max/min entre les actions de la page de garde (`dei:EntityCommonStockSharesOutstanding`, dernier depot <= T) et les actions diluees du dernier 10-K | gele 2026-12-09 |
+| Seuil | `SPLIT_GUARD_RATIO = 1.2` ; rapport >= 1,2 (comparaison large) -> capitalisation None, raison `possible_split_use_market_cap` (remplace 1,5) | gele 2026-12-09 |
+| Fraicheur | inchangee : `COVER_MAX_AGE_DAYS = 120`, page de garde deposee au plus tot le jour du 10-K du dernier exercice | inchange |
+
+Raison du seuil : 1,2 est le plus petit rapport des splits usuels (6:5) ; 5:4 (1,25), 4:3
+(1,33), 3:2 (1,5) et au-dela sont donc refuses, ainsi que les regroupements inverses. Limite
+assumee : une vraie variation du nombre d'actions de 20 % ou plus depuis le 10-K (emission,
+rachat) est aussi refusee ; l'utilisateur passe alors `market_cap`.
+
+## Serveur MCP 0.1.2 - constantes d'affichage (hors mesure) - 2026-12-09
+Inscrit le 2026-12-09, aucun resultat consulte. Ces constantes faconnent les sorties des
+outils mais ne sont pas des parametres de mesure (aucune n'entre dans un chiffre calcule) ;
+elles sont figees telles qu'en 0.1.2 et ne changent que par une nouvelle section ici.
+
+| Constante | Valeur | Role | Statut |
+| :--- | :--- | :--- | :--- |
+| `_SPAN_MISMATCH_DAYS` (providers/fred/service.py) | 7 | au-dela de 7 jours d'ecart entre la duree reellement mesuree et la fenetre demandee, une variation FRED rendue porte `span_mismatch: true` ; signale seulement, ne refuse rien et ne change aucun chiffre | fige 2026-12-09 |
+| `PAGE_BREAK_ZONE` (mcp/tools_text.py) | 0.02 | une page de texte de 10-K se termine sur le dernier blanc des 2 % finaux de sa fenetre de caracteres (decoupage de la lecture, aucun contenu retire) | fige 2026-12-09 |
+| `TEN_K_LOOKBACK_DAYS` (providers/sec_edgar/report_text.py) | 730 | fenetre (jours avant as_of) relue dans les pages anciennes des submissions SEC quand la page recente n'a pas de 10-K | fige 2026-12-09 |
+| `ASC842_EFFECTIVE` (quant/red_flags.py) | 2018-12-15 | date d'entree en vigueur d'ASC 842 pour les societes cotees (date d'une norme, pas un seuil) : marque `pre_asc842_possible` sur la ligne des locations | fige 2026-12-09 |

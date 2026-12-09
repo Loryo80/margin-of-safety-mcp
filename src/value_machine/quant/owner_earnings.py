@@ -49,10 +49,10 @@ def depreciation(cf, row) -> tuple[float | None, str]:
     return None, "missing"
 
 
-def owner_earnings_b(cf, rows) -> dict[date, float | None]:
+def owner_earnings_b(cf, rows, history=()) -> dict[date, float | None]:
     """OE de Buffett (1986) = resultat net + amortissements - CapEx de maintenance ;
-    None si un terme manque."""
-    maint = bm.maint_capex(rows)
+    None si un terme manque. ``history`` : exercices anterieurs, utilises pour la mediane seulement."""
+    maint = bm.maint_capex([*history, *rows])
     out: dict[date, float | None] = {}
     for r in sorted(rows, key=lambda x: x.fiscal_year_end):
         da, _method = depreciation(cf, r)

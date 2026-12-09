@@ -260,3 +260,64 @@ def test_write_batches_rejects_duplicate_case_ids(tmp_path):
     item = batcher.batch_and_manifest("C01", "KO", "t", accession="a", section="1")
     with pytest.raises(ValueError):
         batcher.write_batches(tmp_path / "dup", [item, item])
+
+
+# -- report_sections : pages anciennes de l'index (correctif #9) ------------------------
+
+def _patch_report(monkeypatch, recent, older, older_files=True):
+    calls = []
+
+    async def fake_resolve(ticker):
+        return {"ticker": "TST", "cik": 1, "cik_padded": "0000000001", "name": "Test Co"}
+
+    async def fake_subs(cik_padded):
+        return {"filings": recent, "older_files": [{"name": "x.json"}] if older_files else []}
+
+    async def fake_history(cik_padded, since):
+        calls.append(since)
+        return type("H", (), {"filings": tuple(older)})()
+
+    async def fake_text(cik, d):
+        return tenk()
+
+    monkeypatch.setattr(report_text, "resolve_ticker", fake_resolve)
+    monkeypatch.setattr(report_text, "_submissions", fake_subs)
+    monkeypatch.setattr(report_text.history, "filing_history", fake_history)
+    monkeypatch.setattr(report_text, "document_text", fake_text)
+    return calls
+
+
+async def test_report_sections_reads_older_pages_when_recent_has_no_10k(monkeypatch):
+    recent = [f("8-K", "2026-06-01")]                      # page recente : apres as_of, sans 10-K
+    older = [f("10-K", "2024-02-05"), f("DEF 14A", "2024-04-20")]
+    calls = _patch_report(monkeypatch, recent, older)
+    r = await report_text.report_sections("TST", date(2025, 1, 1))
+    assert r.ten_k.filed == date(2024, 2, 5) and r.proxy.filed == date(2024, 4, 20)
+    assert calls == [date(2025, 1, 1) - report_text.timedelta(days=report_text.TEN_K_LOOKBACK_DAYS)]
+
+
+async def test_report_sections_no_10k_anywhere_is_english_no_results(monkeypatch):
+    _patch_report(monkeypatch, [f("8-K", "2026-06-01")], [f("20-F", "2024-02-05")])
+    with pytest.raises(report_text.EdgarError) as e:
+        await report_text.report_sections("TST", date(2025, 1, 1))
+    msg = str(e.value)
+    assert e.value.code == report_text.ErrorCode.NO_RESULTS
+    assert msg.isascii() and "Phase" not in msg
+    assert "TST: no 10-K filed between 2023-01-02 and 2025-01-01 (10-K/A, 10-KT, 20-F and 40-F are not read)." in msg
+
+
+async def test_report_sections_no_10k_without_older_pages_names_no_window(monkeypatch):
+    # revue : sans pages anciennes, aucune fenetre n'a ete relue ; le message ne la nomme pas
+    calls = _patch_report(monkeypatch, [f("8-K", "2024-06-01")], [], older_files=False)
+    with pytest.raises(report_text.EdgarError) as e:
+        await report_text.report_sections("TST", date(2025, 1, 1))
+    msg = str(e.value)
+    assert calls == [] and e.value.code == report_text.ErrorCode.NO_RESULTS
+    assert "between" not in msg and msg.isascii()
+    assert "TST: no 10-K filed on or before 2025-01-01 (10-K/A, 10-KT, 20-F and 40-F are not read)." in msg
+
+
+async def test_report_sections_does_not_read_older_pages_when_recent_suffices(monkeypatch):
+    calls = _patch_report(monkeypatch, [f("10-K", "2026-02-05")], [f("10-K", "2024-02-05")])
+    r = await report_text.report_sections("TST", date(2026, 12, 7), with_proxy=False)
+    assert r.ten_k.filed == date(2026, 2, 5) and calls == []

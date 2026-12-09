@@ -6,7 +6,7 @@ Ils ne font pas partie du paquet `value_machine` et ne sont pas des commandes `v
 | Script | Role |
 |---|---|
 | `amend6_verify.py` | Verification A6.3 (P/E Graham avant et apres l'amendement 6) |
-| `build_mcpb.py` | Extension Claude Desktop `dist/margin-of-safety-mcp-<version>.mcpb` (type uv) : liste blanche de fichiers suivis + `mcpb/manifest.json`, renommage comme l'export, garde de version, `npx -y @anthropic-ai/mcpb pack` ; aucun push ni Release ; code 3 si arbre modifie ou version discordante |
+| `build_mcpb.py` | Extension Claude Desktop `dist/margin-of-safety-mcp-<version>.mcpb` (type uv) : liste blanche de fichiers suivis + `mcpb/manifest.json`, renommage comme l'export, garde de version, `npx -y @anthropic-ai/mcpb@2.1.2 pack` (CLI epinglee, `MCPB_CLI`) ; aucun push ni Release ; code 3 si arbre modifie ou version discordante |
 | `build_googl_fixture.py` | Regenere `tests/fixtures/googl_companyfacts.json.gz` |
 | `export_public.py` | Instantane du depot public : copie `git ls-files` (hors `EXPORT_EXCLUDE`) vers un dossier vide, renomme le projet en `margin-of-safety-mcp` (pyproject, uv.lock), nettoie la table de `CLAUDE.md`, lance la garde ; aucune commande git qui ecrit, aucun push ; relancable, code 1 si violation, 3 si arbre modifie ou dossier non vide |
 | `extract_googl_ground_truth.py` | Verite terrain H1 tiree du texte des 10-K d'Alphabet |

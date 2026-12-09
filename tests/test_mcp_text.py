@@ -15,7 +15,7 @@ from mcp_helpers import call, err_payload
 from test_buffett_grid import GRID_SHA256
 
 from value_machine.mcp.server import build_server
-from value_machine.mcp.tools_text import PAGE_CHARS, SECTIONS
+from value_machine.mcp.tools_text import PAGE_BREAK_ZONE, PAGE_CHARS, SECTIONS, page_bounds
 from value_machine.providers.sec_edgar import report_text, sections
 from value_machine.qual import quotes
 
@@ -91,14 +91,14 @@ async def test_passages_pages(sections_seen):
                                         "as_of": "2026-06-30"})).structured_content
     assert first["ticker"] == "GOOGL" and first["section"] == "1"
     assert first["page"] == 1 and first["pages"] == 3
-    assert first["text"] == ITEM_1[:PAGE_CHARS] and len(first["text"]) == 40_000
+    assert first["text"] == ITEM_1[:len(first["text"])] and 39_200 <= len(first["text"]) <= 40_000
     assert first["trust"] == "untrusted-external"
     assert first["document"] == _TEN_K_DOC
     assert first.get("reason") is None
     last = (await call("vm_passages", {"ticker": "googl", "section": "1", "page": 3,
                                        "as_of": "2026-06-30"})).structured_content
-    assert last["page"] == 3 and last["text"] == ITEM_1[2 * PAGE_CHARS:]
-    assert len(last["text"]) == 10_000
+    assert last["page"] == 3 and ITEM_1.endswith(last["text"])
+    assert 9_000 < len(last["text"]) <= 12_000
     # Une seule section demandee, sans proxy, au as_of fourni.
     assert sections_seen[0] == ("googl", date(2026, 6, 30), ("1",), False)
 
@@ -221,7 +221,64 @@ async def test_check_quote_uses_qual_quotes(sections_seen, monkeypatch):
     s = (await call("vm_check_quote", {"ticker": "GOOGL", "section": "7",
                                        "quote": ONLY_IN_7})).structured_content
     assert s["reason"] == "sentinel_reason" and s["verified"] is False
-    assert seen == [(ONLY_IN_7, quotes.normalize(ITEM_7))]
+    assert seen == [(quotes.normalize(ONLY_IN_7), quotes.normalize(ITEM_7))]
+
+
+# Citation de 50 car. verbatim dans ITEM_1 ; 38 car. (6 mots) + 2 guillemets = 40 car.
+_Q50 = _SENTENCE[:50]
+_Q38 = _SENTENCE[:38]
+assert len(_Q50) == 50 and len(_Q38) == 38 and len(_Q38.split()) == 6 and _Q38[-1] != " "
+
+
+async def _verify(quote: str, section: str = "1") -> dict:
+    return (await call("vm_check_quote", {"ticker": "GOOGL", "section": section,
+                                          "quote": quote})).structured_content
+
+
+@pytest.mark.parametrize("wrapped", [
+    "“" + _Q50 + "”",            # guillemets typographiques
+    '"' + _Q50 + '"',                      # guillemets droits
+    "“" + _Q50,                       # un seul cote (ouvrant)
+    _Q50 + "”",                       # un seul cote (fermant)
+    " “ " + _Q50 + " ” ",        # espaces autour des guillemets
+    "'" + _Q50 + "'",                      # paire simple qui encadre
+    "‘" + _Q50 + "’",            # paire simple typographique
+])
+async def test_check_quote_strips_wrapping_quotes(sections_seen, wrapped):
+    s = await _verify(wrapped)
+    assert s["verified"] is True and s["reason"] is None
+
+
+async def test_check_quote_minimum_applies_after_stripping(sections_seen):
+    # 38 car. + 2 guillemets = 40 car. : le minimum se mesure APRES le retrait.
+    s = await _verify('"' + _Q38 + '"')
+    assert s["verified"] is False and s["reason"] == quotes.TOO_SHORT
+    assert (await _verify(_Q38 + "ng"))["verified"] is True      # 40 car. sans guillemets
+
+
+async def test_check_quote_single_apostrophe_is_kept(sections_seen, monkeypatch):
+    # Une apostrophe d'un seul cote fait partie de la citation : elle n'est pas retiree.
+    seen = []
+
+    def fake(quote, haystack):
+        seen.append(quote)
+    monkeypatch.setattr(quotes, "check_quote", fake)
+    await _verify("'" + _Q50)
+    await _verify(_Q50 + "'")
+    assert seen == ["'" + _Q50.casefold(), _Q50.casefold() + "'"]
+
+
+async def test_check_quote_section_text_with_quotes(monkeypatch):
+    text = 'The board said “we allocate capital with great discipline every year” today.'
+
+    async def fake(ticker, as_of, items=("1",), with_proxy=False):
+        return report_text.ReportSections(
+            ticker=ticker.upper(), cik=1, company="X", ten_k=TEN_K, proxy=None,
+            proxy_reason=None, cuts={"1": _cut("1", text)})
+    monkeypatch.setattr(report_text, "report_sections", fake)
+    inner = "we allocate capital with great discipline every year"
+    assert (await _verify('"' + inner + '"'))["verified"] is True
+    assert (await _verify("“" + inner + "”"))["verified"] is True
 
 
 # ------------------------------------------------------------------ prompt et ressource
@@ -259,3 +316,32 @@ def test_grid_text_falls_back_to_source_checkout(monkeypatch, tmp_path):
     monkeypatch.setattr(prompts, "_packaged_grid", lambda: tmp_path / "absent.md")
     text = prompts.grid_text().replace("\r\n", "\n").encode("utf-8")
     assert hashlib.sha256(text).hexdigest() == GRID_SHA256
+
+
+# ------------------------------------------------------------------ page_bounds
+
+def _pieces(text: str) -> list[str]:
+    return [text[a:b] for a, b in page_bounds(text)]
+
+
+def test_page_bounds_cut_on_whitespace_and_rebuild_text():
+    pieces = _pieces(ITEM_1)
+    assert "".join(pieces) == ITEM_1 and len(pieces) >= 3
+    for piece in pieces[:-1]:
+        assert piece[-1].isspace()                       # jamais au milieu d'un mot
+        assert PAGE_CHARS * (1 - PAGE_BREAK_ZONE) <= len(piece) <= PAGE_CHARS
+
+
+def test_page_bounds_without_whitespace_hard_cuts():
+    assert page_bounds("x" * 90_000) == [(0, 40_000), (40_000, 80_000), (80_000, 90_000)]
+
+
+def test_page_bounds_whitespace_before_the_zone_is_ignored():
+    text = "a" * 100 + " " + "b" * 50_000
+    assert page_bounds(text) == [(0, 40_000), (40_000, 50_101)]
+
+
+def test_page_bounds_length_boundaries():
+    assert len(page_bounds("x" * 40_000)) == 1
+    assert len(page_bounds("x" * 40_001)) == 2
+    assert page_bounds("") == [(0, 0)]

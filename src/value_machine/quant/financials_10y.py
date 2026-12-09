@@ -139,8 +139,12 @@ def build_financials(
     ends = sorted(series["revenue"])[-years:]
     if not ends:
         if any(tax == "ifrs-full" for tax, _ in cf.facts):
-            raise px.XbrlError(f"{cf.name!r} depose en IFRS (ifrs-full) : hors perimetre (us-gaap seulement)")
-        raise px.XbrlError(f"no annual revenue for {cf.name!r} as of {as_of}")
+            raise px.XbrlError(f"{cf.name!r} files in IFRS (ifrs-full); only us-gaap filers are supported")
+        filed_dates = [f.filed for units in cf.facts.values() for fl in units.values() for f in fl]
+        when = f"on or before {as_of}" if as_of is not None else "as of today"
+        first = (f"; its first XBRL filing is dated {min(filed_dates).isoformat()}" if filed_dates
+                 else "; it has no XBRL facts")
+        raise px.XbrlError(f"no annual revenue filed {when} for {cf.name!r}{first}.")
 
     first = px.original_annual_filings(cf, ends, as_of=as_of)
     originals = {e: (first[e].accession, first[e].filed) if e in first

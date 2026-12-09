@@ -105,7 +105,8 @@ async def test_financials_concise_is_small(googl_offline):
     r = await call("vm_financials", {"ticker": "GOOGL", "as_of": "2025-06-30"})
     assert not r.is_error
     s = r.structured_content
-    assert len(s["rows"]) == 10 and set(s["rows"][0]) <= {"fiscal_year_end", "original_filing_date", *CONCISE_FIELDS}
+    assert len(s["rows"]) == 10 and set(s["rows"][0]) <= {"fiscal_year_end", "original_filing_date", "debt_components", "debt_method",
+                                                      *CONCISE_FIELDS}
     assert set(s["rows"][0]) >= {"fiscal_year_end", "original_filing_date", "revenue"}
     assert {"ticker", "name", "cik", "buffett", "flags", "source"} <= set(s)
     assert s["cik"] == 1652044
@@ -114,11 +115,51 @@ async def test_financials_concise_is_small(googl_offline):
     assert len(json.dumps(s)) < MAX_RESPONSE_CHARS
 
 
+async def test_financials_concise_rows_expose_debt_components_and_method(googl_offline):
+    s = (await call("vm_financials", {"ticker": "GOOGL", "as_of": "2025-06-30"})).structured_content
+    withdebt = [r for r in s["rows"] if r["debt"] is not None]
+    assert withdebt
+    for r in withdebt:
+        assert r["debt_method"] and r["debt_components"]
+        assert sum(r["debt_components"].values()) == pytest.approx(r["debt"])
+    assert any("FinanceLeaseLiability" in r["debt_components"] for r in withdebt)
+
+
 async def test_financials_detailed_is_whole_report(googl_offline):
     s = (await call("vm_financials", {"ticker": "GOOGL", "as_of": "2025-06-30", "years": 5,
                                       "response_format": "detailed"})).structured_content
     assert len(s["rows"]) == 5 and "sources" in s["rows"][0] and "filings_pages_read" in s
     assert s["source"].endswith("CIK0001652044.json") and "truncated" not in s
+
+
+async def test_detailed_financials_omit_history(googl_offline):
+    s = (await call("vm_financials", {"ticker": "GOOGL", "as_of": "2025-06-30", "years": 5,
+                                      "response_format": "detailed"})).structured_content
+    assert "history" not in s and len(s["rows"]) == 5
+
+
+async def test_financials_short_window_reports_years_returned_and_note(googl_offline):
+    for fmt in ("concise", "detailed"):
+        s = (await call("vm_financials", {"ticker": "GOOGL", "as_of": "2016-06-30", "years": 10,
+                                          "response_format": fmt})).structured_content
+        assert s["years_requested"] == 10 and s["years_returned"] == 3 == len(s["rows"])
+        assert s["years_note"] == "only 3 fiscal years were filed in XBRL on or before 2016-06-30"
+
+
+def test_years_note_grammar_and_as_of_clause():
+    from value_machine.mcp.tools_numbers import years_note
+    assert years_note(1, None) == "only 1 fiscal year was filed in XBRL"
+    assert years_note(3, None) == "only 3 fiscal years were filed in XBRL"
+    assert years_note(1, date(2016, 6, 30)) == "only 1 fiscal year was filed in XBRL on or before 2016-06-30"
+    assert years_note(0, None) == "only 0 fiscal years were filed in XBRL"
+
+
+@pytest.mark.parametrize("fmt", ["concise", "detailed"])
+async def test_financials_full_window_has_no_years_note(googl_offline, fmt):
+    s = (await call("vm_financials", {"ticker": "GOOGL", "as_of": "2025-06-30", "years": 5,
+                                      "response_format": fmt})).structured_content
+    assert s["years_requested"] == 5 and s["years_returned"] == 5
+    assert "years_note" not in s
 
 
 def test_concise_fields_are_used_by_metrics():
@@ -235,8 +276,9 @@ async def test_valuation_user_price_reports_shares_filed(googl_offline, dgs10, m
         return cf
     monkeypatch.setattr(pipeline, "company_facts", facts)
     s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30", "price": 170.0})).structured_content
-    assert s["market_cap_source"] == "user_price" and s["shares_filed"] == "2025-04-25"
-    assert s["market_cap"] == pytest.approx(170.0 * s0)
+    assert s["market_cap_source"] == "user_price" and s["cover_shares_filed"] == "2025-04-25"
+    assert s["market_cap"] == pytest.approx(170.0 * s0) and s["shares_basis"] == "diluted_last_10k"
+    assert s["cover_shares"] == pytest.approx(s0) and s["shares"] == pytest.approx(s0)
 
 
 async def test_valuation_both_values_invalid(googl_offline, dgs10):
@@ -423,5 +465,208 @@ async def test_20f_issuer_price_mode_ends_in_a_reason(foreign_20f, dgs10):
     assert not r.is_error
     s = r.structured_content
     assert s["market_cap"] is None and s["market_cap_reason"] == "missing_shares"
-    assert s["market_cap_source"] == "user_price" and s["shares"] is None
+    assert s["market_cap_source"] == "user_price" and s["cover_shares"] is None
     assert s["oe_yield"]["value"] is None and s["market_cap_hint"]
+
+
+# ------------------------------------------------------------------ prix implicite (#2)
+
+_BELOW = "implied_price_below_listing_minimum"
+
+
+def _with_exchanges(monkeypatch, exchanges):
+    async def subs(cik_padded):
+        return {**_GOOGL_SUBMISSIONS, "exchanges": exchanges}
+    monkeypatch.setattr(service, "_submissions", subs)
+
+
+async def _shares(googl_offline):
+    from value_machine import pipeline
+    return (await pipeline.company_report("GOOGL", as_of=date(2025, 6, 30))).rows[-1].shares.value
+
+
+async def test_implied_price_below_one_dollar_warns_and_keeps_numbers(googl_offline, dgs10, monkeypatch):
+    _with_exchanges(monkeypatch, ["Nasdaq"])
+    s0 = await _shares(googl_offline)
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30", "market_cap": 1})).structured_content
+    assert s["implied_price"] == pytest.approx(1 / s0)
+    assert _BELOW in s["warnings"]
+    assert s["market_cap"] == 1 and s["oe_yield"]["value"] is not None
+
+
+async def test_implied_price_just_above_or_at_one_dollar_no_warning(googl_offline, dgs10, monkeypatch):
+    _with_exchanges(monkeypatch, ["NYSE"])
+    s0 = await _shares(googl_offline)
+    for cap in (s0 * 1.01, s0 * 1.0):
+        s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                         "market_cap": cap})).structured_content
+        assert s["implied_price"] == pytest.approx(cap / s0)
+        assert _BELOW not in s["warnings"]
+
+
+async def test_implied_price_below_one_dollar_unlisted_exchange_no_warning(googl_offline, dgs10, monkeypatch):
+    _with_exchanges(monkeypatch, ["OTC"])
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30", "market_cap": 1})).structured_content
+    assert s["implied_price"] is not None and s["implied_price"] < 1
+    assert _BELOW not in s["warnings"]
+
+
+async def test_implied_price_exchange_match_ignores_case(googl_offline, dgs10, monkeypatch):
+    _with_exchanges(monkeypatch, ["OTC", "NASDAQ"])
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30", "market_cap": 1})).structured_content
+    assert _BELOW in s["warnings"]
+
+
+async def test_implied_price_null_without_market_cap(googl_offline, dgs10, monkeypatch):
+    from value_machine.providers.prices import alpaca
+
+    async def no_keys(*a, **k):
+        raise alpaca.PriceAuthError("no keys")
+    monkeypatch.setattr(alpaca, "fetch_bars", no_keys)
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30"})).structured_content
+    assert s["implied_price"] is None and _BELOW not in s["warnings"]
+
+
+async def test_implied_price_below_one_dollar_alpaca_mode_no_warning(googl_offline, dgs10, monkeypatch):
+    # amendement 1 : pas d'avertissement sur un prix Alpaca (apres un split depuis le 10-K, le
+    # prix implicite, base d'actions du 10-K, n'est pas le cours cote)
+    from value_machine.providers.prices import alpaca, pit
+    _with_exchanges(monkeypatch, ["Nasdaq"])
+
+    async def bars(symbol, start, end):
+        return [pit.Bar(date(2025, 6, 27), 0.5)]
+    monkeypatch.setattr(alpaca, "fetch_bars", bars)
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30"})).structured_content
+    assert s["market_cap_source"] == "alpaca"
+    assert s["implied_price"] is not None and s["implied_price"] < 1
+    assert _BELOW not in s["warnings"]
+
+
+async def test_implied_price_user_price_below_one_dollar_warns(googl_offline, dgs10, monkeypatch):
+    # GOOGL est multi-classe (null en mode prix) : rapport reel calcule avec market_cap, puis
+    # etiquete "user_price" comme le ferait le chemin prix (cap = prix x actions du 10-K)
+    import dataclasses
+    from value_machine import pipeline
+    _with_exchanges(monkeypatch, ["Nasdaq"])
+    real = pipeline.valuation_report
+
+    async def as_user_price(ticker, *, as_of, missing_prices_ok, market_cap, price):
+        assert price == 0.5 and market_cap is None
+        s0 = await _shares(googl_offline)
+        r = await real(ticker, as_of=as_of, missing_prices_ok=missing_prices_ok,
+                       market_cap=price * s0, price=None)
+        return dataclasses.replace(r, market_cap_source="user_price")
+    monkeypatch.setattr(pipeline, "valuation_report", as_user_price)
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30", "price": 0.5})).structured_content
+    assert s["market_cap_source"] == "user_price"
+    assert s["implied_price"] == pytest.approx(0.5) and _BELOW in s["warnings"]
+
+
+async def test_implied_price_user_market_cap_at_070_warns(googl_offline, dgs10, monkeypatch):
+    _with_exchanges(monkeypatch, ["NYSE"])
+    s0 = await _shares(googl_offline)
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                     "market_cap": 0.70 * s0})).structured_content
+    assert s["market_cap_source"] == "user_market_cap"
+    assert s["implied_price"] == pytest.approx(0.70)
+    assert _BELOW in s["warnings"]
+
+
+def test_implied_price_pure():
+    from value_machine.mcp.tools_numbers import LISTING_MIN_PRICE_USD, implied_price
+    assert LISTING_MIN_PRICE_USD == 1.0
+    assert implied_price(100.0, 50.0) == 2.0
+    assert implied_price(None, 50.0) is None and implied_price(100.0, None) is None
+    assert implied_price(100.0, 0.0) is None and implied_price(100.0, -5.0) is None
+
+
+async def test_implied_price_profile_failure_still_returns_price(googl_offline, dgs10, monkeypatch):
+    async def boom(cik_padded):
+        raise RuntimeError("down")
+    monkeypatch.setattr(service, "_submissions", boom)
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30", "market_cap": 1})).structured_content
+    assert s["implied_price"] is not None and s["warnings"] == []
+
+
+# ------------------------------------------------------------------ regle rf (#11)
+
+def _fake_dgs10(monkeypatch, value):
+    async def obs(series, t):
+        return None if value is None else (value, date(2025, 6, 27))
+    monkeypatch.setattr(fred, "observation_before", obs)
+
+
+async def _rf_fields(monkeypatch, value):
+    _fake_dgs10(monkeypatch, value)
+    r = await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30"})
+    assert not r.is_error
+    return r.structured_content
+
+
+@pytest.mark.parametrize("value, rf, applied", [
+    (3.0, 0.04, True),        # DGS10 sous le plancher : le plancher s'applique
+    (4.5, 0.045, False),      # au-dessus : DGS10 seul
+    (4.0, 0.04, False),       # egalite : max egal, plancher non applique
+])
+async def test_rf_rule_and_floor_applied(googl_offline, monkeypatch, value, rf, applied):
+    s = await _rf_fields(monkeypatch, value)
+    assert s["rf"] == pytest.approx(rf)
+    assert s["rf_floor_applied"] is applied
+    assert "4%" in s["rf_rule"] and "DGS10" in s["rf_rule"]
+
+
+async def test_rf_floor_applied_none_when_dgs10_unknown(googl_offline, monkeypatch):
+    s = await _rf_fields(monkeypatch, None)
+    assert s["dgs10"] is None and s["rf_floor_applied"] is None
+    assert "4%" in s["rf_rule"]
+
+
+async def test_rf_rule_follows_rf_floor_constant(googl_offline, dgs10, monkeypatch):
+    from value_machine.quant import valuation
+    monkeypatch.setattr(valuation, "RF_FLOOR", 0.05)
+    r = await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30"})
+    s = r.structured_content
+    assert "5%" in s["rf_rule"] and "4%" not in s["rf_rule"]
+    assert s["rf_floor_applied"] is True            # DGS10 4.0 % < 5 %
+
+
+# ------------------------------------------------------------------ revue : history_note
+
+@pytest.fixture
+def history_conflict(monkeypatch, googl_offline):
+    """Conflit de balises dans un exercice de mediane seulement (plus de years + 1 demandes)."""
+    from value_machine import pipeline
+    from value_machine.quant import parser_xbrl as px
+    real = pipeline.f10.build_financials
+
+    def patched(cf, *, years, **kw):
+        if years > 10 + 1:
+            raise px.XbrlError("conflict: two values in one filing")
+        return real(cf, years=years, **kw)
+    monkeypatch.setattr(pipeline.f10, "build_financials", patched)
+
+
+@pytest.mark.parametrize("fmt", ["concise", "detailed"])
+async def test_financials_expose_history_note(history_conflict, fmt):
+    s = (await call("vm_financials", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                      "response_format": fmt})).structured_content
+    assert s["history_note"] == pipeline_history_note() and len(s["rows"]) == 10
+
+
+@pytest.mark.parametrize("fmt", ["concise", "detailed"])
+async def test_financials_history_note_null_without_conflict(googl_offline, fmt):
+    s = (await call("vm_financials", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                      "response_format": fmt})).structured_content
+    assert "history_note" in s and s["history_note"] is None
+
+
+async def test_valuation_exposes_history_note(history_conflict, dgs10):
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                     "market_cap": 2.0e12})).structured_content
+    assert s["history_note"] == pipeline_history_note()
+    assert s["oe0"]["value"] is not None
+
+
+def pipeline_history_note() -> str:
+    from value_machine import pipeline
+    return pipeline.HISTORY_NOTE

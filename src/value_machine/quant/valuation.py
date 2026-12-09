@@ -86,12 +86,14 @@ def epv(rows: Sequence[f10.FinancialYear], rf: float) -> EPV:
 
 # ------------------------------------------------------------------ Owner Earnings
 
-def owner_earnings_base(rows: Sequence[f10.FinancialYear]) -> Value:
-    """OE_0 = Owner_Earnings_Maint_Est du dernier exercice (REGISTER)."""
+def owner_earnings_base(rows: Sequence[f10.FinancialYear],
+                        history: Sequence[f10.FinancialYear] = ()) -> Value:
+    """OE_0 = Owner_Earnings_Maint_Est du dernier exercice (REGISTER). ``history`` : exercices
+    anterieurs, pour la mediane CapEx 10 ans seulement."""
     ordered = sorted(rows, key=lambda r: r.fiscal_year_end)
     if not ordered:
         return Value(None, "no_rows")
-    oe = bm.owner_earnings_maint_est(ordered)[ordered[-1].fiscal_year_end]
+    oe = bm.owner_earnings_maint_est([*history, *ordered])[ordered[-1].fiscal_year_end]
     return Value(oe, None if oe is not None else "missing_input")
 
 

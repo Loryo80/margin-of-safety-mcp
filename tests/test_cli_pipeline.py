@@ -537,3 +537,104 @@ def test_pipeline_does_not_duplicate_a_conflict_already_recorded_at_build(monkey
     _inst(monkeypatch, [])
     asyncio.run(pipeline.amendment5_from_instance(cf, 1, row))
     assert row.conflicts == ("total_liabilities",)
+
+
+# ------------------------------------------------------------------ correctif #1 : mediane 10 ans
+
+async def test_oe_of_last_year_does_not_depend_on_years(offline):
+    r3 = await pipeline.company_report("googl", years=3)
+    r10 = await pipeline.company_report("googl", years=10)
+    last = r10.rows[-1].fiscal_year_end
+    assert r3.rows[-1].fiscal_year_end == last
+    assert r3.buffett.by_year[last].owner_earnings_maint_est is not None
+    assert r3.buffett.by_year[last].owner_earnings_maint_est == r10.buffett.by_year[last].owner_earnings_maint_est
+
+
+async def test_oe_first_displayed_year_uses_ten_year_median(offline):
+    from value_machine.quant import buffett_metrics as bm
+    from value_machine.quant import financials_10y as f10
+    cf = await pipeline.company_facts("0001652044")
+    r3 = await pipeline.company_report("googl", years=3)
+    first = r3.rows[0].fiscal_year_end
+    full = f10.build_financials(cf, years=12)
+    ten = [r for r in full if r.fiscal_year_end <= first][-10:]
+    assert len(ten) == 10 and ten[-1].fiscal_year_end == first
+    expected = bm.owner_earnings_maint_est(ten)[first]
+    assert expected is not None
+    assert r3.buffett.by_year[first].owner_earnings_maint_est == expected
+
+
+async def test_capex_surge_known_with_three_years(offline):
+    rep = await pipeline.company_report("googl", years=3)
+    assert rep.flags["capex_surge"].status != "unknown"
+
+
+async def test_valuation_oe0_same_for_any_years(offline, monkeypatch):
+    from value_machine.providers.fred import service as fred
+
+    async def obs(series, t):
+        return (4.0, date(2025, 6, 27))
+    monkeypatch.setattr(fred, "observation_before", obs)
+    v3 = await pipeline.valuation_report("GOOGL", years=3, market_cap=2.0e12)
+    v10 = await pipeline.valuation_report("GOOGL", years=10, market_cap=2.0e12)
+    assert v3.oe0.value is not None and v3.oe0.value == v10.oe0.value
+
+
+async def test_history_reads_no_instance(offline):
+    """Aucune instance XBRL pour les annees de seule mediane : au plus years + 1 depots."""
+    rep = await pipeline.company_report("googl", years=3)
+    accessions = set(offline.get("instances", []))
+    assert len(rep.history) > 0
+    assert len(accessions) <= 3 + 1
+    # l'exercice d'ouverture (dernier de history) peut etre lu ; les autres jamais
+    assert not (accessions & {r.original.accession for r in rep.history[:-1] if r.original})
+
+
+async def test_displayed_rows_unchanged_by_history_depth(offline):
+    from value_machine.quant import financials_10y as f10
+    cf = await pipeline.company_facts("0001652044")
+    rep = await pipeline.company_report("googl", years=10)
+    ref = f10.build_financials(cf, years=11)[-10:]
+    assert [r.fiscal_year_end for r in rep.rows] == [r.fiscal_year_end for r in ref]
+    assert [r.original_filing_date for r in rep.rows] == [r.original_filing_date for r in ref]
+    for a, b in zip(rep.rows, ref, strict=True):
+        for k, v in b.values.items():
+            assert a.values[k] == v or (a.values[k] is None and v is None)
+
+
+# ------------------------------------------------------------------ revue : conflit dans l'historique de mediane
+
+def _conflict_in_history(monkeypatch, message: str):
+    """``build_financials`` leve ``XbrlError(message)`` des que plus de years + 1 exercices sont demandes."""
+    from value_machine.quant import financials_10y as f10
+    real = f10.build_financials
+    calls: list[int] = []
+
+    def patched(cf, *, years, **kw):
+        calls.append(years)
+        if years > 3 + 1:
+            raise px.XbrlError(message)
+        return real(cf, years=years, **kw)
+    monkeypatch.setattr(pipeline.f10, "build_financials", patched)
+    return calls
+
+
+async def test_history_conflict_falls_back_to_the_opening_year_with_a_note(offline, monkeypatch):
+    calls = _conflict_in_history(monkeypatch, "conflict: two values for EBIT in one filing")
+    rep = await pipeline.company_report("googl", years=3)
+    assert calls == [3 + pipeline.MEDIAN_HISTORY_EXTRA + 1, 3 + 1]
+    assert [r.fiscal_year_end.year for r in rep.rows] == [2023, 2024, 2025]
+    assert len(rep.history) == 1 and rep.history[0].fiscal_year_end.year == 2022
+    assert rep.history_note is not None and "conflicting XBRL values" in rep.history_note
+    assert rep.history_note.isascii()
+
+
+async def test_history_without_conflict_has_no_note(offline):
+    rep = await pipeline.company_report("googl", years=3)
+    assert rep.history_note is None and len(rep.history) > 1
+
+
+async def test_history_non_conflict_xbrl_error_still_raises(offline, monkeypatch):
+    _conflict_in_history(monkeypatch, "missing: no revenue tag")
+    with pytest.raises(px.XbrlError, match="missing"):
+        await pipeline.company_report("googl", years=3)

@@ -134,6 +134,21 @@ def test_no_revenue_is_an_error():
         f10.build_financials(cf)
 
 
+def test_no_revenue_before_first_filing_names_the_first_filing_date(googl):
+    first = min(f.filed for units in googl.facts.values() for fl in units.values() for f in fl)
+    with pytest.raises(px.XbrlError) as exc:
+        f10.build_financials(googl, as_of=first.replace(year=first.year - 1))
+    msg = str(exc.value)
+    assert "no annual revenue filed on or before" in msg
+    assert f"its first XBRL filing is dated {first.isoformat()}" in msg
+
+
+def test_no_revenue_without_as_of_keeps_a_sensible_message():
+    cf = px.load_company_facts({"facts": {"us-gaap": {}}})
+    with pytest.raises(px.XbrlError, match="no annual revenue"):
+        f10.build_financials(cf)
+
+
 # ------------------------------------------------------------------ cas synthetiques (panel portefeuille)
 
 def _cf(tags: dict[str, list[tuple]]) -> px.CompanyFacts:
@@ -194,8 +209,9 @@ def test_ifrs_filer_gets_an_explicit_error():
     cf = px.load_company_facts({"cik": 1, "entityName": "T", "facts": {"ifrs-full": {"Revenue": {"units": {
         "TWD": [{"val": 1, "end": "2024-12-31", "start": "2024-01-01", "filed": "2025-04-17",
                  "form": "20-F", "accn": "a"}]}}}}})
-    with pytest.raises(px.XbrlError, match="IFRS"):
+    with pytest.raises(px.XbrlError, match="IFRS") as exc:
         f10.build_financials(cf)
+    assert str(exc.value) == "'T' files in IFRS (ifrs-full); only us-gaap filers are supported"
 
 
 def test_excess_cash_falls_back_to_the_printed_subtotal():

@@ -5,7 +5,7 @@ unit/path traps that would otherwise be invisible.
 from __future__ import annotations
 
 import json
-from datetime import date
+from datetime import date, timedelta
 
 import pytest
 
@@ -132,7 +132,7 @@ async def test_truncation_is_reported_never_silent(patched_fetch, routes):
     assert result["filings_matched"] == 2
     assert result["filings_examined"] == 1
     assert result["truncated"] is True
-    assert "NOT examined" in result["truncation_note"]
+    assert "not examined" in result["truncation_note"]
 
 
 async def test_an_untruncated_sweep_says_so(patched_fetch, routes):
@@ -141,6 +141,78 @@ async def test_an_untruncated_sweep_says_so(patched_fetch, routes):
     result = await service.insider_transactions("NVDA", months=3)
     assert result["truncated"] is False
     assert "truncation_note" not in result
+
+
+def _many_form4_routes(fixture, n, files=()):
+    """A submissions index with `n` Form 4s filed one per day, newest 2026-07-24; ``files``
+    non vide = SEC pagine l'historique (older_filings_available)."""
+    days = [date(2026, 7, 24) - timedelta(days=i) for i in range(n)]
+    index = {
+        "cik": 1045810, "name": "NVIDIA CORP", "tickers": ["NVDA"],
+        "filings": {"recent": {
+            "accessionNumber": [f"0001045810-26-{900 + i:06d}" for i in range(n)],
+            "filingDate": [d.isoformat() for d in days],
+            "reportDate": [d.isoformat() for d in days],
+            "form": ["4"] * n,
+            "primaryDocument": [f"xslF345X03/synth-f4_{i}.xml" for i in range(n)],
+            "primaryDocDescription": ["FORM 4"] * n,
+            "items": [""] * n,
+            "size": [8000] * n,
+        }, "files": list(files)},
+    }
+    return days, {
+        "company_tickers.json": fixture("company_tickers.json"),
+        "submissions/CIK0001045810.json": json.dumps(index),
+        "synth-f4_": fixture("form4.xml"),
+    }
+
+
+async def test_truncation_note_uses_real_counts_and_no_phantom_parameter(patched_fetch, fixture):
+    """Finding #8: the note advised `max_filings`, which vm_insiders does not expose;
+    `covered_since` says how far back the slice actually reaches."""
+    days, routes_ = _many_form4_routes(fixture, 45)
+    patched_fetch(routes_)
+    result = await service.insider_transactions("NVDA", months=3)
+    assert result["filings_matched"] == 45 and result["filings_examined"] == 40
+    assert result["truncated"] is True
+    assert result["covered_since"] == days[39].isoformat()
+    assert "max_filings" not in result["truncation_note"]
+    assert result["truncation_note"] == (
+        "45 Form 4 filings matched but only the 40 most recent were read; older "
+        "transactions in this window were not examined. Narrow months for a complete picture."
+    )
+
+
+async def test_covered_since_when_sec_recent_slice_cuts_the_window(patched_fetch, fixture):
+    """Revue : la page recente de SEC s'arrete au 2026-07-15, a l'interieur de la fenetre de
+    3 mois ; covered_since le dit meme sans troncature par max_filings."""
+    days, routes_ = _many_form4_routes(fixture, 10, files=[{"name": "CIK0001045810-submissions-001.json"}])
+    patched_fetch(routes_)
+    result = await service.insider_transactions("NVDA", months=3)
+    assert result["truncated"] is False and result["older_filings_available"] is True
+    assert result["covered_since"] == days[-1].isoformat() == "2026-07-15"
+
+
+async def test_covered_since_null_when_sec_slice_reaches_past_the_window(patched_fetch, fixture):
+    _, routes_ = _many_form4_routes(fixture, 10, files=[{"name": "CIK0001045810-submissions-001.json"}])
+    patched_fetch(routes_)
+    result = await service.insider_transactions("NVDA", months=0.1)    # depuis le 2026-07-22
+    assert result["older_filings_available"] is True and result["truncated"] is False
+    assert result["covered_since"] is None
+
+
+async def test_covered_since_is_null_when_not_truncated(patched_fetch, routes):
+    # revue : la page recente NVDA (fixture) remonte au 2026-05-28 et SEC a des pages
+    # anciennes ; une fenetre de 1 mois (depuis le 2026-06-24) est donc lue en entier.
+    patched_fetch(routes)
+    result = await service.insider_transactions("NVDA", months=1)
+    assert "covered_since" in result and result["covered_since"] is None
+
+
+async def test_nvda_three_months_is_cut_by_the_sec_recent_slice(patched_fetch, routes):
+    patched_fetch(routes)
+    result = await service.insider_transactions("NVDA", months=3)
+    assert result["truncated"] is False and result["covered_since"] == "2026-05-28"
 
 
 async def test_one_unreadable_filing_is_counted_not_swallowed(patched_fetch, fixture):

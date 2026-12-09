@@ -7,6 +7,7 @@ Une surcouche par contexte (contextvar, donc propre a chaque tache asyncio) l'em
 from __future__ import annotations
 
 import os
+import re
 from collections.abc import Iterator, Mapping
 from contextlib import contextmanager
 from contextvars import ContextVar
@@ -16,11 +17,15 @@ ENV_NAMES: tuple[str, ...] = ("SEC_USER_AGENT", "FRED_API_KEY", "ALPACA_API_KEY"
 _overlay: ContextVar[Mapping[str, str] | None] = ContextVar("vm_credentials_overlay", default=None)
 
 
-def _clean(raw: str | None) -> str:
+_PLACEHOLDER = re.compile(r"\$\{[^}]*\}")
+
+
+def clean(raw: str | None) -> str:
     """Valeur sans espaces ; vide si absente ou si placeholder ``${...}`` non remplace par l'hote
-    (extension Claude Desktop .mcpb : champ facultatif laisse vide)."""
+    (extension Claude Desktop .mcpb : champ facultatif laisse vide). Seule la forme COMPLETE
+    (toute la valeur) est un placeholder : ``${abc`` ou ``${x}suffix`` restent des valeurs."""
     value = (raw or "").strip()
-    return "" if value.startswith("${") else value
+    return "" if _PLACEHOLDER.fullmatch(value) else value
 
 
 def lookup(name: str) -> str | None:
@@ -29,7 +34,7 @@ def lookup(name: str) -> str | None:
         raise KeyError(name)
     overlay = _overlay.get()
     raw = overlay[name] if overlay is not None and name in overlay else os.environ.get(name)
-    return _clean(raw) or None
+    return clean(raw) or None
 
 
 @contextmanager
@@ -53,7 +58,7 @@ def secret_values() -> list[str]:
     overlay = _overlay.get() or {}
     for name in ENV_NAMES:
         for raw in (overlay.get(name), os.environ.get(name)):
-            value = _clean(raw)
+            value = clean(raw)
             if value and value not in found:
                 found.append(value)
     return found

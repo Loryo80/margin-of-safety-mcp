@@ -187,13 +187,19 @@ def buffett_report(
     rows: Sequence[f10.FinancialYear],
     *,
     opening: f10.FinancialYear | None = None,
+    history: Sequence[f10.FinancialYear] = (),
     debt_of: DebtOf = default_debt,
 ) -> BuffettReport:
     """Metriques sur la fenetre ``rows``. ``opening`` = exercice precedant la fenetre,
-    utilise SEULEMENT comme bilan d'ouverture du premier ROIC (et pour la mediane
-    CapEx du premier Owner Earnings) ; il n'entre dans aucun resume."""
+    utilise comme bilan d'ouverture du premier ROIC ; il n'entre dans aucun resume.
+    ``history`` = exercices anterieurs a ``rows`` (opening compris), qui ne servent qu'a la
+    mediane CapEx des Owner Earnings (REGISTER : mediane 10 ans). Sans ``history``, ``opening``
+    seul complete la mediane."""
     ordered = sorted(rows, key=lambda r: r.fiscal_year_end)
-    oe = owner_earnings_maint_est(([opening] if opening is not None else []) + ordered)
+    earlier = list(history)
+    if opening is not None and all(h.fiscal_year_end != opening.fiscal_year_end for h in earlier):
+        earlier.append(opening)
+    oe = owner_earnings_maint_est([*earlier, *ordered])
     by_year = {
         r.fiscal_year_end: YearMetrics(
             roic_total(r, prev, debt_of=debt_of), roic_ex_cash(r, prev, debt_of=debt_of),

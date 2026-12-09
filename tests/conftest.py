@@ -5,8 +5,11 @@ import pytest
 
 
 @pytest.fixture(autouse=True)
-def _no_disk_http_cache(monkeypatch):
+def _no_disk_http_cache(monkeypatch, tmp_path):
     monkeypatch.setenv("VALUE_MACHINE_DISK_CACHE", "0")
+    # Cache disque (prix, instances, textes) isole par test : un fichier ecrit dans data/cache
+    # par une autre session ne doit pas changer un resultat de test.
+    monkeypatch.setenv("VALUE_MACHINE_CACHE", str(tmp_path / "vm-cache"))
 
 
 @pytest.fixture(autouse=True)

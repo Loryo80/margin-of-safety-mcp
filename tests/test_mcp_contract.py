@@ -189,3 +189,45 @@ async def test_no_tool_error_contains_secrets(monkeypatch, services_offline):
                 assert r.is_error, name
                 for secret in FAKE_SECRETS.values():
                     assert secret not in r.content[0].text, (name, secret)
+
+
+async def test_vm_passages_description_states_proxy_rule():
+    async with Client(build_server()) as c:
+        tools = {t.name: t for t in (await c.list_tools()).tools}
+    assert ("first DEF 14A proxy filed after that 10-K and on or before as_of"
+            in " ".join(tools["vm_passages"].description.split()))
+
+
+async def _descriptions() -> dict[str, str]:
+    async with Client(build_server()) as c:
+        return {t.name: " ".join(t.description.split()) for t in (await c.list_tools()).tools}
+
+
+async def test_vm_passages_description_states_word_boundary_pages():
+    d = (await _descriptions())["vm_passages"]
+    assert "Pages of about 40,000 characters, cut at a word boundary" in d
+
+
+async def test_vm_holdings_13f_description_states_changes_rule():
+    d = (await _descriptions())["vm_holdings_13f"]
+    assert "changes compares the two most recent quarters" in d
+    assert "Amendments (13F-HR/A) are merged" in d
+
+
+async def test_vm_macro_description_states_default_groups_and_no_point_in_time():
+    d = (await _descriptions())["vm_macro"]
+    assert "groups empty or omitted = the three public groups (rates, inflation, employment)" in d
+    assert "No as_of: FRED serves revised data, so these figures are not point in time." in d
+
+
+async def test_vm_macro_description_states_span_fields():
+    d = (await _descriptions())["vm_macro"]
+    assert "span_mismatch: true when the dates actually compared are more than 7 days off" in d
+    assert "actual_span_days" in d
+
+
+async def test_vm_valuation_description_states_up_to_10_years_and_warning_scope():
+    d = (await _descriptions())["vm_valuation"]
+    assert "over up to 10 fiscal years ending that year" in d
+    assert "only when you gave market_cap or price" in d and "never for Alpaca prices" in d
+    assert "on the last 10-K's share basis" in d

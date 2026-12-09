@@ -77,6 +77,13 @@ _CHANGE_WINDOWS: dict[str, int] = {"1w": 7, "1m": 30, "3m": 91, "1y": 365}
 # fine), and tight enough to catch a monthly series being asked for a weekly change.
 _SPAN_TOLERANCE = 0.5
 
+# Beyond this many days of gap between the span actually measured and the requested
+# window, a change that IS reported (inside the refusal tolerance) carries
+# `span_mismatch: true`, so a reader sees that a "1y" number spans e.g. 395 days.
+# A display constant, not a measurement parameter: it flags, never refuses, and changes no
+# number. Frozen as of 0.1.2 in docs/REGISTER.md, "Serveur MCP 0.1.2 - constantes d'affichage".
+_SPAN_MISMATCH_DAYS = 7
+
 # How old the latest observation may be before it is suspicious, BY FREQUENCY.
 #
 # These allowances have to cover TWO lags stacked on top of each other, and missing
@@ -306,6 +313,7 @@ def _changes(rows: list[dict[str, Any]]) -> dict[str, Any]:
             # because the series is monthly is a wrong number that reads as right,
             # and this field is the only thing that reveals it.
             "actual_span_days": actual_span,
+            "span_mismatch": abs(actual_span - days) > _SPAN_MISMATCH_DAYS,
         }
         out[label] = entry
     return out

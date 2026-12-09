@@ -107,9 +107,10 @@ def _capex_intensity(r: f10.FinancialYear) -> float | None:
     return r["capex"] / r["revenue"]
 
 
-def capex_surge(rows: Sequence[f10.FinancialYear]) -> Flag:
-    ordered = _ordered(rows)
-    last = ordered[-1]
+def capex_surge(rows: Sequence[f10.FinancialYear], history: Sequence[f10.FinancialYear] = ()) -> Flag:
+    """``history`` : exercices anterieurs a ``rows`` ; ils fournissent les annees de comparaison."""
+    ordered = _ordered([*history, *rows])
+    last = _ordered(rows)[-1]
     current = _capex_intensity(last)
     prior = [v for r in ordered
              if 1 <= bm.fiscal_years_between(r.fiscal_year_end, last.fiscal_year_end) <= CAPEX_SURGE_LOOKBACK_YEARS
@@ -194,15 +195,27 @@ def regulatory_8k(
     return out[0], out[1]
 
 
+# ASC 842 : date d'entree en vigueur pour les societes cotees (exercices OUVERTS apres le
+# 15 decembre 2018). Date d'une norme, pas un seuil de mesure : pas d'entree REGISTER.
+ASC842_EFFECTIVE = date(2018, 12, 15)
+LEASE_DETAIL = ("operating lease liabilities on the balance sheet; excludes leases not yet commenced "
+                "and purchase commitments (excluded from debt)")
+PRE_ASC842_SUFFIX = "; pre_asc842_possible: the standard may not have applied to this fiscal year"
+
+
 def lease_commitments(rows: Sequence[f10.FinancialYear]) -> Flag:
-    v = _ordered(rows)[-1]["operating_lease_liabilities"]
-    return Flag("operating_lease_commitments", "info" if v is not None else "unknown", v, None,
-                "operating lease liabilities (excluded from debt, see REGISTER)")
+    last = _ordered(rows)[-1]
+    v = last["operating_lease_liabilities"]
+    detail = LEASE_DETAIL
+    if v == 0 and last.fiscal_year_end - timedelta(days=364) <= ASC842_EFFECTIVE:
+        detail += PRE_ASC842_SUFFIX
+    return Flag("operating_lease_commitments", "info" if v is not None else "unknown", v, None, detail)
 
 
 def red_flags(
     rows: Sequence[f10.FinancialYear],
     *,
+    history: Sequence[f10.FinancialYear] = (),
     filings: Sequence[Mapping] | None = None,
     filings_history_complete: bool = False,
     filings_until: date | None = None,
@@ -217,7 +230,7 @@ def red_flags(
     end = filings_until or (last.original_filing_date if "revenue" in last.sources else last.fiscal_year_end)
     auditor, non_reliance = regulatory_8k(filings, start, end, history_complete=filings_history_complete)
     flags = (
-        net_dilution(ordered), debt_payback(ordered), capex_surge(ordered), rd_intensive(ordered),
+        net_dilution(ordered), debt_payback(ordered), capex_surge(ordered, history), rd_intensive(ordered),
         ebit_discontinuity(ordered), low_current_ratio(ordered), debt_exceeds_ncav(ordered),
         auditor, non_reliance, lease_commitments(ordered),
     )

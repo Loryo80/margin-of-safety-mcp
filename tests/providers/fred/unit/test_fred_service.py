@@ -353,3 +353,33 @@ async def test_selftest_says_which_path_it_proved(patched_fetch, fixture):
     result = await service.selftest()
     assert result["source"]["path"] == "fredgraph-csv"
     assert "says nothing about whether a key would work" in result["means"]
+
+
+# ------------------------------------------------- span_mismatch (Correctif #13)
+
+def _span_rows(span_days):
+    from datetime import timedelta
+    latest = date(2026, 7, 15)
+    return _rows([((latest - timedelta(days=span_days)).isoformat(), 4.00), (latest.isoformat(), 4.50)])
+
+
+def test_monthly_cpi_with_a_missing_month_flags_span_mismatch():
+    """CPI-like monthly series: October 2025 is missing around the target, so the 1y
+    comparison spans 395 days (2025-09-01 -> 2026-10-01)."""
+    rows = _rows([("2025-09-01", 300.0), ("2025-12-01", 302.0), ("2026-03-01", 305.0),
+                  ("2026-06-01", 308.0), ("2026-09-01", 311.0), ("2026-10-01", 312.0)])
+    entry = service._changes(rows)["1y"]
+    assert entry["actual_span_days"] == 395
+    assert entry["span_mismatch"] is True
+
+
+def test_a_regular_monthly_series_does_not_flag_span_mismatch():
+    for span in (365, 366):
+        assert service._changes(_span_rows(span))["1y"]["span_mismatch"] is False
+
+
+def test_span_mismatch_boundary_is_seven_days_off():
+    assert service._changes(_span_rows(372))["1y"]["span_mismatch"] is False
+    assert service._changes(_span_rows(358))["1y"]["span_mismatch"] is False
+    assert service._changes(_span_rows(373))["1y"]["span_mismatch"] is True
+    assert service._changes(_span_rows(357))["1y"]["span_mismatch"] is True

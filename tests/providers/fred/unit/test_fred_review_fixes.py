@@ -334,3 +334,46 @@ def test_a_key_already_in_the_environment_latches_without_needing_a_file(monkeyp
 
     assert _REAL_API_KEY() == "from-the-environment"
     assert provider._DOTENV_LOADED is True
+
+
+def test_a_raw_placeholder_in_the_environment_does_not_latch_the_dotenv(monkeypatch, tmp_path):
+    """Claude Desktop passes "${user_config.fred_api_key}" when the field is empty: that is
+    not a key, so the repo-root `.env` must still be read and the key resolve from it."""
+    dotenv = tmp_path / ".env"
+    dotenv.write_text("FRED_API_KEY=dummy-key-for-test\n", encoding="utf-8")
+    monkeypatch.setattr(provider, "_find_dotenv", lambda: dotenv)
+    _reset_latch(monkeypatch, env_key="${user_config.fred_api_key}")
+    # load_dotenv(override=False) keeps any env value, so the placeholder must be dropped
+    # by the resolver for the key to come from the file.
+    assert _REAL_API_KEY() == "dummy-key-for-test"
+    assert provider._DOTENV_LOADED is True
+
+
+def test_a_raw_placeholder_alone_leaves_the_latch_open(monkeypatch):
+    monkeypatch.setattr(provider, "_find_dotenv", lambda: None)
+    _reset_latch(monkeypatch, env_key="${user_config.fred_api_key}")
+    assert _REAL_API_KEY() is None
+    assert provider._DOTENV_LOADED is False
+
+
+def test_raw_placeholders_of_every_credential_give_way_to_the_dotenv(monkeypatch, tmp_path):
+    """Revue : un placeholder brut dans SEC_USER_AGENT ou les cles Alpaca bloquait aussi la
+    valeur du `.env` (load_dotenv(override=False)). Tous les ENV_NAMES sont concernes ; une
+    vraie valeur de l'environnement reste prioritaire. Valeurs factices uniquement."""
+    from value_machine import credentials
+
+    dotenv = tmp_path / ".env"
+    dotenv.write_text(
+        "FRED_API_KEY=dummy-fred\nSEC_USER_AGENT=ValueMachineTests research (tests@value-machine.invalid)\n"
+        "ALPACA_API_KEY=dummy-alpaca-key\nALPACA_SECRET_KEY=dummy-alpaca-secret\n",
+        encoding="utf-8")
+    monkeypatch.setattr(provider, "_find_dotenv", lambda: dotenv)
+    _reset_latch(monkeypatch, env_key="${user_config.fred_api_key}")
+    monkeypatch.setenv("SEC_USER_AGENT", "${user_config.sec_user_agent}")
+    monkeypatch.setenv("ALPACA_API_KEY", "  ${user_config.alpaca_api_key}  ")
+    monkeypatch.setenv("ALPACA_SECRET_KEY", "real-env-secret")       # vraie valeur : gardee
+
+    assert _REAL_API_KEY() == "dummy-fred"
+    assert credentials.lookup("SEC_USER_AGENT") == "ValueMachineTests research (tests@value-machine.invalid)"
+    assert credentials.lookup("ALPACA_API_KEY") == "dummy-alpaca-key"
+    assert credentials.lookup("ALPACA_SECRET_KEY") == "real-env-secret"

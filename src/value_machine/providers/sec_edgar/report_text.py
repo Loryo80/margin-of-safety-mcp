@@ -13,12 +13,12 @@ from __future__ import annotations
 
 import gzip
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from pathlib import Path
 
 from value_machine import disk_cache
 
-from . import parsers, provider, sections
+from . import history, parsers, provider, sections
 from .errors import EdgarError, ErrorCode
 from .instance import cache_dir
 from .service import _archive_dir, _parse_iso_date, _submissions, resolve_ticker
@@ -26,6 +26,7 @@ from .service import _archive_dir, _parse_iso_date, _submissions, resolve_ticker
 TEXT_VERSION = 1
 TEN_K_FORMS = frozenset({"10-K"})
 PROXY_FORMS = frozenset({"DEF 14A"})
+TEN_K_LOOKBACK_DAYS = 730      # fenetre relue dans les pages anciennes si la page recente n'a pas de 10-K
 
 
 @dataclass(frozen=True)
@@ -101,11 +102,20 @@ async def report_sections(ticker: str, as_of: date, items: tuple[str, ...] = ("1
     identity = await resolve_ticker(ticker)
     subs = await _submissions(identity["cik_padded"])
     cik = identity["cik"]
-    k, p = select_documents(subs["filings"], as_of)
+    filings = subs["filings"]
+    k, p = select_documents(filings, as_of)
+    since = as_of - timedelta(days=TEN_K_LOOKBACK_DAYS)
+    read_older = k is None and bool(subs.get("older_files"))
+    if read_older:
+        older = await history.filing_history(identity["cik_padded"], since)
+        merged = {f["accession"]: f for f in (*filings, *older.filings)}
+        k, p = select_documents(list(merged.values()), as_of)
     if k is None:
+        # la fenetre n'est nommee que si les pages anciennes ont ete relues
+        window = f"between {since} and {as_of}" if read_older else f"on or before {as_of}"
         raise EdgarError(ErrorCode.NO_RESULTS,
-                         f"{identity['ticker']} : aucun 10-K depose <= {as_of} dans l'index recent "
-                         "(10-K/A, 10-KT, 20-F, 40-F hors perimetre Phase 3).")
+                         f"{identity['ticker']}: no 10-K filed {window} "
+                         "(10-K/A, 10-KT, 20-F and 40-F are not read).")
     ten_k = _doc(cik, k)
     k_text = await document_text(cik, ten_k)
     cuts = {item: sections.cut_item(k_text, item) for item in items}

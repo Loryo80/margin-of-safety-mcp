@@ -24,7 +24,7 @@ from datetime import date
 
 import pytest
 
-from value_machine.providers.sec_edgar import service
+from value_machine.providers.sec_edgar import parsers, service
 
 
 @pytest.fixture(autouse=True)
@@ -399,6 +399,9 @@ async def test_an_unreadable_quarter_degrades_instead_of_crashing(patched_fetch)
         "the degradation path must be REACHABLE — it is the whole point of the branch"
     )
     assert "This is not 'no changes'" in result["changes"]["reason"]
+    assert result["changes"]["reason"].startswith(
+        "one of the two most recent quarters could not be rebuilt (an information table or an "
+        "amendment cover page could not be read, or an amendment has no original)")
 
 
 async def test_the_internal_all_positions_key_never_reaches_the_wire(patched_fetch):
@@ -684,3 +687,177 @@ async def test_concise_still_caps_at_25(patched_fetch, routes, monkeypatch):
     assert result["transactions_shown"] == min(25, result["transactions_total"]), (
         "`concise` must keep its own 25-row bound — it must not inherit the detailed cap"
     )
+
+
+# ------------------ 13F amendments merged into their quarter (stress test 0.1.1, #4)
+#
+# REGRESSION, all of them: before this fix `institution_holdings` took the N most
+# recent FILINGS (13F-HR and 13F-HR/A alike, ordered by filing date), so a 1-line
+# NEW HOLDINGS amendment of Q2 filed the same day as Q3 became "the prior quarter"
+# and `changes` reported every Q3 position as new / every Q2 one as exited.
+
+_Q3, _Q2, _Q1 = "2025-09-30", "2025-06-30", "2025-03-31"
+
+
+def _submissions_13f(rows: list[tuple[str, str, str, str]]) -> str:
+    """rows: (form, accession, filing_date, report_date), any order."""
+    import json as _json
+
+    return _json.dumps({"cik": 1234567, "name": "ACME CAPITAL", "filings": {"recent": {
+        "form": [r[0] for r in rows],
+        "accessionNumber": [r[1] for r in rows],
+        "filingDate": [r[2] for r in rows],
+        "reportDate": [r[3] for r in rows],
+        "primaryDocument": ["primary_doc.xml"] * len(rows),
+    }, "files": []}})
+
+
+def _cover(*, amendment: bool, amendment_type: str | None = None,
+           report_type: str = "13F HOLDINGS REPORT") -> str:
+    info = (f"<amendmentInfo><amendmentType>{amendment_type}</amendmentType></amendmentInfo>"
+            if amendment_type else "")
+    return ('<?xml version="1.0"?><edgarSubmission xmlns="http://www.sec.gov/edgar/thirteenffiler">'
+            "<headerData><submissionType>13F-HR</submissionType></headerData>"
+            f"<formData><coverPage><reportCalendarOrQuarter>06-30-2025</reportCalendarOrQuarter>"
+            f"<isAmendment>{'true' if amendment else 'false'}</isAmendment>{info}"
+            f"<reportType>{report_type}</reportType></coverPage></formData></edgarSubmission>")
+
+
+# Accessions (dash-stripped in archive paths): 4 = Q3 original, 3 = Q2 amendment,
+# 2 = Q2 original, 1 = Q1 original.
+_ACC = {n: f"0001234567-25-00000{n}" for n in (1, 2, 3, 4)}
+
+
+def _dir(n: int) -> str:
+    return f"00012345672500000{n}/"
+
+
+def _amended_routes(amendment_type: str | None, *, original_q2: bool = True) -> dict[str, str]:
+    rows = [
+        ("13F-HR", _ACC[4], "2025-11-14", _Q3),
+        ("13F-HR/A", _ACC[3], "2025-11-14", _Q2),
+        ("13F-HR", _ACC[1], "2025-05-15", _Q1),
+    ]
+    if original_q2:
+        rows.insert(2, ("13F-HR", _ACC[2], "2025-08-14", _Q2))
+    routes = {
+        "submissions/CIK0001234567.json": _submissions_13f(rows),
+        _dir(3) + "primary_doc.xml": _cover(amendment=True, amendment_type=amendment_type),
+    }
+    tables = {
+        4: _infotable(("ALPHA", "000000001", 3_000_000, 30), ("BETA", "000000002", 2_000_000, 20),
+                      ("GAMMA", "000000003", 1_000_000, 10)),
+        3: _infotable(("GAMMA", "000000003", 900_000, 9)),
+        2: _infotable(("ALPHA", "000000001", 2_500_000, 25), ("BETA", "000000002", 2_000_000, 20)),
+        1: _infotable(("ALPHA", "000000001", 2_000_000, 20)),
+    }
+    for n, table in tables.items():
+        routes[_dir(n) + "index.json"] = _IDX
+        routes[_dir(n) + "form13fInfoTable.xml"] = table
+    return routes
+
+
+async def test_amendment_is_merged_into_its_quarter_not_counted_as_one(patched_fetch):
+    patched_fetch(_amended_routes("NEW HOLDINGS"))
+    result = await service.institution_holdings("1234567", quarters=2)
+
+    assert [p["report_date"] for p in result["periods"]] == [_Q3, _Q2]
+    q2 = result["periods"][1]
+    assert "error" not in q2
+    assert {p["cusip"] for p in q2["positions"]} == {"000000001", "000000002", "000000003"}
+    assert q2["accession"] == _ACC[2] and q2["filing_date"] == "2025-08-14", (
+        "the period keeps the ORIGINAL's accession and filing date"
+    )
+    assert [f["accession"] for f in q2["filings"]] == [_ACC[2], _ACC[3]], "filing order"
+    assert len(q2["filings"]) == 2
+    assert q2["filings"][1]["amendment_type"] == "NEW HOLDINGS"
+    assert q2["filings"][1]["form"] == "13F-HR/A"
+    assert q2["filings"][0]["amendment_type"] is None
+    assert "2025-11-14" in q2["amendments_note"]
+    assert "amendments_note" not in result["periods"][0]
+
+
+async def test_changes_compare_full_quarters(patched_fetch):
+    patched_fetch(_amended_routes("NEW HOLDINGS"))
+    result = await service.institution_holdings("1234567", quarters=2)
+    changes = result["changes"]
+
+    assert changes["compared"] == {"current": _Q3, "prior": _Q2}
+    exited = {p["cusip"] for p in changes["exited_positions"]}
+    assert "000000001" not in exited and "000000002" not in exited
+    assert changes["counts"] == {"new": 0, "exited": 0, "increased": 2, "reduced": 0}
+
+
+async def test_quarters_counts_distinct_report_dates(patched_fetch):
+    patched_fetch(_amended_routes("NEW HOLDINGS"))
+    result = await service.institution_holdings("1234567", quarters=3)
+    assert [p["report_date"] for p in result["periods"]] == [_Q3, _Q2, _Q1]
+    assert result["quarters_returned"] == 3
+
+
+async def test_restatement_replaces_quarter(patched_fetch):
+    patched_fetch(_amended_routes("RESTATEMENT"))
+    result = await service.institution_holdings("1234567", quarters=2)
+    q2 = result["periods"][1]
+    assert [p["cusip"] for p in q2["positions"]] == ["000000003"]
+    assert q2["positions"][0]["shares"] == 9
+    assert q2["filings"][1]["amendment_type"] == "RESTATEMENT"
+
+
+async def test_unreadable_amendment_cover_degrades(patched_fetch):
+    patched_fetch(_amended_routes(None))  # isAmendment true, no amendmentType
+    result = await service.institution_holdings("1234567", quarters=2)
+    q2 = result["periods"][1]
+    assert q2["report_date"] == _Q2
+    assert q2["error"] == "PARSE_FAILED"
+    assert q2["positions"] == []
+    assert result["changes"]["status"] == "UNCHECKED"
+
+
+async def test_amendment_cover_transport_error_keeps_its_code(patched_fetch):
+    from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
+
+    routes = _amended_routes("NEW HOLDINGS")
+    routes[_dir(3) + "primary_doc.xml"] = EdgarError(ErrorCode.TIMEOUT, "slow")
+    patched_fetch(routes)
+    result = await service.institution_holdings("1234567", quarters=2)
+    assert result["periods"][1]["error"] == "TIMEOUT", "not relabelled PARSE_FAILED"
+    assert result["changes"]["status"] == "UNCHECKED"
+
+
+async def test_amendment_without_original_degrades(patched_fetch):
+    patched_fetch(_amended_routes("NEW HOLDINGS", original_q2=False))
+    result = await service.institution_holdings("1234567", quarters=2)
+    q2 = result["periods"][1]
+    assert q2["report_date"] == _Q2
+    assert q2.get("error")
+    assert q2["positions"] == []
+    assert result["changes"]["status"] == "UNCHECKED"
+
+
+async def test_originals_do_not_read_the_cover_page(patched_fetch):
+    calls: list = []
+    patched_fetch(_amended_routes("NEW HOLDINGS"), calls=calls)
+    await service.institution_holdings("1234567", quarters=3)
+    covers = [p for _, p in calls if p.endswith("primary_doc.xml")]
+    assert covers == [f"Archives/edgar/data/1234567/{_dir(3)}primary_doc.xml"]
+
+
+def test_parse_13f_cover():
+    assert parsers.parse_13f_cover(_cover(amendment=False)) == {
+        "is_amendment": False, "amendment_type": None, "report_type": "13F HOLDINGS REPORT"}
+    assert parsers.parse_13f_cover(_cover(amendment=True, amendment_type="RESTATEMENT")) == {
+        "is_amendment": True, "amendment_type": "RESTATEMENT",
+        "report_type": "13F HOLDINGS REPORT"}
+    assert parsers.parse_13f_cover(_cover(amendment=True, amendment_type="NEW HOLDINGS")) == {
+        "is_amendment": True, "amendment_type": "NEW HOLDINGS",
+        "report_type": "13F HOLDINGS REPORT"}
+
+
+def test_parse_13f_cover_rejects_unreadable_xml():
+    from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
+
+    for bad in ("<html>not xml", "<informationTable/>"):
+        with pytest.raises(EdgarError) as exc:
+            parsers.parse_13f_cover(bad)
+        assert exc.value.code is ErrorCode.PARSE_FAILED

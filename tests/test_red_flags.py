@@ -229,3 +229,49 @@ def test_capex_surge_prior_window_counts_fiscal_years():
     f = _rf.capex_surge(rows)
     assert "10 prior years" in f.detail and f.status == "raised"
 
+
+
+def test_capex_surge_reads_prior_years_from_history():
+    """Correctif #1 : une fenetre courte devient evaluable grace a l'historique de mediane."""
+    full = capex_rows([1] * 6, 4)
+    assert rf.capex_surge(full[-2:]).status == "unknown"
+    f = rf.capex_surge(full[-2:], history=full[:-2])
+    assert f.status == "raised" and f.value == pytest.approx(4.0)
+
+
+# ------------------------------------------------------------------ baux (ASC 842)
+
+def lease_row(end, value):
+    base = dict.fromkeys(KEYS)
+    base["operating_lease_liabilities"] = value
+    return f10.FinancialYear(end, base)
+
+
+PRE_ASC842 = "pre_asc842_possible"
+
+
+def test_lease_detail_label():
+    d = rf.lease_commitments([lease_row(date(2019, 12, 31), 5.0)]).detail
+    assert d == ("operating lease liabilities on the balance sheet; excludes leases not yet commenced "
+                 "and purchase commitments (excluded from debt)")
+    assert "REGISTER" not in d
+
+
+@pytest.mark.parametrize("end,value,suffix", [
+    (date(2018, 6, 30), 0.0, True),
+    (date(2019, 12, 31), 0.0, False),
+    (date(2018, 6, 30), 5.0, False),
+    (date(2019, 12, 14), 0.0, True),     # ouvert le 2018-12-15 : borne incluse
+    (date(2019, 12, 15), 0.0, False),    # ouvert le 2018-12-16 : norme applicable
+])
+def test_lease_pre_asc842_reason(end, value, suffix):
+    f = rf.lease_commitments([lease_row(end, value)])
+    assert (PRE_ASC842 in f.detail) is suffix
+    assert (f.name, f.status, f.value) == ("operating_lease_commitments", "info", value)
+    if suffix:
+        assert f.detail.endswith("; pre_asc842_possible: the standard may not have applied to this fiscal year")
+
+
+def test_lease_unknown_has_no_suffix():
+    f = rf.lease_commitments([lease_row(date(2018, 6, 30), None)])
+    assert f.status == "unknown" and PRE_ASC842 not in f.detail

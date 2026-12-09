@@ -98,3 +98,10 @@ def test_unsubstituted_placeholder_is_absent(monkeypatch, raw):
 def test_value_with_dollar_inside_is_kept(monkeypatch):
     monkeypatch.setenv("FRED_API_KEY", "abc${def")
     assert credentials.lookup("FRED_API_KEY") == "abc${def"
+
+
+@pytest.mark.parametrize("raw", ["${abc", "${x}suffix", "pre${x}"])
+def test_partial_placeholder_forms_are_kept_as_values(monkeypatch, raw):
+    """Seule la forme complete ${...} est un placeholder non remplace."""
+    monkeypatch.setenv("FRED_API_KEY", raw)
+    assert credentials.lookup("FRED_API_KEY") == raw

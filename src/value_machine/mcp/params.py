@@ -6,12 +6,15 @@ message dit la forme attendue ; l'appelant peut corriger et rappeler.
 from __future__ import annotations
 
 import re
+from collections.abc import Callable
 from datetime import date
 
 from value_machine.mcp.errors import envelope, to_tool_error
 
 RESPONSE_FORMATS = ("concise", "detailed")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
+# Remplacable en test ; lu a chaque appel (jamais capture a l'import).
+today: Callable[[], date] = date.today
 
 
 def invalid(message: str) -> Exception:
@@ -20,15 +23,20 @@ def invalid(message: str) -> Exception:
 
 
 def as_of_date(raw: str | None) -> date | None:
-    """``None`` ou la date ISO ``YYYY-MM-DD`` (stricte) ; toute autre forme -> ``INVALID_PARAMS``."""
+    """``None`` ou la date ISO ``YYYY-MM-DD`` (stricte, pas posterieure a aujourd'hui) ; sinon ``INVALID_PARAMS``."""
     if raw is None:
         return None
     text = raw.strip()
     if _ISO_DATE.fullmatch(text):
         try:
-            return date.fromisoformat(text)
+            d = date.fromisoformat(text)
         except ValueError:
             pass
+        else:
+            now = today()
+            if d > now:
+                raise invalid(f"as_of must not be after today ({now.isoformat()}), got {raw!r}.")
+            return d
     raise invalid(f"as_of must be an ISO date YYYY-MM-DD, got {raw!r}.")
 
 

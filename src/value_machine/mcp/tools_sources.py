@@ -114,7 +114,10 @@ def register_sources(server: MCPServer) -> None:
         """Form 4 insider transactions of one issuer, as filed, with a summary computed over
         every row read (open-market buys and sells, distinct buyers, dollar totals).
         months: 1..24. open_market_only filters the rows shown, not the summary.
-        concise shows 25 rows; detailed up to 100 plus holdings lines."""
+        concise shows 25 rows; detailed up to 100 plus holdings lines.
+        covered_since: null when the whole window was read; else the filing date from which it
+        was (the read cap, or the end of SEC's recent-filings page when older pages exist);
+        that day itself may be only partly covered."""
         m = _bounded("months", months, INSIDER_MONTHS)
         fmt = _response_format(response_format)
         return fit(to_jsonable(await service.insider_transactions(
@@ -128,7 +131,9 @@ def register_sources(server: MCPServer) -> None:
         """Holdings reported on Form 13F-HR by one institutional manager (by its CIK, e.g.
         1067983), one row per security, and what changed versus the prior quarter.
         quarters: 1..8. min_value_usd >= 0 filters the rows shown. concise: 20 rows per list.
-        A 13F is up to ~4.5 months old when filed."""
+        A 13F is up to ~4.5 months old when filed. Amendments (13F-HR/A) are merged into
+        their quarter: a restatement replaces it, new holdings are added; filings lists
+        every document used. changes compares the two most recent quarters."""
         q = int(_bounded("quarters", quarters, THIRTEEN_F_QUARTERS))
         if not min_value_usd >= 0:
             raise _invalid(f"min_value_usd must be >= 0, got {min_value_usd}.")
@@ -142,8 +147,13 @@ def register_sources(server: MCPServer) -> None:
     async def vm_macro(groups: list[str] | None = None) -> dict[str, Any]:
         """FRED macro dashboard: for each series, latest level, changes over 1w/1m/3m/1y with
         the dates actually compared, and its percentile over 5 years. groups: any of
-        rates, inflation, employment (default: all three). The credit group and SOFR are
+        rates, inflation, employment; groups empty or omitted = the three public groups
+        (rates, inflation, employment). The credit group and SOFR are
         licensed series, served only if the operator set VM_ALLOW_LICENSED_SERIES=1.
+        Each change gives actual_span_days (days between the dates actually compared) and
+        span_mismatch: true when the dates actually compared are more than 7 days off the
+        requested window (e.g. a "1y" change spanning 395 days).
+        No as_of: FRED serves revised data, so these figures are not point in time.
         Reports the series; it does not call the regime."""
         requested = _macro_groups(groups)
         snapshot = to_jsonable(await fred.snapshot(requested))

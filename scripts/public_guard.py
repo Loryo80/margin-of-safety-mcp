@@ -18,6 +18,7 @@ from pathlib import Path
 EXPORT_EXCLUDE: tuple[str, ...] = (
     "docs/_archive/",
     "docs/superpowers/",
+    "docs/prompts/",
     "docs/NEXT_SESSION.md",
     ".superpowers/",
     # Rapports de recherche gardes prives (decision de l'utilisateur) : chiffres tires des prix.

@@ -87,6 +87,15 @@ async def test_insiders_defaults(monkeypatch):
                                   "response_format": "concise"})]
 
 
+async def test_insiders_exposes_covered_since_and_no_max_filings(monkeypatch):
+    payload = {**_INSIDERS, "truncated": True, "covered_since": "2026-06-15",
+               "truncation_note": "45 Form 4 filings matched but only the 40 most recent were read."}
+    _recorder(monkeypatch, service, "insider_transactions", payload)
+    r = await call("vm_insiders", {"ticker": "GOOGL"})
+    assert r.structured_content["covered_since"] == "2026-06-15"
+    assert "max_filings" not in r.structured_content["truncation_note"]
+
+
 @pytest.mark.parametrize("months", [0, 25])
 async def test_insiders_months_out_of_bounds(monkeypatch, months):
     seen = _recorder(monkeypatch, service, "insider_transactions", _INSIDERS)

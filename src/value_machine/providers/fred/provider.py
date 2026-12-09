@@ -158,6 +158,13 @@ def api_key() -> str | None:
     if not _DOTENV_LOADED:
         found = _find_dotenv()
         if found is not None:
+            # A raw host placeholder ("${user_config.fred_api_key}", Claude Desktop with an
+            # empty field) is not a value, and load_dotenv(override=False) would keep it:
+            # drop it for EVERY credential name (SEC, Alpaca too) so the `.env` value wins.
+            # Names only, never a value, are touched here; nothing is logged.
+            for name in credentials.ENV_NAMES:
+                if name in os.environ and not credentials.clean(os.environ[name]):
+                    os.environ.pop(name, None)
             load_dotenv(found, override=False)
             _DOTENV_RESOLVED = found
         # Latch only on SUCCESS, and success is THE KEY RESOLVING — not a `.env` being
@@ -166,7 +173,7 @@ def api_key() -> str | None:
         # why the file test is the failure it looks like the fix for.
         # The latch reads the process environment, not the per-context overlay: a key
         # supplied by one caller's overlay must not stop the `.env` from loading for others.
-        _DOTENV_LOADED = bool((os.environ.get("FRED_API_KEY") or "").strip())
+        _DOTENV_LOADED = bool(credentials.clean(os.environ.get("FRED_API_KEY")))
     return credentials.lookup("FRED_API_KEY")
 
 

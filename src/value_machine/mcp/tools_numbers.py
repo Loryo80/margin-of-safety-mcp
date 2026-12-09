@@ -11,6 +11,7 @@ from typing import Any
 from mcp.server import MCPServer
 
 from value_machine import pipeline
+from value_machine.quant import valuation as _valuation
 from value_machine.mcp.errors import log, mask, tool_errors
 from value_machine.mcp.params import as_of_date as _as_of
 from value_machine.mcp.params import invalid as _invalid
@@ -36,7 +37,7 @@ MARKET_CAP_HINTS: dict[str, str] = {
         "subscription): check ALPACA_API_KEY and ALPACA_SECRET_KEY, or pass market_cap or price."),
     "possible_split_use_market_cap": (
         f"The share count moved {pipeline.SPLIT_GUARD_RATIO}x or more since the last 10-K (a "
-        "split, a large issuance or buyback, or a bad cover-page value): pass market_cap."),
+        "split, an issuance or buyback of 20% or more, or a bad cover-page value): pass market_cap."),
     "stale_shares": (
         "The latest cover-page share count was filed before the last 10-K or more than "
         f"{pipeline.COVER_MAX_AGE_DAYS} days before as_of: pass market_cap."),
@@ -84,28 +85,83 @@ def sector_warnings(sic: Any) -> list[str]:
     return [FINANCIAL_WARNING] if code in FINANCIAL_SIC else []
 
 
-async def _warnings(ticker: str) -> list[str]:
-    """Avertissements de secteur. Les submissions SEC ont deja ete lues par le rapport
-    (historique 8-K) : cache du provider. Un echec de lecture du SIC ne fait jamais echouer
-    l'outil (simple avis) : ``[]``, raison au journal (stderr, masquee)."""
+LISTING_MIN_PRICE_USD = 1.0                       # REGISTER "Serveur MCP 0.1.2 - prix implicite"
+LISTED_EXCHANGES = frozenset({"NYSE", "Nasdaq"})
+LISTING_WARNING = "implied_price_below_listing_minimum"
+# REGISTER "prix implicite, amendement 1" : avertissement seulement sur une valeur fournie
+USER_VALUE_SOURCES = frozenset({"user_market_cap", "user_price"})
+
+
+def implied_price(market_cap: float | None, shares: float | None) -> float | None:
+    """``capitalisation / actions diluees du dernier 10-K`` ; None si l'un est inconnu ou actions <= 0."""
+    if market_cap is None or shares is None or shares <= 0:
+        return None
+    return market_cap / shares
+
+
+def listing_warnings(price: float | None, exchanges: Any, source: str | None) -> list[str]:
+    """``[LISTING_WARNING]`` si la capitalisation vient d'une valeur fournie (``source`` dans
+    ``USER_VALUE_SOURCES``, amendement 1), ``price < 1 $`` (strict) et un emetteur NYSE ou Nasdaq
+    (casse ignoree). Jamais pour un prix Alpaca : apres un split depuis le 10-K, le prix
+    implicite (base d'actions du 10-K) n'est pas le cours cote.
+
+    Limite assumee (revue, documentee seulement) : en mode ``market_cap``, une capitalisation
+    juste apres un regroupement d'actions depuis le 10-K peut lever l'avertissement, car le
+    prix implicite reste sur la base d'actions du 10-K ; la page de garde n'y est pas lue. En
+    mode ``price``, un ecart >= ``SPLIT_GUARD_RATIO`` annule deja la capitalisation, donc
+    aucun prix implicite ni avertissement : un test de split ici n'ajouterait rien."""
+    if source not in USER_VALUE_SOURCES:
+        return []
+    if price is None or not price < LISTING_MIN_PRICE_USD:
+        return []
+    listed = {e.lower() for e in LISTED_EXCHANGES}
+    names = {str(e).strip().lower() for e in (exchanges or [])}
+    return [LISTING_WARNING] if names & listed else []
+
+
+async def _profile_warnings(ticker: str) -> tuple[list[str], list[str]]:
+    """``(avertissements de secteur, bourses)``, une seule lecture du profil. Les submissions SEC
+    ont deja ete lues par le rapport (historique 8-K) : cache du provider. Un echec de lecture
+    ne fait jamais echouer l'outil (simple avis) : ``([], [])``, raison au journal (stderr, masquee)."""
     try:
         profile = await service.company_profile(ticker)
     except Exception as exc:  # noqa: BLE001 - avis facultatif : on degrade, on journalise
         log.warning("SIC lookup failed for %s, no sector warning: %s: %s",
                     ticker, type(exc).__name__, mask(str(exc)))
-        return []
-    return sector_warnings(profile.get("sic"))
+        return [], []
+    return sector_warnings(profile.get("sic")), list(profile.get("exchanges") or [])
+
+
+async def _warnings(ticker: str) -> list[str]:
+    """Avertissements de secteur (voir ``_profile_warnings``)."""
+    return (await _profile_warnings(ticker))[0]
+
+
+def years_note(returned: int, as_of: Any) -> str:
+    """Note quand moins d'exercices que demandes existent ; singulier/pluriel, date seulement si as_of."""
+    when = f" on or before {as_of.isoformat()}" if as_of is not None else ""
+    verb = "fiscal year was" if returned == 1 else "fiscal years were"
+    return f"only {returned} {verb} filed in XBRL{when}"
+
+
+def _debt_components(debt: Any) -> dict[str, float] | None:
+    if debt is None or not debt.components:
+        return None
+    return {tag: to_jsonable(v) for tag, v in debt.components}
 
 
 def _concise_report(report: pipeline.CompanyReport) -> dict[str, Any]:
     rows = [{"fiscal_year_end": r.fiscal_year_end.isoformat(),
              "original_filing_date": r.original_filing_date.isoformat(),
-             **{k: to_jsonable(r.values.get(k)) for k in CONCISE_FIELDS}}
+             **{k: to_jsonable(r.values.get(k)) for k in CONCISE_FIELDS},
+             # composantes de la dette (element XBRL -> valeur) et methode ; null si dette inconnue
+             "debt_components": _debt_components(r.debt), "debt_method": r.debt.method if r.debt else None}
             for r in report.rows]
     return {
         "ticker": report.ticker, "name": report.name, "cik": int(report.cik_padded),
         "buffett": to_jsonable(report.buffett), "flags": to_jsonable(report.flags),
         "rows": rows, "source": COMPANYFACTS_URL.format(cik_padded=report.cik_padded),
+        "history_note": report.history_note,
     }
 
 
@@ -127,44 +183,77 @@ def register_numbers(server: MCPServer) -> None:
     async def vm_financials(ticker: str, years: int = 10, as_of: str | None = None,
                             response_format: str = "concise") -> dict[str, Any]:
         """SEC XBRL financials with Buffett metrics and red flags: 10 fiscal years by default
-        (the audited depth; 11 are read for 10 ROIC values). years: 3..15; years beyond 10
+        (the audited depth). One more year is read for the opening balance of the first ROIC,
+        and up to 10 earlier fiscal years (SEC company facts only) for the CapEx median and
+        capex_surge. years: 3..15; years beyond 10
         are not verified against printed 10-Ks. as_of: YYYY-MM-DD, nothing filed after it is read (point in time).
         concise: key fields per year; detailed: every field with its source filing.
         Missing data is null with a reason, never 0. warnings: ["financial_sector_out_of_model"]
-        for banks, insurers and real estate (SIC 6000-6799), else []."""
+        for banks, insurers and real estate (SIC 6000-6799), else [].
+        history_note: null, or a sentence when an early filing has conflicting XBRL values and
+        only the opening year (not up to 10 earlier years) fed the CapEx median and capex_surge."""
         n, t, fmt = _years(years), _as_of(as_of), _response_format(response_format)
         report = await pipeline.company_report(ticker, years=n, as_of=t)
         warnings = await _warnings(report.ticker)
-        concise = {**_concise_report(report), "warnings": warnings}
+        concise = {**_concise_report(report), "warnings": warnings, "years_requested": n,
+                   "years_returned": len(report.rows)}
+        if len(report.rows) < n:
+            concise["years_note"] = years_note(len(report.rows), t)
+        coverage = {k: concise[k] for k in ("years_requested", "years_returned", "years_note") if k in concise}
         if fmt == "concise":
             return fit(concise)
-        detailed = {**to_jsonable(report), "source": concise["source"], "warnings": warnings}
+        detailed = {**to_jsonable(report), "source": concise["source"], "warnings": warnings, **coverage}
+        detailed.pop("history", None)               # exercices de mediane seulement : hors fenetre affichee
         return fit(detailed, concise=lambda: concise)
+
+    def _rf_rule() -> str:
+        pct = f"{_valuation.RF_FLOOR * 100:g}%"
+        return f"max(DGS10, {pct})"
+
+    def _rf_floor_applied(dgs10: Any) -> bool | None:
+        """True if the floor binds (DGS10 strictly below it); a tie leaves it not applied."""
+        if not dgs10:
+            return None
+        return dgs10[0] / 100 < _valuation.RF_FLOOR
 
     @server.tool()
     @tool_errors
     async def vm_valuation(ticker: str, as_of: str | None = None, market_cap: float | None = None,
                            price: float | None = None) -> dict[str, Any]:
         """Point-in-time valuation figures at as_of (YYYY-MM-DD, default today): market cap,
-        risk-free rate (DGS10), earnings power value (EPV), owner earnings, their yield, the
+        risk-free rate rf = max(DGS10, 4%) (rf_rule; rf_floor_applied is true when DGS10 is below
+        the floor, false when DGS10 is at or above it, null if DGS10 is unknown), earnings power value (EPV), owner earnings, their yield, the
         growth implied by the price (reverse DCF) and 1 - market cap / EPV equity.
+        Owner earnings = OCF - maintenance CapEx - SBC; maintenance CapEx = min(CapEx, median
+        CapEx/revenue over up to 10 fiscal years ending that year x revenue).
         Market cap comes from Alpaca prices when configured, or from ONE value you give:
         market_cap (USD) or price (USD per share); give the price or market cap as of as_of.
-        A given value is used as is and Alpaca is not called. With price, shares are the latest
-        cover-page count (dei EntityCommonStockSharesOutstanding, 10-K or 10-Q) filed on or
-        before as_of, shown with shares_filed. Market cap is null (with a reason) if that count
-        was filed before the last 10-K or more than 120 days before as_of (stale_shares), or if
-        it moved 1.5x or more against the last 10-K's diluted share count (a split, a large
-        issuance or buyback, or a bad cover value: possible_split_use_market_cap). A split
-        between that cover filing and as_of is not detected: check shares_filed, or give
-        market_cap. Multi-class issuers (e.g. GOOGL, BRK-B) usually get null in price mode,
-        because SEC company facts carry no per-class share counts: pass market_cap. If an
-        issuer tags only one class's count without a class label, price mode can understate
-        the market cap: pass market_cap for multi-class issuers.
+        A given value is used as is and Alpaca is not called. With price, market cap = price x
+        diluted shares of the last 10-K; the latest cover-page count (dei
+        EntityCommonStockSharesOutstanding, 10-K or 10-Q, filed on or before as_of) is only a
+        freshness and split check, shown as cover_shares and cover_shares_filed. shares and
+        shares_filed are always the diluted shares of the last 10-K and its filing date
+        (shares_basis). Market cap is null (with a reason) if the cover count was filed before
+        the last 10-K or more than 120 days before as_of (stale_shares), or if it moved 1.2x or
+        more against the last 10-K's diluted share count (a split, even 6:5, 5:4 or 4:3; a
+        share count change of 20% or more; or a bad cover value: possible_split_use_market_cap). A split between that cover filing
+        and as_of is not detected: check cover_shares_filed, or give market_cap. Multi-class
+        issuers (e.g. GOOGL, BRK-B) usually get null in price mode, because SEC company facts
+        carry no per-class share counts: pass market_cap. If an issuer tags only one class's
+        count without a class label, the check can be wrong: pass market_cap for multi-class
+        issuers.
         market_cap_source names the path used ("alpaca", "user_market_cap", "user_price",
         "none") and stays "user_price" when the market cap is null with a reason.
         Price-based figures without a market cap are null with a reason and a hint.
-        warnings: ["financial_sector_out_of_model"] for SIC 6000-6799, else []. No recommendation."""
+        implied_price = market cap / diluted shares of the last 10-K, so it is on the last 10-K's
+        share basis and differs from the quoted price after a split since that 10-K. Warning
+        implied_price_below_listing_minimum only when you gave market_cap or price and
+        implied_price is under $1 for a NYSE or Nasdaq issuer (check the value you gave); never
+        for Alpaca prices. After a reverse split since the last 10-K, a correct market_cap can
+        still raise it (implied_price stays on the 10-K share basis).
+        warnings: ["financial_sector_out_of_model"] for SIC 6000-6799, plus the listing warning
+        above when it applies, else []. history_note: same as vm_financials (null, or why fewer
+        earlier years fed the CapEx median behind owner earnings). No recommendation."""
         t = _as_of(as_of)
         try:
             pipeline.check_user_value(market_cap, price)
@@ -172,20 +261,27 @@ def register_numbers(server: MCPServer) -> None:
             raise _invalid(str(exc)) from None
         r = await pipeline.valuation_report(ticker, as_of=t, missing_prices_ok=True,
                                             market_cap=market_cap, price=price)
-        warnings = await _warnings(r.company.ticker)
+        warnings, exchanges = await _profile_warnings(r.company.ticker)
+        price_implied = implied_price(r.market_cap, r.shares)
+        warnings = [*warnings, *listing_warnings(price_implied, exchanges, r.market_cap_source)]
         margin, margin_reason = mos(r.market_cap, getattr(r.epv, "equity", None))
         return fit({
             "ticker": r.company.ticker, "name": r.company.name, "cik": int(r.company.cik_padded),
             "t": to_jsonable(r.t), "price_day": to_jsonable(r.price_day),
             "raw_close": to_jsonable(r.raw_close), "shares": to_jsonable(r.shares),
-            "shares_filed": to_jsonable(r.shares_filed),
+            "shares_filed": to_jsonable(r.shares_filed), "shares_basis": r.shares_basis,
+            "cover_shares": to_jsonable(r.cover_shares),
+            "cover_shares_filed": to_jsonable(r.cover_shares_filed),
+            "implied_price": to_jsonable(price_implied),
             "market_cap": to_jsonable(r.market_cap), "market_cap_reason": r.market_cap_reason,
             "market_cap_hint": MARKET_CAP_HINTS.get(r.market_cap_reason or ""),
             "market_cap_source": r.market_cap_source,
-            "rf": to_jsonable(r.rf),
+            "rf": to_jsonable(r.rf), "rf_rule": _rf_rule(),
+            "rf_floor_applied": _rf_floor_applied(r.dgs10),
             "dgs10": ({"value": to_jsonable(r.dgs10[0]), "date": to_jsonable(r.dgs10[1])}
                       if r.dgs10 else None),
             "epv": to_jsonable(r.epv), "oe0": to_jsonable(r.oe0),
+            "history_note": r.company.history_note,
             "oe_yield": to_jsonable(r.oe_yield), "implied_growth": to_jsonable(r.implied_growth),
             "margin_of_safety": to_jsonable(margin), "margin_of_safety_reason": margin_reason,
             "warnings": warnings, "disclaimer": DISCLAIMER,

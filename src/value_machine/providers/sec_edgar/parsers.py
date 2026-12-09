@@ -545,6 +545,30 @@ def parse_ownership_document(xml_text: str) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------------------------
+# 13F-HR cover page XML (primary_doc.xml)
+# ---------------------------------------------------------------------------------
+
+def parse_13f_cover(xml_text: str) -> dict[str, Any]:
+    """Read the three cover-page fields that say what a 13F filing DOES to its quarter.
+
+    A 13F-HR/A either RESTATES the quarter (its table replaces the original's) or adds
+    NEW HOLDINGS (its rows are added to the original's). Only the cover page says
+    which; the form type alone does not. ``amendment_type`` is returned as filed
+    (``"RESTATEMENT"``, ``"NEW HOLDINGS"``) or ``None`` when absent — the caller
+    decides what an amendment without a type means, this parser does not guess.
+    """
+    root = _root(xml_text, {"edgarSubmission"}, "13F cover page")
+    cover = _first(root, "formData", "coverPage")
+    raw_flag = (_text(cover, "isAmendment") or "").lower()
+    amendment_type = _text(cover, "amendmentInfo", "amendmentType")
+    return {
+        "is_amendment": raw_flag in {"true", "1", "y", "yes"},
+        "amendment_type": amendment_type.upper() if amendment_type else None,
+        "report_type": _text(cover, "reportType"),
+    }
+
+
+# ---------------------------------------------------------------------------------
 # 13F-HR information table XML
 # ---------------------------------------------------------------------------------
 

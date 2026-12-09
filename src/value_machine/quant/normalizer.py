@@ -129,6 +129,9 @@ class DebtResult:
     # ``noncurrent`` depuis les faits dimensionnels du 10-K (complete_noncurrent_debt).
     noncurrent_excl_leases: float | None = None
     noncurrent_source: str = "companyfacts"
+    # Composantes de la valeur : (element XBRL, valeur), somme == value. Une composante non
+    # taguee y figure avec 0.0 (meme libelle que assumed_zero). Informatif : ne change pas method.
+    components: tuple[tuple[str, float], ...] = ()
 
 
 def debt_in_filing(
@@ -153,12 +156,19 @@ def debt_in_filing(
             return 0.0
         return v
 
-    short_term = next((v for t in SHORT_TERM_CHAIN if (v := get(t)) is not None), None)
+    short_term_name, short_term = "|".join(SHORT_TERM_CHAIN), None
+    for t in SHORT_TERM_CHAIN:
+        if (v := get(t)) is not None:
+            short_term_name, short_term = t, v
+            break
     if short_term is None:
-        zero.append("|".join(SHORT_TERM_CHAIN))
+        zero.append(short_term_name)
         short_term = 0.0
 
-    def excl_route(excl: float, method: str, current_extra: float = 0.0) -> DebtResult:
+    def excl_route(excl_parts: tuple[tuple[str, float], ...], method: str,
+                   extra_parts: tuple[tuple[str, float], ...] = ()) -> DebtResult:
+        excl = sum(v for _, v in excl_parts)
+        current_extra = sum(v for _, v in extra_parts)
         fl_total, fl_current = get(FINANCE_LEASE_TOTAL), get(FINANCE_LEASE_CURRENT)
         fl_nc = get(FINANCE_LEASE_NONCURRENT)
         if fl_nc is None:
@@ -166,35 +176,45 @@ def debt_in_filing(
                 fl_nc = 0.0                      # aucune location-financement taguee
             elif fl_current is not None:
                 fl_nc = fl_total - fl_current
-        value = excl + opt(DEBT_CURRENT) + current_extra + opt(FINANCE_LEASE_TOTAL) + short_term
+        debt_current, fl_part = opt(DEBT_CURRENT), opt(FINANCE_LEASE_TOTAL)
+        value = excl + debt_current + current_extra + fl_part + short_term
         noncurrent = None if fl_nc is None else excl + fl_nc
-        return DebtResult(value, method, accession, filed, tuple(zero), noncurrent, excl)
+        comps = (*excl_parts, (DEBT_CURRENT, debt_current), *extra_parts,
+                 (FINANCE_LEASE_TOTAL, fl_part), (short_term_name, short_term))
+        return DebtResult(value, method, accession, filed, tuple(zero), noncurrent, excl, components=comps)
 
     # 1) Voie "hors location-financement" d'abord : la location-financement est ajoutee
     #    depuis SON element, sans ambiguite. (Alphabet FY2024 tague l'element "incluant"
     #    avec la seule dette obligataire alors que la location-financement est a part.)
     excl = get(DEBT_NONCURRENT_EXCL_FINANCE_LEASES)
     if excl is not None:
-        return excl_route(excl, "excl_finance_leases")
+        return excl_route(((DEBT_NONCURRENT_EXCL_FINANCE_LEASES, excl),), "excl_finance_leases")
 
     # 2) Repli : non courant incluant la location-financement (presentation Alphabet FY2021-2023).
     incl = get(DEBT_NONCURRENT_INCL_FINANCE_LEASES)
     if incl is not None:
         current_incl = get(DEBT_CURRENT_INCL_FINANCE_LEASES)
-        current = current_incl if current_incl is not None else opt(DEBT_CURRENT) + opt(FINANCE_LEASE_CURRENT)
-        return DebtResult(incl + current + short_term, "incl_finance_leases", accession, filed, tuple(zero), incl)
+        if current_incl is not None:
+            cur_parts = ((DEBT_CURRENT_INCL_FINANCE_LEASES, current_incl),)
+        else:
+            cur_parts = ((DEBT_CURRENT, opt(DEBT_CURRENT)), (FINANCE_LEASE_CURRENT, opt(FINANCE_LEASE_CURRENT)))
+        comps = ((DEBT_NONCURRENT_INCL_FINANCE_LEASES, incl), *cur_parts, (short_term_name, short_term))
+        current = sum(v for _, v in cur_parts)
+        return DebtResult(incl + current + short_term, "incl_finance_leases", accession, filed, tuple(zero), incl,
+                          components=comps)
 
     # 3) Amendement : somme des sous-elements (familles exclusives), part courante des
     #    memes instruments incluse ; si le total LongTermDebt est tague, il doit concorder.
-    def family_sum(families: tuple[tuple[str, ...], ...]) -> tuple[float, bool] | None:
-        total, seen = 0.0, False
+    def family_sum(families: tuple[tuple[str, ...], ...]) -> tuple[float, bool, tuple[tuple[str, float], ...]] | None:
+        total, seen, parts = 0.0, False, []
         for family in families:
-            values = {v for t in family if (v := get(t)) is not None}
-            if len(values) > 1:
+            found = [(t, v) for t in family if (v := get(t)) is not None]
+            if len({v for _, v in found}) > 1:
                 return None
-            if values:
-                total, seen = total + values.pop(), True
-        return total, seen
+            if found:
+                total, seen = total + found[0][1], True
+                parts.append(found[0])       # le tag reellement lu (premier de la famille)
+        return total, seen, tuple(parts)
 
     nc, cur = family_sum(NONCURRENT_DEBT_FAMILIES), family_sum(CURRENT_DEBT_FAMILIES)
     if nc is None or cur is None:
@@ -203,14 +223,16 @@ def debt_in_filing(
         if no_borrowings:
             # Preuve d'absence (instance du MEME depot, voir no_borrowings_reported) :
             # emprunts = 0 ; location-financement et CT restent lues comme ailleurs.
-            return excl_route(0.0, "none_reported_instance")
+            # Composante nommee "none_reported_instance" : ce zero est une preuve d'absence,
+            # pas un fait LongTermDebtNoncurrent tague.
+            return excl_route((("none_reported_instance", 0.0),), "none_reported_instance")
         return DebtResult(None, "unavailable", accession, filed)
     check = get(DEBT_TOTAL_CHECK)
     if check is not None:
         lt = nc[0] + cur[0] + (get(DEBT_CURRENT) or 0.0)
         if abs(lt - check) > SPLIT_SUM_TOLERANCE * max(abs(check), 1.0):
             return DebtResult(None, "components_disagree_with_total", accession, filed)
-    return excl_route(nc[0], "noncurrent_components", cur[0])
+    return excl_route(nc[2], "noncurrent_components", cur[2])
 
 
 def debt_by_year(

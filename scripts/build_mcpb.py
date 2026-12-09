@@ -5,7 +5,7 @@ paquet, pyproject.toml, uv.lock, README, LICENSE, NOTICE, la grille gelee pour l
 `mcpb/manifest.json` a la racine, renomme le projet en `margin-of-safety-mcp` comme l'export
 public (pyproject.toml et uv.lock ensemble, sinon `uv run --frozen` echoue), verifie que la
 version du manifest est celle de pyproject.toml et server.json, puis appelle la CLI officielle :
-`npx -y @anthropic-ai/mcpb pack`. Aucune commande git qui ecrit, aucun push, aucune Release.
+`npx -y @anthropic-ai/mcpb@2.1.2 pack` (CLI epinglee, `MCPB_CLI`). Aucune commande git qui ecrit, aucun push, aucune Release.
 
 Lancer depuis la racine : `uv run --no-sync python scripts/build_mcpb.py [--out DIR]`
 (defaut `dist/`, ignore par git). Le dossier prepare passe la garde publique (public_guard.py).
@@ -36,6 +36,14 @@ BUNDLE_FILES: tuple[str, ...] = (
     "pyproject.toml", "uv.lock", "README.md", "LICENSE", "NOTICE", "reference/buffett_grid.md",
 )
 BUNDLE_PREFIXES: tuple[str, ...] = ("src/value_machine/",)
+# CLI officielle epinglee (version exacte, trouvee par `npm view @anthropic-ai/mcpb version`) :
+# un build reproductible ne suit pas la derniere version publiee.
+MCPB_CLI = "@anthropic-ai/mcpb@2.1.2"
+
+
+def pack_command(npx: str, staging: Path, target: Path) -> list[str]:
+    """Commande npx de `mcpb pack`, avec la CLI epinglee."""
+    return [npx, "-y", MCPB_CLI, "pack", str(staging), str(target)]
 
 
 class BuildError(Exception):
@@ -166,7 +174,7 @@ def main(argv: list[str], root: Path = REPO_ROOT) -> int:
         if npx is None:
             print("erreur : npx introuvable (Node.js requis pour la CLI @anthropic-ai/mcpb)")
             return 2
-        proc = subprocess.run([npx, "-y", "@anthropic-ai/mcpb", "pack", str(staging), str(target)],
+        proc = subprocess.run(pack_command(npx, staging, target),
                               capture_output=True, text=True, encoding="utf-8", errors="replace")
         if proc.returncode != 0 or not target.is_file():
             print(_ascii(proc.stdout[-2000:] + proc.stderr[-2000:]))

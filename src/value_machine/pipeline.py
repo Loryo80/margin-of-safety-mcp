@@ -28,6 +28,20 @@ class CompanyReport:
     buffett: bm.BuffettReport
     flags: rf.RedFlagReport
     filings_pages_read: tuple[str, ...]
+    # Exercices anterieurs a ``rows`` (opening compris), du plus ancien au plus recent : lus dans
+    # companyfacts SEULEMENT (aucune instance), ils ne servent qu'aux medianes (CapEx maintenance).
+    history: tuple[f10.FinancialYear, ...] = ()
+    # Non None si l'historique de mediane a ete reduit a l'exercice d'ouverture (``HISTORY_NOTE``).
+    history_note: str | None = None
+
+
+# Exercices lus en plus de la fenetre pour que chaque annee affichee ait MAINT_CAPEX_WINDOW_YEARS
+# exercices de mediane (REGISTER : "mediane 10 ans") et capex_surge ses 10 annees anterieures.
+MEDIAN_HISTORY_EXTRA = bm.MAINT_CAPEX_WINDOW_YEARS - 1
+# Un conflit de balises dans un exercice de mediane seulement ne fait pas echouer le rapport :
+# repli sur la profondeur 0.1.1 (years + 1, ouverture seule) et cette note pour l'appelant.
+HISTORY_NOTE = ("fewer than 10 earlier fiscal years were used for the CapEx median and "
+                "capex_surge: an early filing has conflicting XBRL values")
 
 
 async def company_facts(cik_padded: str) -> px.CompanyFacts:
@@ -128,9 +142,21 @@ async def company_report(ticker: str, *, years: int = 10, as_of: date | None = N
     ident = await service.resolve_ticker(ticker)
     cik = ident["cik_padded"]
     cf = await company_facts(cik)
-    # 1 exercice de plus : bilan d'ouverture du premier ROIC (REGISTER, capital moyen).
-    rows_ext = f10.build_financials(cf, years=years + 1, as_of=as_of, amendment5=amendment5)
+    # 1 exercice de plus : bilan d'ouverture du premier ROIC (REGISTER, capital moyen), puis
+    # MEDIAN_HISTORY_EXTRA exercices de mediane (companyfacts seulement, sans instance).
+    # Conflit de balises (A6.2) dans un exercice de mediane : repli sur years + 1 (0.1.1), note.
+    history_note = None
+    try:
+        rows_all = f10.build_financials(cf, years=years + MEDIAN_HISTORY_EXTRA + 1, as_of=as_of,
+                                        amendment5=amendment5)
+    except px.XbrlError as exc:
+        if not px.is_conflict(exc):
+            raise
+        rows_all = f10.build_financials(cf, years=years + 1, as_of=as_of, amendment5=amendment5)
+        history_note = HISTORY_NOTE
+    rows_ext = rows_all[-(years + 1):]
     rows = rows_ext[-years:]
+    earlier = tuple(rows_all[:-years])
     for row in rows_ext:
         await zero_when_absent_in_instance(cf, ident["cik"], row)
         if amendment5:
@@ -141,11 +167,13 @@ async def company_report(ticker: str, *, years: int = 10, as_of: date | None = N
     # Emetteur etranger (20-F) : il ne depose pas de 8-K ; une absence d'item 4.01/4.02
     # n'y prouve rien -> historique traite comme incomplet (statut unknown).
     foreign = rows[-1].original_form in px.FOREIGN_FORMS
-    flags = rf.red_flags(rows, filings=hist.filings, filings_history_complete=hist.complete and not foreign,
+    flags = rf.red_flags(rows, history=earlier, filings=hist.filings,
+                         filings_history_complete=hist.complete and not foreign,
                          filings_until=as_of or date.today())
     opening = rows_ext[0] if len(rows_ext) > years else None
-    buffett = bm.buffett_report(rows, opening=opening)
-    return CompanyReport(ident["ticker"], ident["name"], cik, rows, buffett, flags, hist.pages_read)
+    buffett = bm.buffett_report(rows, opening=opening, history=earlier)
+    return CompanyReport(ident["ticker"], ident["name"], cik, rows, buffett, flags, hist.pages_read, earlier,
+                         history_note)
 
 
 # ------------------------------------------------------------------ valorisation (Phase 2)
@@ -170,13 +198,19 @@ class ValuationReport:
     # Voie de la capitalisation : "alpaca" (cours brut lu), "user_market_cap", "user_price" ou
     # "none" (aucun cours : cle absente ou actions inconnues). La valeur peut rester None (raison).
     market_cap_source: str = "none"
+    # Base des actions : toujours les actions diluees du dernier 10-K (shares / shares_filed).
+    # En mode price, la page de garde n'est qu'une garde (fraicheur, split) : cover_*.
+    shares_basis: str = "diluted_last_10k"
+    cover_shares: float | None = None
+    cover_shares_filed: date | None = None
 
 
-# Gardes du mode ``price`` (capitalisation = cours fourni x actions de la page de garde).
+# Gardes du mode ``price`` (capitalisation = cours fourni x actions diluees du dernier 10-K).
 # Ecart : actions de la page de garde contre actions diluees moyennes du dernier 10-K. Un
-# rapport >= 1,5 dit que le nombre a bouge depuis ce 10-K (split, emission ou rachat massif,
-# ou valeur de garde fausse) ; la capitalisation n'est alors pas calculee.
-SPLIT_GUARD_RATIO = 1.5
+# rapport >= 1,2 dit que le nombre a bouge depuis ce 10-K (split, meme 6:5, 5:4 ou 4:3 ;
+# emission ou rachat massif ; ou valeur de garde fausse) ; la capitalisation n'est alors pas
+# calculee. REGISTER "Serveur MCP 0.1.2 - garde de split du mode price (1,2)".
+SPLIT_GUARD_RATIO = 1.2
 # Fraicheur : page de garde deposee au plus tot le jour du 10-K d'origine du dernier exercice
 # ET au plus COVER_MAX_AGE_DAYS avant T. companyfacts perd les faits par classe : le dernier
 # fait sans dimension peut dater de plusieurs annees (UPS 2010 contre un 10-K de 2026).
@@ -194,15 +228,16 @@ def check_user_value(market_cap: float | None, price: float | None) -> None:
 
 def market_cap_from_price(price: float, cover: px.Fact | None, report_shares: float | None,
                           *, last_10k_filed: date, t: date) -> tuple[float | None, str | None]:
-    """Cours fourni x actions de la page de garde, sous gardes de fraicheur
-    (``COVER_MAX_AGE_DAYS``, 10-K du dernier exercice) et d'ecart (``SPLIT_GUARD_RATIO``)."""
+    """Cours fourni x actions diluees du dernier 10-K (``report_shares``, definition gelee), sous
+    gardes de fraicheur (``COVER_MAX_AGE_DAYS``, 10-K du dernier exercice) et d'ecart
+    (``SPLIT_GUARD_RATIO``) calculees sur la page de garde ``cover``."""
     if cover is None or cover.value <= 0 or report_shares is None or report_shares <= 0:
         return None, "missing_shares"
     if cover.filed < last_10k_filed or cover.filed < t - timedelta(days=COVER_MAX_AGE_DAYS):
         return None, "stale_shares"
     if max(cover.value, report_shares) / min(cover.value, report_shares) >= SPLIT_GUARD_RATIO:
         return None, "possible_split_use_market_cap"
-    return price * cover.value, None
+    return price * report_shares, None
 
 
 def price_auth_reason() -> str:
@@ -229,8 +264,9 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
     l'erreur remonte.
 
     ``market_cap`` ou ``price`` (au plus un, fini et > 0, valant a T) remplace Alpaca, jamais
-    appele alors. ``price`` : capitalisation = cours x dernier ``dei:EntityCommonStockSharesOutstanding``
-    depose <= T. None avec raison ``stale_shares`` si ce depot precede le 10-K du dernier exercice
+    appele alors. ``price`` : capitalisation = cours x actions diluees du dernier 10-K ; le dernier
+    ``dei:EntityCommonStockSharesOutstanding`` depose <= T (``cover_shares``) ne sert que de garde.
+    None avec raison ``stale_shares`` si ce depot precede le 10-K du dernier exercice
     ou date de plus de ``COVER_MAX_AGE_DAYS`` avant T ; ``possible_split_use_market_cap`` si ce
     nombre et les actions du dernier 10-K sont dans un rapport >= ``SPLIT_GUARD_RATIO``.
     Residuel : un split entre ce depot et T n'est pas detecte sans cours. Emetteur a plusieurs
@@ -251,6 +287,8 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
     cap = pit.MarketCap(None, reason="missing_shares")
     bar = None
     source = "none"
+    cover_shares: float | None = None
+    cover_shares_filed: date | None = None
     if market_cap is not None:
         cap, source = pit.MarketCap(market_cap), "user_market_cap"
     elif price is not None:
@@ -261,8 +299,8 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
             if not px.is_conflict(exc):
                 raise
             cover = None                                  # une valeur par classe : inconnu
-        shares = cover.value if cover is not None else None
-        shares_filed = cover.filed if cover is not None else None
+        cover_shares = cover.value if cover is not None else None
+        cover_shares_filed = cover.filed if cover is not None else None
         value, reason = market_cap_from_price(price, cover, sh.value if sh is not None else None,
                                               last_10k_filed=last.original_filing_date, t=t)
         cap = pit.MarketCap(value, reason=reason)
@@ -279,11 +317,11 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
             source = "alpaca"
     dgs10 = await fred.observation_before("DGS10", t)
     rf = v.risk_free(dgs10[0] if dgs10 else None).value
-    oe0 = v.owner_earnings_base(company.rows)
+    oe0 = v.owner_earnings_base(company.rows, company.history)
     return ValuationReport(
         company, t, bar.day if bar else None, bar.raw_close if bar else None, shares, shares_filed,
         cap.split_factor, cap.value, cap.reason, dgs10, rf,
         v.epv(company.rows, rf) if rf is not None else v.EPV(None, None, "missing_dgs10"),
         oe0, v.owner_earnings_yield(oe0.value, cap.value, rf), v.reverse_dcf(oe0.value, cap.value),
-        market_cap_source=source,
+        market_cap_source=source, cover_shares=cover_shares, cover_shares_filed=cover_shares_filed,
     )

@@ -71,6 +71,7 @@ class EPV:
     operations: float | None
     equity: float | None
     reason: str | None = None
+    missing_inputs: tuple[str, ...] = ()     # 0.1.12 : entrees absentes si missing_balance_sheet
 
 
 def epv(rows: Sequence[f10.FinancialYear], rf: float) -> EPV:
@@ -79,8 +80,9 @@ def epv(rows: Sequence[f10.FinancialYear], rf: float) -> EPV:
         return EPV(None, None, n.reason)
     ops = n.value / wacc_epv(rf)
     last = max(rows, key=lambda r: r.fiscal_year_end)
-    if last["excess_cash"] is None or last["debt"] is None:
-        return EPV(ops, None, "missing_balance_sheet")
+    absent = tuple(k for k in ("excess_cash", "debt") if last[k] is None)
+    if absent:
+        return EPV(ops, None, "missing_balance_sheet", absent)
     return EPV(ops, ops + last["excess_cash"] - last["debt"])
 
 

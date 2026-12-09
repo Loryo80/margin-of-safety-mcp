@@ -59,8 +59,19 @@ CHAINS: dict[str, list[str]] = {
 }
 
 
+# Codes de perimetre portes par ``XbrlError.code`` (le serveur MCP les rend tels quels).
+OUT_OF_SCOPE = "OUT_OF_SCOPE"                    # emetteur IFRS (ifrs-full)
+NO_ANNUAL_FINANCIALS = "NO_ANNUAL_FINANCIALS"    # aucun CA annuel, ou aucun fichier companyfacts
+
+
 class XbrlError(Exception):
-    """Donnee XBRL inexploitable ou ambigue. Le CLI la traduit en exit 3."""
+    """Donnee XBRL inexploitable ou ambigue. Le CLI la traduit en exit 3.
+
+    ``code`` : code de perimetre (``OUT_OF_SCOPE``, ``NO_ANNUAL_FINANCIALS``) ou None."""
+
+    def __init__(self, message: str = "", *, code: str | None = None) -> None:
+        super().__init__(message)
+        self.code = code
 
 
 def is_conflict(exc: XbrlError) -> bool:

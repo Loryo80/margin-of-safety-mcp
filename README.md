@@ -67,7 +67,7 @@ instead of only quoting it. The same call with `as_of: "2019-01-01"` stops at fi
 | `vm_financials` | 10 fiscal years of SEC XBRL financials (up to 15), point in time, with Buffett metrics and red flags. Details below. |
 | `vm_valuation` | Market cap, earnings power value, owner earnings yield, reverse DCF and Graham ratios, as of a date. Details below. |
 | `vm_filings` | Recent SEC filings of one issuer (at most 40), with 8-K item codes and document URLs. |
-| `vm_insiders` | Form 4 insider transactions, as filed, with a summary of open-market buys and sells. |
+| `vm_insiders` | Form 4 insider transactions, as filed, with a summary of open-market buys and sells; `summary.coverage` says whether the whole window was read. |
 | `vm_holdings_13f` | 13F-HR holdings of one institutional manager, and changes versus the prior quarter. |
 | `vm_macro` | FRED macro dashboard (rates, inflation, employment): level, changes over 1w/1m/3m/1y, 5-year percentile. |
 | `vm_passages` | Text of one 10-K section (Business, Risk Factors, MD&A) or of the next DEF 14A proxy, in pages. |
@@ -88,9 +88,16 @@ cash flow, ROIC, dividends paid, buybacks), the result carries these blocks:
 
 ### `vm_valuation`
 
-Market cap comes from Alpaca, or from the `market_cap` or `price` you pass. With `price`,
-market cap = price x diluted shares of the last 10-K, checked against the latest cover-page
-share count; it is `null` with a reason when that check fails (then pass `market_cap`).
+Market cap comes from one of three sources:
+
+| You pass | Market cap | Alpaca |
+| --- | --- | --- |
+| nothing | Alpaca price x diluted shares of the last 10-K, adjusted for splits since that filing | required |
+| `price` | `price` x diluted shares of the last 10-K, after two checks: the latest cover-page share count, and a split since that filing | read for splits alone, if its keys are set |
+| `market_cap` | your value, used as is | never called |
+
+When a check finds a problem, the market cap is `null` with a reason, and you pass `market_cap`
+instead. See [Limits](#limits) for what `price` mode cannot see.
 
 | Block | Content |
 | --- | --- |
@@ -119,11 +126,11 @@ returned, or the call fails and says how to ask for less.
 Each user brings their own. Nothing is shared, and no credential value appears in a
 response, a log, an error or a file.
 
-| Variable                                  | Source | Without it                                                                                                                                                       |
-| ----------------------------------------- | ------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `SEC_USER_AGENT` (your name and e-mail) | SEC    | SEC tools refuse with a message saying what to set                                                                                                               |
-| `FRED_API_KEY`                          | FRED   | the public fredgraph CSV is read instead, chosen by configuration (never as a fallback after an error); `units` is `null`                                    |
-| `ALPACA_API_KEY`, `ALPACA_SECRET_KEY` | Alpaca | pass `market_cap` or `price` to `vm_valuation`; otherwise prices and price-based valuation figures are `null` with a reason; fundamentals stay available |
+| Variable | Source | Without it |
+| --- | --- | --- |
+| `SEC_USER_AGENT` (your name and e-mail) | SEC | SEC tools refuse with a message saying what to set. |
+| `FRED_API_KEY` | FRED | The public fredgraph CSV is read instead, chosen by configuration (never as a fallback after an error); `units` is `null`. |
+| `ALPACA_API_KEY`, `ALPACA_SECRET_KEY` | Alpaca | Pass `market_cap` or `price` to `vm_valuation`; otherwise price-based figures are `null` with a reason. With `price`, the split check is skipped (`split_unchecked`). Fundamentals stay available. |
 
 Alpaca: use **paper-trading** API keys. They work for Alpaca's market-data API and cannot
 place real orders. The server only calls the market-data endpoint
@@ -149,7 +156,7 @@ Run from PyPI (the server speaks MCP over stdio; an MCP client starts it for you
 uvx margin-of-safety-mcp
 ```
 
-To pin a release: `uvx margin-of-safety-mcp@0.1.11`. From the latest commit on GitHub instead:
+To pin a release: `uvx margin-of-safety-mcp@0.1.12`. From the latest commit on GitHub instead:
 `uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp`.
 
 First start: `uvx` downloads and installs the package, which can take longer than the time
@@ -163,6 +170,9 @@ uvx margin-of-safety-mcp --version
 If the client still reports a connection timeout on the first start, restart it: the
 package is then installed and the server connects. In Claude Code you can also raise the
 wait with the `MCP_TIMEOUT` environment variable (milliseconds), e.g. `MCP_TIMEOUT=60000`.
+
+Update: `uvx` keeps using the version it has cached. Run `uvx margin-of-safety-mcp@latest --version`
+once to fetch the newest one, then restart the client.
 
 ### Claude Code
 
@@ -251,10 +261,23 @@ Once the server is connected, ask in plain language:
 - "List insider open-market buys and sells at Costco over the last 12 months."
 - "Quote what NVIDIA's latest 10-K says about customer concentration, and check each quote."
 
+## When a call fails
+
+A failed call returns an error with a `code`, a `message` that says what to do, and `retryable`.
+The codes you are most likely to meet:
+
+| Code | Meaning |
+| --- | --- |
+| `INVALID_PARAMS` | An argument is missing or malformed. |
+| `OUT_OF_SCOPE` | The issuer reports in IFRS. |
+| `NO_ANNUAL_FINANCIALS` | No annual revenue in SEC XBRL data, e.g. a fund, an ETF or a newly registered company. After a reorganisation, the history may sit under the former registrant. |
+| `LICENSED_SERIES_DISABLED` | A licensed FRED group was requested without `VM_ALLOW_LICENSED_SERIES=1`. |
+
 ## Limits
 
 - US GAAP issuers only, from SEC XBRL data. Foreign issuers filing a 20-F in US GAAP are
-  read (e.g. STMicroelectronics); IFRS filers (e.g. TSMC) are refused with a reason.
+  read (e.g. STMicroelectronics); IFRS filers (e.g. TSMC) are refused with the error code
+  `OUT_OF_SCOPE`. Funds and ETFs have no annual financials (`NO_ANNUAL_FINANCIALS`).
 - Metrics, flags and valuation use annual filings only (10-K, and 20-F in US GAAP); 10-Q
   figures appear only in the `quarterly` block, unaudited. Text passages come from 10-Ks
   only (no 20-F passages).
@@ -266,14 +289,24 @@ Once the server is connected, ask in plain language:
 - Banks, insurers and real estate (SIC 6000-6799) are outside the valuation model: figures
   are returned with `warnings: ["financial_sector_out_of_model"]` in `vm_financials` and
   `vm_valuation`.
-- With `price`, a stock split between the cover-page filing that gives the share count (at
-  most 120 days old) and `as_of` cannot be detected without prices; check `shares_filed`, or
-  pass `market_cap`.
+- `price` mode of `vm_valuation`:
+  - `price` must be the price actually traded at `as_of`, not adjusted for later splits (many
+    sites show adjusted history). A split after `as_of` cannot be detected.
+  - A split between the filing date of the share count (`shares_filed`) and `as_of` makes the
+    market cap `null` (`split_since_last_10k`, factor in `split_factor`).
+  - That check is skipped without Alpaca keys, when Alpaca does not answer within 20 seconds, or
+    when its prices do not cover the period. The market cap is then still computed, with the
+    warning `split_unchecked`: check for a split yourself.
+  - `split_factor` 1.0 means no split found by Alpaca, not that the share basis was verified.
+- Not seen, with `price` or with Alpaca prices; pass `market_cap` in these cases:
+  - a split effective today when `as_of` is today (closed sessions only);
+  - an ADS price when one ADS is several ordinary shares, or the reverse;
+  - share distributions that Alpaca does not class as a split.
 - Multi-class issuers (e.g. GOOGL/GOOG): the diluted share count covers all classes, and the
   requested ticker's price is applied to all of them, so GOOGL and GOOG give slightly
   different market caps. In `price` mode, SEC gives no per-class cover-page count, so the
-  split check cannot run: the result carries `share_count_unchecked`. For an exact figure,
-  pass `market_cap`.
+  cover-page check cannot run: the result carries `share_count_unchecked`. For an exact
+  figure, pass `market_cap`.
 
 ## Repository
 

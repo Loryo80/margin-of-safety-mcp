@@ -6,8 +6,13 @@ from datetime import date, timedelta
 from pathlib import Path
 
 from value_machine import pipeline
-from value_machine.pipeline import (NO_10Q_FOREIGN, NO_10Q_NONE, QuarterlyFiling, latest_10q,
-                                    latest_10q_reason)
+from value_machine.pipeline import (
+    NO_10Q_FOREIGN,
+    NO_10Q_NONE,
+    QuarterlyFiling,
+    latest_10q,
+    latest_10q_reason,
+)
 from value_machine.providers.sec_edgar import history
 from value_machine.providers.sec_edgar.parsers import parse_submissions
 

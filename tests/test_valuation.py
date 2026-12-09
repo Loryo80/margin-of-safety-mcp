@@ -141,3 +141,20 @@ def test_reverse_dcf_bracket_and_guards():
 def test_present_value_is_increasing_in_growth():
     vals = [v.present_value(100, g / 100) for g in range(-50, 101, 5)]
     assert all(b > a for a, b in pairwise(vals))
+
+
+# --- 0.1.12 : EPV.missing_inputs
+
+def test_epv_missing_inputs_names_the_absent_balance_sheet_tags():
+    one = v.epv(window([0.2] * 5, excess_cash=300), rf=0.05)
+    assert one.reason == "missing_balance_sheet" and one.missing_inputs == ("debt",)
+    other = v.epv(window([0.2] * 5, debt=100), rf=0.05)
+    assert other.missing_inputs == ("excess_cash",)
+    both = v.epv(window([0.2] * 5), rf=0.05)
+    assert both.missing_inputs == ("excess_cash", "debt")
+
+
+def test_epv_missing_inputs_empty_when_known_or_too_few_margin_years():
+    assert v.epv(window([0.2] * 5, excess_cash=300, debt=100), rf=0.05).missing_inputs == ()
+    short = v.epv(window([0.2] * 3), rf=0.05)
+    assert short.reason == "too_few_margin_years" and short.missing_inputs == ()

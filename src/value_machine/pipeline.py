@@ -5,11 +5,12 @@ Point-in-Time : avec ``as_of``, aucun depot posterieur n'est lu (XBRL ni 8-K).
 """
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import math
-from dataclasses import dataclass
 from collections.abc import Mapping, Sequence
+from dataclasses import dataclass
 from datetime import date, timedelta
 from typing import Any
 
@@ -70,9 +71,17 @@ HISTORY_NOTE = ("fewer than 10 earlier fiscal years were used for the CapEx medi
 
 
 async def company_facts(cik_padded: str) -> px.CompanyFacts:
-    payload = await provider.get_provider().fetch(
-        f"api/xbrl/companyfacts/CIK{cik_padded}.json", host="data", fresh_ttl=provider.TTL_XBRL,
-    )
+    try:
+        payload = await provider.get_provider().fetch(
+            f"api/xbrl/companyfacts/CIK{cik_padded}.json", host="data", fresh_ttl=provider.TTL_XBRL,
+        )
+    except EdgarError as exc:
+        if exc.code is not ErrorCode.NO_RESULTS:
+            raise
+        # 404 : fonds, ETF ou emetteur sans etats XBRL ; code de perimetre, pas une panne SEC
+        raise px.XbrlError(
+            f"no XBRL company facts at SEC for CIK {cik_padded} (a fund, an ETF, or an issuer "
+            "that files no XBRL financial statements).", code=px.NO_ANNUAL_FINANCIALS) from exc
     return px.load_company_facts(json.loads(payload))
 
 
@@ -301,6 +310,13 @@ class ValuationReport:
 # Sans page de garde utilisable (absente, ou une valeur par classe), le mode price calcule quand
 # meme sur les actions diluees du 10-K, gardes non faites : REGISTER "Serveur MCP 0.1.4".
 SHARE_COUNT_UNCHECKED = "share_count_unchecked"
+# Controle de split du mode price par les cours Alpaca (REGISTER "Serveur MCP 0.1.12", point 1) :
+# raison d'une capitalisation absente (facteur different de 1) et avertissement du controle non fait.
+SPLIT_SINCE_LAST_10K = "split_since_last_10k"
+SPLIT_UNCHECKED = "split_unchecked"
+# Duree totale laissee a la lecture Alpaca du controle de split (mode price), nouveaux essais
+# compris : une panne ne doit pas bloquer une valorisation au cours fourni (REGISTER 0.1.12).
+SPLIT_CHECK_TIMEOUT_SECONDS = 20
 
 
 # Gardes du mode ``price`` (capitalisation = cours fourni x actions diluees du dernier 10-K).
@@ -357,6 +373,26 @@ def price_auth_reason() -> str:
     return "missing_price_credentials"
 
 
+async def split_factor_since(ticker: str, shares_filed: date, t: date) -> float | None:
+    """Facteur de split Alpaca dans ]``shares_filed``, T] (meme lecture que le mode Alpaca : fenetre
+    ``shares_filed - 10 j`` a T, cache partage). ``None`` si le controle n'est pas fait : cles
+    absentes ou refusees, toute erreur de la lecture (journal : ticker et type, sans message),
+    lecture de plus de ``SPLIT_CHECK_TIMEOUT_SECONDS`` (abandonnee), serie vide, sans seance au
+    plus tard le jour du depot, ou sans seance a 7 jours ou moins de T."""
+    from value_machine.providers.prices import alpaca, pit
+
+    try:
+        bars = await asyncio.wait_for(alpaca.fetch_bars(ticker, shares_filed - timedelta(days=10), t),
+                                      timeout=SPLIT_CHECK_TIMEOUT_SECONDS)
+    except Exception as exc:  # noqa: BLE001 - une erreur Alpaca ne fait jamais echouer le mode price
+        log.warning("split check skipped for %s: %s", ticker, type(exc).__name__)
+        return None
+    bar = pit.bar_at(bars, t)
+    if not bars or bars[0].day > shares_filed or bar is None:
+        return None
+    return pit.split_factor_between(bars, shares_filed, bar.day)
+
+
 async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None = None,
                            missing_prices_ok: bool = False, market_cap: float | None = None,
                            price: float | None = None) -> ValuationReport:
@@ -367,15 +403,20 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
     et cours restent inconnus (raison ``price_auth_reason()``) et le reste est calcule. Defaut :
     l'erreur remonte.
 
-    ``market_cap`` ou ``price`` (au plus un, fini et > 0, valant a T) remplace Alpaca, jamais
-    appele alors. ``price`` : capitalisation = cours x actions diluees du dernier 10-K ; le dernier
-    ``dei:EntityCommonStockSharesOutstanding`` depose <= T (``cover_shares``) ne sert que de garde.
-    None avec raison ``stale_shares`` si ce depot precede le 10-K du dernier exercice
-    ou date de plus de ``COVER_MAX_AGE_DAYS`` avant T ; ``possible_split_use_market_cap`` si ce
-    nombre et les actions du dernier 10-K sont dans un rapport >= ``SPLIT_GUARD_RATIO``.
-    Residuel : un split entre ce depot et T n'est pas detecte sans cours. Sans page de garde
-    utilisable (aucune, ou une valeur par classe : emetteurs a plusieurs classes) : capitalisation
-    calculee sur les actions diluees du 10-K et ``warnings == (SHARE_COUNT_UNCHECKED,)``.
+    ``market_cap`` ou ``price`` (au plus un, fini et > 0, valant a T) remplace le cours Alpaca.
+    ``market_cap`` : Alpaca n'est jamais appele. ``price`` : capitalisation = cours x actions
+    diluees du dernier 10-K ; le dernier ``dei:EntityCommonStockSharesOutstanding`` depose <= T
+    (``cover_shares``) ne sert que de garde. None avec raison ``stale_shares`` si ce depot precede
+    le 10-K du dernier exercice ou date de plus de ``COVER_MAX_AGE_DAYS`` avant T ;
+    ``possible_split_use_market_cap`` si ce nombre et les actions du dernier 10-K sont dans un
+    rapport >= ``SPLIT_GUARD_RATIO``. Ces gardes passent en premier et n'appellent pas Alpaca.
+    Sans page de garde utilisable (aucune, ou une valeur par classe : emetteurs a plusieurs
+    classes) : capitalisation calculee sur les actions diluees du 10-K et ``SHARE_COUNT_UNCHECKED``.
+    Quand une capitalisation reste calculee, Alpaca est lu pour les seuls splits (REGISTER 0.1.12,
+    point 1 ; ``split_factor_since``) : facteur different de 1 depuis le depot des actions du
+    10-K -> None avec raison ``SPLIT_SINCE_LAST_10K`` (``split_factor`` rendu) ; controle non fait
+    -> capitalisation inchangee et ``SPLIT_UNCHECKED`` apres ``SHARE_COUNT_UNCHECKED`` ; jamais
+    d'echec de l'outil pour une erreur Alpaca dans ce mode.
     ``market_cap_source`` reste ``"user_price"`` (ou ``"user_market_cap"``) meme si la
     capitalisation est None ; la raison dit pourquoi."""
     from value_machine.providers.fred import service as fred
@@ -413,6 +454,15 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
             cap, calc_warnings = pit.MarketCap(value), (SHARE_COUNT_UNCHECKED,)
         else:
             cap = pit.MarketCap(value, reason=reason)
+        if value is not None:
+            factor = (await split_factor_since(company.ticker, shares_filed, t)
+                      if shares_filed is not None else None)
+            if factor is None:
+                calc_warnings = (*calc_warnings, SPLIT_UNCHECKED)
+            elif factor != 1.0:
+                cap = pit.MarketCap(None, split_factor=factor, reason=SPLIT_SINCE_LAST_10K)
+            else:
+                cap = pit.MarketCap(value, split_factor=factor, reason=cap.reason)
     elif shares is not None and shares_filed is not None:
         try:
             bars = await alpaca.fetch_bars(company.ticker, shares_filed - timedelta(days=10), t)

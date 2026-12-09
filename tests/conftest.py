@@ -1,6 +1,8 @@
 """Racine des tests : jamais de cache disque HTTP partage entre tests (etat cache)."""
 from __future__ import annotations
 
+import socket
+
 import pytest
 
 
@@ -24,6 +26,23 @@ def _no_alpaca_wait(monkeypatch):
     monkeypatch.setattr(alpaca, "_sleep", fake_sleep)
     monkeypatch.setattr(alpaca, "_next_slot", 0.0)
     return waits
+
+
+@pytest.fixture(autouse=True)
+def _no_network(request, monkeypatch):
+    """Suite rapide hors reseau : cles Alpaca retirees (un test qui charge le .env les laisse dans
+    l'environnement) et resolution de nom refusee hors de la machine. Sans effet sur ``slow``."""
+    if request.node.get_closest_marker("slow"):
+        return
+    for name in ("ALPACA_API_KEY", "ALPACA_SECRET_KEY"):
+        monkeypatch.delenv(name, raising=False)
+    real = socket.getaddrinfo
+
+    def local_only(host, *args, **kwargs):
+        if host not in (None, "", "localhost", "127.0.0.1", "::1"):
+            raise OSError(f"network blocked in fast tests: {host}")
+        return real(host, *args, **kwargs)
+    monkeypatch.setattr(socket, "getaddrinfo", local_only)
 
 
 _GOOGL_FIXTURE = __import__("pathlib").Path(__file__).parent / "fixtures" / "googl_companyfacts.json.gz"

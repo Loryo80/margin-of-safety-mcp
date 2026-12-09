@@ -861,3 +861,67 @@ def test_parse_13f_cover_rejects_unreadable_xml():
         with pytest.raises(EdgarError) as exc:
             parsers.parse_13f_cover(bad)
         assert exc.value.code is ErrorCode.PARSE_FAILED
+
+
+# ---------------------------------- min_value_usd filters the rendered `changes` lists (0.1.12)
+
+def _two_quarters(prior: tuple, current: tuple) -> dict[str, str]:
+    return {
+        "submissions/CIK0001234567.json": _SUBMISSIONS_13F,
+        "000123456726000002/index.json": _IDX,
+        "000123456726000001/index.json": _IDX,
+        "000123456726000002/form13fInfoTable.xml": _infotable(*current),
+        "000123456726000001/form13fInfoTable.xml": _infotable(*prior),
+    }
+
+
+async def test_min_value_filters_changes_lists_after_the_comparison(patched_fetch):
+    patched_fetch(_two_quarters(
+        prior=[("MARKDOWN", "000000001", 12_000_000, 100), ("BIGUP", "000000002", 20_000_000, 100),
+               ("GONE", "000000003", 5_000_000, 50), ("NOVAL", "000000004", 1, 10)],
+        current=[("MARKDOWN", "000000001", 8_000_000, 60), ("BIGUP", "000000002", 30_000_000, 150),
+                 ("NEWSMALL", "000000005", 2_000_000, 5)]))
+    result = await service.institution_holdings("1234567", quarters=2, min_value_usd=10e6)
+    ch = result["changes"]
+    # franchissement de seuil : ni sortie ni nouveau, et absent de `reduced` rendu
+    assert "000000001" not in {p["cusip"] for p in ch["exited_positions"] + ch["new_positions"]}
+    assert [p["cusip"] for p in ch["reduced"]] == []
+    assert [p["cusip"] for p in ch["increased"]] == ["000000002"]
+    assert ch["new_positions"] == [] and ch["exited_positions"] == []
+    # `counts` compte tous les changements (comparaison faite sur les positions non filtrees)
+    assert ch["counts"] == {"new": 1, "exited": 2, "increased": 1, "reduced": 1}
+    assert ch["min_value_usd"] == 10e6
+
+
+async def test_min_value_keeps_a_changes_row_whose_value_is_none(patched_fetch):
+    row = ("A", "000000001", 50_000_000, 1)
+    patched_fetch(_two_quarters(prior=[row], current=[row]))
+    result = await service.institution_holdings("1234567", quarters=2, min_value_usd=10e6)
+    assert result["changes"]["min_value_usd"] == 10e6
+    # direct : une ligne a valeur None reste
+    changes = {"new_positions": [{"cusip": "N", "value_usd": None}, {"cusip": "S", "value_usd": 1.0}],
+               "exited_positions": [], "increased": [], "reduced": [],
+               "counts": {"new": 2, "exited": 0, "increased": 0, "reduced": 0}}
+    service._filter_changes(changes, 10e6)
+    assert [p["cusip"] for p in changes["new_positions"]] == ["N"]
+
+
+async def test_min_value_zero_leaves_changes_unchanged(patched_fetch):
+    patched_fetch(_two_quarters(
+        prior=[("MARKDOWN", "000000001", 12_000_000, 100)],
+        current=[("MARKDOWN", "000000001", 8_000_000, 60)]))
+    result = await service.institution_holdings("1234567", quarters=2, min_value_usd=0)
+    ch = result["changes"]
+    assert [p["cusip"] for p in ch["reduced"]] == ["000000001"]
+    assert "min_value_usd" not in ch
+
+
+async def test_min_value_concise_cut_applies_to_the_filtered_lists(patched_fetch):
+    many = [(f"N{i}", f"{i:09d}", 20_000_000 + i, 1) for i in range(1, 31)]
+    small = [(f"S{i}", f"9{i:08d}", 1_000, 1) for i in range(1, 6)]
+    patched_fetch(_two_quarters(prior=[("OLD", "000000999", 30_000_000, 1)], current=many + small))
+    result = await service.institution_holdings("1234567", quarters=2, min_value_usd=10e6)
+    ch = result["changes"]
+    assert len(ch["new_positions"]) == 20
+    assert ch["truncated_lists"]["new_positions"] == {"shown": 20, "total": 30}
+    assert ch["counts"]["new"] == 35

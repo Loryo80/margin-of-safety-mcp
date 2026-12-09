@@ -6,8 +6,8 @@ Chaque outil est decore par ``tool_errors`` : toute exception devient une ``Tool
     {"error": {"code": "...", "message": "...", "retryable": bool, ...}}
 
 Erreurs fournisseur (``EdgarError``, ``FredError``) : leur ``to_payload()``. Prix : ``PRICE_ERROR``.
-XBRL : ``XBRL_ERROR``. Tout le reste : ``INTERNAL_ERROR`` avec un message generique, le detail
-allant au journal (stderr). Toute valeur d'identifiant connue est remplacee par ``[redacted]``
+XBRL : ``XBRL_ERROR`` (ou son code de perimetre). Tout le reste : ``INTERNAL_ERROR`` avec un
+message generique, le detail allant au journal (stderr). Toute valeur d'identifiant connue est remplacee par ``[redacted]``
 dans l'enveloppe comme dans le journal.
 """
 from __future__ import annotations
@@ -77,7 +77,7 @@ def payload_for(exc: BaseException) -> dict[str, Any]:
         retryable = isinstance(exc, PriceProviderError) and not isinstance(exc, PriceAuthError)
         return envelope("PRICE_ERROR", str(exc), retryable=retryable)
     if isinstance(exc, XbrlError):
-        return envelope("XBRL_ERROR", str(exc))
+        return envelope(exc.code or "XBRL_ERROR", str(exc))
     log.error("internal error: %s", mask("".join(traceback.format_exception(exc)).rstrip()))
     return envelope("INTERNAL_ERROR", INTERNAL_MESSAGE)
 

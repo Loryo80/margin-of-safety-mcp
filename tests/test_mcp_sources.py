@@ -177,14 +177,21 @@ def test_public_groups_are_real_groups_without_credit():
 async def test_macro_refuses_credit_by_default(no_licensed, snapshot):
     r = await call("vm_macro", {"groups": ["credit"]})
     assert r.is_error and "licen" in r.content[0].text.lower()
-    assert err_payload(r)["error"]["code"] == "INVALID_PARAMS" and snapshot == []
+    err = err_payload(r)["error"]
+    assert err["code"] == "LICENSED_SERIES_DISABLED" and err["retryable"] is False
+    assert snapshot == []
+
+
+async def test_macro_unknown_group_stays_invalid_params(no_licensed, snapshot):
+    r = await call("vm_macro", {"groups": ["nope"]})
+    assert _code(r) == "INVALID_PARAMS" and snapshot == []
 
 
 @pytest.mark.parametrize("flag", ["0", "true", "yes", ""])
 async def test_macro_opt_in_is_exactly_one(monkeypatch, snapshot, flag):
     monkeypatch.setenv("VM_ALLOW_LICENSED_SERIES", flag)
     r = await call("vm_macro", {"groups": ["Credit"]})
-    assert _code(r) == "INVALID_PARAMS" and snapshot == []
+    assert _code(r) == "LICENSED_SERIES_DISABLED" and snapshot == []
 
 
 async def test_macro_default_is_public_groups(no_licensed, snapshot):

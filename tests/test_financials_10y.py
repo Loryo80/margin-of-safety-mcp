@@ -3,7 +3,7 @@ from __future__ import annotations
 
 import gzip
 import json
-from datetime import date
+from datetime import date, timedelta
 from itertools import pairwise
 from pathlib import Path
 
@@ -145,6 +145,58 @@ def test_no_revenue_before_first_filing_names_the_first_filing_date(googl):
     assert f"its first XBRL filing is dated {first.isoformat()}" in msg
 
 
+MOVED_SENTENCE = ("If this ticker recently moved to a new SEC registrant (for example a holding-company "
+                  "reorganization), its history is filed under the former CIK, which this server does not follow.")
+
+
+def _facts_first_filed(filed: str):
+    return px.load_company_facts({"cik": 1, "entityName": "N", "facts": {"us-gaap": {"Assets": {"units": {
+        "USD": [{"val": 1, "end": "2024-12-31", "filed": filed, "form": "10-K", "accn": "a"}]}}}}})
+
+
+def test_no_revenue_is_coded_and_a_recent_first_filing_adds_the_registrant_sentence():
+    with pytest.raises(px.XbrlError) as exc:
+        f10.build_financials(_facts_first_filed("2025-03-01"), as_of=date(2026, 1, 1))
+    assert exc.value.code == px.NO_ANNUAL_FINANCIALS == "NO_ANNUAL_FINANCIALS"
+    assert str(exc.value).endswith(MOVED_SENTENCE)
+
+
+def test_no_revenue_with_an_old_first_filing_has_no_registrant_sentence():
+    with pytest.raises(px.XbrlError) as exc:
+        f10.build_financials(_facts_first_filed("2015-03-01"), as_of=date(2026, 1, 1))
+    assert exc.value.code == px.NO_ANNUAL_FINANCIALS and "registrant" not in str(exc.value)
+
+
+def test_registrant_sentence_boundary_is_730_days():
+    as_of = date(2026, 1, 1)
+    with pytest.raises(px.XbrlError) as inside:      # 729 jours : phrase
+        f10.build_financials(_facts_first_filed((as_of - timedelta(days=729)).isoformat()), as_of=as_of)
+    with pytest.raises(px.XbrlError) as edge:        # 730 jours : pas de phrase
+        f10.build_financials(_facts_first_filed((as_of - timedelta(days=730)).isoformat()), as_of=as_of)
+    assert MOVED_SENTENCE in str(inside.value) and MOVED_SENTENCE not in str(edge.value)
+
+
+def test_registrant_sentence_needs_as_of_on_or_after_the_first_filing():
+    first = date(2025, 3, 1)
+    with pytest.raises(px.XbrlError) as before:      # as_of avant le premier depot : pas de phrase
+        f10.build_financials(_facts_first_filed(first.isoformat()), as_of=first - timedelta(days=1))
+    with pytest.raises(px.XbrlError) as same_day:    # le meme jour (0) : phrase
+        f10.build_financials(_facts_first_filed(first.isoformat()), as_of=first)
+    assert MOVED_SENTENCE not in str(before.value) and MOVED_SENTENCE in str(same_day.value)
+
+
+def test_no_facts_at_all_is_coded_without_registrant_sentence():
+    with pytest.raises(px.XbrlError) as exc:
+        f10.build_financials(px.load_company_facts({"facts": {"us-gaap": {}}}))
+    assert exc.value.code == px.NO_ANNUAL_FINANCIALS and "registrant" not in str(exc.value)
+
+
+def test_years_error_has_no_scope_code(googl):
+    with pytest.raises(px.XbrlError) as exc:
+        f10.build_financials(googl, years=0)
+    assert exc.value.code is None
+
+
 def test_no_revenue_without_as_of_keeps_a_sensible_message():
     cf = px.load_company_facts({"facts": {"us-gaap": {}}})
     with pytest.raises(px.XbrlError, match="no annual revenue"):
@@ -214,6 +266,7 @@ def test_ifrs_filer_gets_an_explicit_error():
     with pytest.raises(px.XbrlError, match="IFRS") as exc:
         f10.build_financials(cf)
     assert str(exc.value) == "'T' files in IFRS (ifrs-full); only us-gaap filers are supported"
+    assert exc.value.code == px.OUT_OF_SCOPE == "OUT_OF_SCOPE"
 
 
 def test_excess_cash_falls_back_to_the_printed_subtotal():

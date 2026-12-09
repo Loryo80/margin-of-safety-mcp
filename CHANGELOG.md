@@ -5,6 +5,51 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.12] - 2026-12-09
+
+### Fixed
+- `vm_valuation` with `price`: a stock split between the filing date of the last 10-K's share
+  count (`shares_filed`) and `as_of` is no longer silently priced on mixed bases. When Alpaca keys
+  are set and the cover-page checks leave a market cap computed, Alpaca daily bars are read for
+  splits alone. A split factor other than 1 makes the market cap null with reason
+  `split_since_last_10k` (pass `market_cap` instead). `split_factor` is a new key in every
+  mode: the factor read in price mode, the factor applied in Alpaca mode, null when not read
+  or with `market_cap`. When the check cannot run (no or refused Alpaca keys, an Alpaca or
+  price-data error, no answer within 20 seconds, a price series that does not cover the
+  period) the market cap is computed as before and the warning `split_unchecked` is added; an
+  Alpaca error never fails the tool in this mode. With `market_cap`, Alpaca is still never
+  called.
+- `vm_financials`: `years_note` no longer claims that fewer fiscal years "were filed in XBRL"
+  (wrong for issuers whose older years carry a revenue tag outside the chain, e.g. KO before
+  2016); it now says only N fiscal year(s) "could be read from SEC XBRL data".
+
+### Added
+- `vm_insiders`: `summary.coverage` = `{covered_since, filings_matched, filings_examined,
+  complete}`, a copy of the bounds already returned; `complete` is true when the whole window
+  was read and false when a filing was unreadable (`unreadable_filings` not empty).
+- `vm_valuation`: `epv.missing_inputs` lists which of `excess_cash` and `debt` could not be read
+  when the reason is `missing_balance_sheet` (empty otherwise).
+- Error codes `OUT_OF_SCOPE` (IFRS issuer), `NO_ANNUAL_FINANCIALS` (no annual revenue in XBRL,
+  or no SEC company-facts file, e.g. a fund or ETF) and `LICENSED_SERIES_DISABLED` (a licensed
+  FRED group requested without `VM_ALLOW_LICENSED_SERIES=1`). They replace `INVALID_PARAMS`
+  (licensed group), `NO_RESULTS` (missing company-facts file) and `XBRL_ERROR` (IFRS issuer, no
+  annual revenue). When the first XBRL filing is less than 730 days before `as_of` (or today),
+  the `NO_ANNUAL_FINANCIALS` message notes that the history may sit under a former SEC
+  registrant.
+
+### Changed
+- `vm_passages` and `vm_check_quote`: `section` is read without regard to case or edge spaces;
+  the response gives the canonical form.
+- `vm_holdings_13f`: `min_value_usd` now also filters the four lists of `changes`
+  (`new_positions`, `exited_positions`, `increased`, `reduced`) after the comparison, which is
+  still made on all positions; a row with no value is kept and `changes.counts` still counts
+  every change.
+- `vm_valuation`: a null `oe0` for an issuer in SIC 6000-6799 now carries the reason
+  `financial_sector_out_of_model`, like the EPV.
+- `vm_financials`: the `debt_method` text now says that finance-lease liabilities are added to
+  the debt value in the `excl_finance_leases` case.
+- README: error codes, the three market cap sources of `vm_valuation`, how to update with `uvx`.
+
 ## [0.1.11] - 2026-12-09
 
 ### Changed

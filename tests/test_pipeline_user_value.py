@@ -1,6 +1,7 @@
-"""valuation_report avec une capitalisation ou un cours fourni (sans Alpaca) et garde split."""
+"""valuation_report avec une capitalisation ou un cours fourni (Alpaca lu pour les seuls splits en mode price) et garde split."""
 from __future__ import annotations
 
+import asyncio
 import dataclasses
 import math
 from datetime import date, timedelta
@@ -9,7 +10,7 @@ import pytest
 
 from value_machine import pipeline
 from value_machine.providers.fred import service as fred
-from value_machine.providers.prices import alpaca
+from value_machine.providers.prices import alpaca, pit
 from value_machine.quant import parser_xbrl as px
 
 T = date(2025, 6, 30)
@@ -26,6 +27,34 @@ def no_alpaca(monkeypatch, googl_offline):
 
     monkeypatch.setattr(alpaca, "fetch_bars", forbidden)
     monkeypatch.setattr(fred, "observation_before", dgs10)
+
+
+@pytest.fixture
+def bars(monkeypatch, googl_offline):
+    """Cours Alpaca fournis par le test (DGS10 fige). ``bars(serie)`` pose la serie ; une exception
+    posee est levee par ``fetch_bars``. Sans appel : serie sans split qui couvre [depot - 10 j, T]."""
+    state: dict = {"series": None}
+    calls: list = []
+
+    async def fetch(symbol, start, end):
+        calls.append((symbol, start, end))
+        series = state["series"]
+        if isinstance(series, BaseException):
+            raise series
+        if series is None:
+            return [pit.Bar(start, 100.0), pit.Bar(end, 100.0)]
+        return list(series)
+
+    async def dgs10(series, t):
+        return (4.0, date(2025, 6, 27))
+
+    def setter(series):
+        state["series"] = series
+
+    setter.calls = calls                      # appels (symbole, debut, fin) a ``fetch_bars``
+    monkeypatch.setattr(alpaca, "fetch_bars", fetch)
+    monkeypatch.setattr(fred, "observation_before", dgs10)
+    return setter
 
 
 def _dei(value: float, filed: date, form: str = "10-Q", accession: str | None = None) -> px.Fact:
@@ -57,7 +86,7 @@ async def test_valuation_user_market_cap_skips_alpaca(no_alpaca):
     assert r.oe_yield.value is not None and r.implied_growth.value is not None
 
 
-async def test_valuation_user_price_uses_latest_dei_shares(no_alpaca, monkeypatch):
+async def test_valuation_user_price_uses_latest_dei_shares(bars, monkeypatch):
     s = await _with_dei(monkeypatch, lambda s: [
         _dei(s * 0.99, date(2025, 2, 5), form="10-K"),
         _dei(s * 1.02, date(2025, 4, 25)),
@@ -66,10 +95,10 @@ async def test_valuation_user_price_uses_latest_dei_shares(no_alpaca, monkeypatc
     assert r.market_cap_source == "user_price" and r.market_cap_reason is None
     assert r.cover_shares == pytest.approx(s * 1.02) and r.cover_shares_filed == date(2025, 4, 25)
     assert r.shares == pytest.approx(s) and r.market_cap == pytest.approx(170.0 * s)
-    assert r.price_day is None and r.raw_close is None and r.split_factor is None
+    assert r.price_day is None and r.raw_close is None and r.split_factor == 1.0
 
 
-async def test_valuation_user_price_split_guard(no_alpaca, monkeypatch):
+async def test_valuation_user_price_split_guard(bars, monkeypatch):
     s = await _with_dei(monkeypatch, lambda s: [_dei(s * 20, date(2025, 4, 25))])
     r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
     assert r.market_cap is None and r.market_cap_reason == "possible_split_use_market_cap"
@@ -77,7 +106,7 @@ async def test_valuation_user_price_split_guard(no_alpaca, monkeypatch):
     assert r.oe_yield.value is None and r.implied_growth.value is None
 
 
-async def test_valuation_user_price_split_guard_reverse(no_alpaca, monkeypatch):
+async def test_valuation_user_price_split_guard_reverse(bars, monkeypatch):
     await _with_dei(monkeypatch, lambda s: [_dei(s / 10, date(2025, 4, 25))])
     r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
     assert r.market_cap is None and r.market_cap_reason == "possible_split_use_market_cap"
@@ -89,14 +118,14 @@ def test_split_guard_ratio_frozen():
 
 
 @pytest.mark.parametrize("factor", [1.2, 1 / 1.2, 1.25, 4 / 3, 1.5])
-async def test_valuation_user_price_split_guard_boundary(no_alpaca, monkeypatch, factor):
+async def test_valuation_user_price_split_guard_boundary(bars, monkeypatch, factor):
     # 6:5 (exactement 1,2), 5:4, 4:3, 3:2 et regroupement 5:6 : refuses
     await _with_dei(monkeypatch, lambda s: [_dei(s * factor, date(2025, 4, 25))])
     r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
     assert r.market_cap is None and r.market_cap_reason == "possible_split_use_market_cap"
 
 
-async def test_valuation_user_price_just_under_guard_passes(no_alpaca, monkeypatch):
+async def test_valuation_user_price_just_under_guard_passes(bars, monkeypatch):
     # revue : la borne passe de 1,5 a 1,2 ; juste sous la garde = 1,19 (etait 1,49)
     s = await _with_dei(monkeypatch, lambda s: [_dei(s * 1.19, date(2025, 4, 25))])
     r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
@@ -107,7 +136,7 @@ async def _tenk_filed() -> date:
     return (await pipeline.company_report("GOOGL", as_of=T)).rows[-1].original_filing_date
 
 
-async def test_valuation_cover_before_last_10k_is_stale(no_alpaca, monkeypatch):
+async def test_valuation_cover_before_last_10k_is_stale(bars, monkeypatch):
     # cover sans dimension depose avant le dernier 10-K (ex. UPS 2010 vs 10-K 2026) : jamais utilise
     k = await _tenk_filed()
     await _with_dei(monkeypatch, lambda s: [_dei(s, k - timedelta(days=1))])
@@ -116,7 +145,7 @@ async def test_valuation_cover_before_last_10k_is_stale(no_alpaca, monkeypatch):
     assert r.market_cap_source == "user_price" and r.cover_shares_filed == k - timedelta(days=1)
 
 
-async def test_valuation_cover_older_than_max_age_is_stale(no_alpaca, monkeypatch):
+async def test_valuation_cover_older_than_max_age_is_stale(bars, monkeypatch):
     k = await _tenk_filed()
     t = k + timedelta(days=pipeline.COVER_MAX_AGE_DAYS + 1)
     await _with_dei(monkeypatch, lambda s: [_dei(s, k)])        # depose avec le 10-K, 121 j avant T
@@ -124,7 +153,7 @@ async def test_valuation_cover_older_than_max_age_is_stale(no_alpaca, monkeypatc
     assert r.market_cap is None and r.market_cap_reason == "stale_shares"
 
 
-async def test_valuation_cover_at_max_age_passes(no_alpaca, monkeypatch):
+async def test_valuation_cover_at_max_age_passes(bars, monkeypatch):
     k = await _tenk_filed()
     t = k + timedelta(days=pipeline.COVER_MAX_AGE_DAYS)
     s = await _with_dei(monkeypatch, lambda s: [_dei(s, k)])    # le jour du 10-K, 120 j avant T
@@ -132,7 +161,7 @@ async def test_valuation_cover_at_max_age_passes(no_alpaca, monkeypatch):
     assert r.market_cap == pytest.approx(170.0 * s) and r.market_cap_reason is None
 
 
-async def test_valuation_late_amendment_does_not_displace_newer_cover(no_alpaca, monkeypatch):
+async def test_valuation_late_amendment_does_not_displace_newer_cover(bars, monkeypatch):
     # un 10-K/A depose apres le 10-Q mais repetant une date de couverture plus ancienne
     s = await _with_dei(monkeypatch, lambda s: [
         _dei(s * 1.01, date(2025, 4, 25)),                                        # 10-Q, fin 04-20
@@ -143,7 +172,7 @@ async def test_valuation_late_amendment_does_not_displace_newer_cover(no_alpaca,
     assert r.cover_shares == pytest.approx(s * 1.01) and r.cover_shares_filed == date(2025, 4, 25)
 
 
-async def test_valuation_dei_after_t_ignored(no_alpaca, monkeypatch):
+async def test_valuation_dei_after_t_ignored(bars, monkeypatch):
     s = await _with_dei(monkeypatch, lambda s: [
         _dei(s * 1.01, date(2025, 4, 25)),
         _dei(s * 1.2, date(2025, 7, 24)),            # depose apres T : jamais lu
@@ -154,7 +183,7 @@ async def test_valuation_dei_after_t_ignored(no_alpaca, monkeypatch):
 
 # 0.1.4 (REGISTER "mode price sans page de garde") : sans page de garde utilisable, la
 # capitalisation est calculee sur les actions diluees du 10-K, avec share_count_unchecked.
-async def test_valuation_user_price_without_dei_is_unchecked(no_alpaca, monkeypatch):
+async def test_valuation_user_price_without_dei_is_unchecked(bars, monkeypatch):
     await _with_dei(monkeypatch, lambda s: [])
     r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
     assert r.market_cap == pytest.approx(170.0 * r.shares) and r.market_cap_reason is None
@@ -162,14 +191,14 @@ async def test_valuation_user_price_without_dei_is_unchecked(no_alpaca, monkeypa
     assert r.warnings == ("share_count_unchecked",)
 
 
-async def test_valuation_user_price_ignores_other_forms(no_alpaca, monkeypatch):
+async def test_valuation_user_price_ignores_other_forms(bars, monkeypatch):
     await _with_dei(monkeypatch, lambda s: [_dei(s, date(2025, 4, 25), form="S-8")])
     r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
     assert r.market_cap == pytest.approx(170.0 * r.shares)
     assert r.warnings == ("share_count_unchecked",)
 
 
-async def test_valuation_user_price_conflicting_dei_is_unchecked(no_alpaca, monkeypatch):
+async def test_valuation_user_price_conflicting_dei_is_unchecked(bars, monkeypatch):
     # deux valeurs dans le meme depot (une par classe) : jamais choisies ni sommees ; garde non faite
     await _with_dei(monkeypatch, lambda s: [_dei(s * 0.5, date(2025, 4, 25), accession="a1"),
                                            _dei(s * 0.4, date(2025, 4, 25), accession="a1")])
@@ -178,7 +207,7 @@ async def test_valuation_user_price_conflicting_dei_is_unchecked(no_alpaca, monk
     assert r.warnings == ("share_count_unchecked",) and r.cover_shares is None
 
 
-async def test_valuation_user_price_checked_cover_has_no_warning(no_alpaca, monkeypatch):
+async def test_valuation_user_price_checked_cover_has_no_warning(bars, monkeypatch):
     s = await _with_dei(monkeypatch, lambda s: [_dei(s * 1.01, date(2025, 4, 25))])
     r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
     assert r.market_cap == pytest.approx(170.0 * s) and r.warnings == ()
@@ -215,7 +244,7 @@ async def test_valuation_alpaca_source(googl_offline, monkeypatch):
     assert r.market_cap is not None and r.market_cap_source == "alpaca"
 
 
-async def test_price_mode_uses_diluted_shares(no_alpaca, monkeypatch):
+async def test_price_mode_uses_diluted_shares(bars, monkeypatch):
     # cover = 0,99 x S, fraiche : le produit utilise S (actions diluees du 10-K), la cover est une garde
     s = await _with_dei(monkeypatch, lambda s: [_dei(s * 0.99, date(2025, 4, 25))])
     r = await pipeline.valuation_report("GOOGL", as_of=T, price=100.0)
@@ -248,3 +277,206 @@ def test_market_cap_from_price_split_guard_at_1_2(cover, report, refused):
         assert value is None and reason == "possible_split_use_market_cap"
     else:
         assert value == pytest.approx(10.0 * report) and reason is None
+
+
+# 0.1.12 (REGISTER "Serveur MCP 0.1.12", point 1) : controle de split du mode price par Alpaca.
+async def test_price_mode_split_since_10k_is_refused(bars):
+    k = await _tenk_filed()
+    bars([pit.Bar(k - timedelta(days=3), 1700.0), pit.Bar(date(2025, 6, 10), 170.0, split_ratio=10.0),
+          pit.Bar(date(2025, 6, 27), 171.0)])
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.market_cap is None and r.market_cap_reason == "split_since_last_10k"
+    assert r.split_factor == 10.0 and r.market_cap_source == "user_price"
+    assert r.oe_yield.value is None and r.implied_growth.value is None
+
+
+async def test_price_mode_reverse_split_is_refused(bars):
+    k = await _tenk_filed()
+    bars([pit.Bar(k - timedelta(days=3), 10.0), pit.Bar(date(2025, 6, 10), 80.0, split_ratio=0.125),
+          pit.Bar(date(2025, 6, 27), 81.0)])
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=80.0)
+    assert r.market_cap is None and r.market_cap_reason == "split_since_last_10k"
+    assert r.split_factor == 0.125
+
+
+async def test_price_mode_no_split_is_unchanged(bars):
+    k = await _tenk_filed()
+    bars([pit.Bar(k - timedelta(days=3), 170.0), pit.Bar(date(2025, 6, 27), 171.0)])
+    s = (await pipeline.company_report("GOOGL", as_of=T)).rows[-1].shares.value
+    # GOOGL sans page de garde utilisable : share_count_unchecked, mais le split est controle
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.market_cap == pytest.approx(170.0 * s) and r.split_factor == 1.0
+    assert r.warnings == ("share_count_unchecked",)
+
+
+async def test_price_mode_no_split_checked_cover_has_no_warning(bars, monkeypatch):
+    s = await _with_dei(monkeypatch, lambda s: [_dei(s * 1.01, date(2025, 4, 25))])
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.market_cap == pytest.approx(170.0 * s) and r.warnings == () and r.split_factor == 1.0
+
+
+async def test_price_mode_split_before_10k_is_ignored(bars):
+    k = await _tenk_filed()
+    bars([pit.Bar(k - timedelta(days=5), 1700.0), pit.Bar(k - timedelta(days=2), 170.0, split_ratio=10.0),
+          pit.Bar(date(2025, 6, 27), 171.0)])
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.split_factor == 1.0 and r.market_cap is not None and r.market_cap_reason is None
+
+
+async def test_price_mode_split_on_10k_day_is_ignored(bars):
+    k = await _tenk_filed()                      # ]depot, T] : le jour du depot est exclu
+    bars([pit.Bar(k - timedelta(days=5), 1700.0), pit.Bar(k, 170.0, split_ratio=10.0),
+          pit.Bar(date(2025, 6, 27), 171.0)])
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.split_factor == 1.0 and r.market_cap_reason is None
+
+
+async def test_price_mode_without_keys_is_unchecked(bars, monkeypatch):
+    s = await _with_dei(monkeypatch, lambda s: [_dei(s * 1.01, date(2025, 4, 25))])
+    bars(alpaca.PriceAuthError("no keys"))
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.market_cap == pytest.approx(170.0 * s) and r.market_cap_reason is None
+    assert r.warnings == ("split_unchecked",) and r.split_factor is None
+
+
+@pytest.mark.parametrize("exc", [
+    alpaca.PriceProviderError("HTTP 503"), pit.PriceError("split invisible"),
+    UnicodeEncodeError("ascii", "x", 0, 1, "bad header"), TypeError("boom"),   # hors PriceError
+])
+async def test_price_mode_alpaca_failure_is_unchecked(bars, monkeypatch, exc):
+    s = await _with_dei(monkeypatch, lambda s: [_dei(s * 1.01, date(2025, 4, 25))])
+    bars(exc)
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.market_cap == pytest.approx(170.0 * s) and r.market_cap_reason is None
+    assert r.warnings == ("split_unchecked",) and r.split_factor is None
+
+
+def test_split_check_timeout_frozen():
+    assert pipeline.SPLIT_CHECK_TIMEOUT_SECONDS == 20   # REGISTER 0.1.12, limite de temps du controle de split
+
+
+def _slow_alpaca(monkeypatch, delay: float) -> list[str]:
+    """``fetch_bars`` qui repond apres ``delay`` s ; rend le journal (debut, fin ou annulation)."""
+    events: list[str] = []
+
+    async def slow(symbol, start, end):
+        events.append("start")
+        try:
+            await asyncio.sleep(delay)
+        except asyncio.CancelledError:
+            events.append("cancelled")
+            raise
+        events.append("done")
+        return [pit.Bar(start, 100.0), pit.Bar(end, 100.0)]
+    monkeypatch.setattr(alpaca, "fetch_bars", slow)
+    return events
+
+
+async def test_price_mode_slow_alpaca_is_cut_and_unchecked(bars, monkeypatch):
+    s = await _with_dei(monkeypatch, lambda s: [_dei(s * 1.01, date(2025, 4, 25))])
+    events = _slow_alpaca(monkeypatch, 5.0)
+    monkeypatch.setattr(pipeline, "SPLIT_CHECK_TIMEOUT_SECONDS", 0.01)
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert events == ["start", "cancelled"]                  # lecture abandonnee, pas laissee en fond
+    assert r.market_cap == pytest.approx(170.0 * s) and r.market_cap_reason is None
+    assert r.warnings == ("split_unchecked",) and r.split_factor is None
+
+
+async def test_split_check_lets_an_outer_cancellation_through(monkeypatch):
+    # l'annulation par le client n'est pas une erreur Alpaca : elle doit remonter
+    events = _slow_alpaca(monkeypatch, 5.0)
+    task = asyncio.create_task(pipeline.split_factor_since("GOOGL", date(2025, 2, 5), T))
+    while not events:
+        await asyncio.sleep(0)
+    task.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await task
+    assert events == ["start", "cancelled"]
+
+
+async def test_alpaca_mode_has_no_split_check_timeout(bars, monkeypatch):
+    # la limite ne vaut que pour le mode price : le mode Alpaca garde les delais d'alpaca.py
+    events = _slow_alpaca(monkeypatch, 0.1)
+    monkeypatch.setattr(pipeline, "SPLIT_CHECK_TIMEOUT_SECONDS", 0.01)
+    r = await pipeline.valuation_report("GOOGL", as_of=T)
+    assert events == ["start", "done"]
+    assert r.market_cap is not None and r.market_cap_source == "alpaca"
+
+
+async def test_price_mode_failure_log_has_ticker_not_message(bars, monkeypatch, caplog):
+    import logging
+    await _with_dei(monkeypatch, lambda s: [])
+    bars(RuntimeError("secret-key-value"))
+    with caplog.at_level(logging.WARNING, logger="value_machine.pipeline"):
+        await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert "GOOGL" in caplog.text and "secret-key-value" not in caplog.text
+
+
+async def test_price_mode_series_not_covering_is_unchecked(bars, monkeypatch):
+    k = await _tenk_filed()
+    s = await _with_dei(monkeypatch, lambda s: [_dei(s * 1.01, date(2025, 4, 25))])
+    for series in (
+        [],                                                              # aucune seance
+        [pit.Bar(k + timedelta(days=1), 170.0), pit.Bar(date(2025, 6, 27), 171.0)],   # commence apres k
+        [pit.Bar(k - timedelta(days=3), 170.0), pit.Bar(date(2025, 6, 20), 171.0)],   # fin > 7 j avant T
+    ):
+        bars(series)
+        r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+        assert r.market_cap == pytest.approx(170.0 * s) and r.market_cap_reason is None
+        assert r.warnings == ("split_unchecked",) and r.split_factor is None
+
+
+async def test_price_mode_unchecked_cover_and_split(bars, monkeypatch):
+    await _with_dei(monkeypatch, lambda s: [])
+    bars(alpaca.PriceAuthError("no keys"))
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.market_cap == pytest.approx(170.0 * r.shares)
+    assert r.warnings == ("share_count_unchecked", "split_unchecked")
+
+
+async def test_price_mode_cover_guard_skips_alpaca(bars, monkeypatch):
+    await _with_dei(monkeypatch, lambda s: [_dei(s * 20, date(2025, 4, 25))])
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.market_cap is None and r.market_cap_reason == "possible_split_use_market_cap"
+    assert r.split_factor is None and bars.calls == []        # garde de page de garde : pas d'appel
+
+
+async def test_price_mode_asks_alpaca_for_symbol_and_window(bars):
+    k = await _tenk_filed()
+    await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert bars.calls == [("GOOGL", k - timedelta(days=10), T)]
+
+
+async def test_price_mode_coverage_boundaries(bars):
+    k = await _tenk_filed()
+    split = pit.Bar(date(2025, 6, 10), 170.0, split_ratio=10.0)
+    # premiere seance exactement le jour du depot ; derniere seance a T - 7 : controle fait
+    bars([pit.Bar(k, 1700.0), split, pit.Bar(T - timedelta(days=7), 171.0)])
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.split_factor == 10.0 and r.market_cap_reason == "split_since_last_10k"
+    # derniere seance a T - 8 : controle non fait
+    bars([pit.Bar(k, 1700.0), split, pit.Bar(T - timedelta(days=8), 171.0)])
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.split_factor is None and r.market_cap is not None and "split_unchecked" in r.warnings
+    # premiere seance un jour apres le depot : controle non fait
+    bars([pit.Bar(k + timedelta(days=1), 1700.0), split, pit.Bar(T - timedelta(days=7), 171.0)])
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.split_factor is None and "split_unchecked" in r.warnings
+
+
+async def test_price_mode_shares_filed_unknown_is_unchecked(bars, monkeypatch):
+    real = pipeline.company_report
+
+    async def no_filed(*a, **k):
+        rep = await real(*a, **k)
+        last = dataclasses.replace(rep.rows[-1], shares=dataclasses.replace(rep.rows[-1].shares, filed=None))
+        return dataclasses.replace(rep, rows=(*rep.rows[:-1], last))
+    monkeypatch.setattr(pipeline, "company_report", no_filed)
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.market_cap is not None and r.split_factor is None
+    assert r.warnings[-1] == "split_unchecked" and bars.calls == []
+
+
+def test_split_constants_frozen():
+    assert pipeline.SPLIT_SINCE_LAST_10K == "split_since_last_10k"
+    assert pipeline.SPLIT_UNCHECKED == "split_unchecked"

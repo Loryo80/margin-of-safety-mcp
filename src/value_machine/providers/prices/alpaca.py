@@ -26,7 +26,7 @@ import os
 import time
 from collections.abc import Iterable
 from dataclasses import asdict
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -229,7 +229,7 @@ def _load_cache(path: Path, end: date, today: date) -> list[Bar] | None:
 
 
 def _utcnow() -> datetime:
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def market_today(now: datetime | None = None) -> date:

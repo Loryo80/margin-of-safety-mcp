@@ -174,6 +174,12 @@ def field_reason(row: FinancialYear, name: str) -> str | None:
 capital_reason = field_reason
 
 
+NEW_REGISTRANT_DAYS = 730
+NEW_REGISTRANT_NOTE = (" If this ticker recently moved to a new SEC registrant (for example a "
+                       "holding-company reorganization), its history is filed under the former CIK, "
+                       "which this server does not follow.")
+
+
 def build_financials(
     cf: px.CompanyFacts,
     *,
@@ -203,12 +209,18 @@ def build_financials(
     ends = sorted(series["revenue"])[-years:]
     if not ends:
         if any(tax == "ifrs-full" for tax, _ in cf.facts):
-            raise px.XbrlError(f"{cf.name!r} files in IFRS (ifrs-full); only us-gaap filers are supported")
+            raise px.XbrlError(f"{cf.name!r} files in IFRS (ifrs-full); only us-gaap filers are supported",
+                               code=px.OUT_OF_SCOPE)
         filed_dates = [f.filed for units in cf.facts.values() for fl in units.values() for f in fl]
         when = f"on or before {as_of}" if as_of is not None else "as of today"
         first = (f"; its first XBRL filing is dated {min(filed_dates).isoformat()}" if filed_dates
                  else "; it has no XBRL facts")
-        raise px.XbrlError(f"no annual revenue filed {when} for {cf.name!r}{first}.")
+        message = f"no annual revenue filed {when} for {cf.name!r}{first}."
+        # premier depot recent (< 730 jours avant as_of ou aujourd'hui) : changement d'entite probable
+        reference = as_of if as_of is not None else date.today()
+        if filed_dates and 0 <= (reference - min(filed_dates)).days < NEW_REGISTRANT_DAYS:
+            message += NEW_REGISTRANT_NOTE
+        raise px.XbrlError(message, code=px.NO_ANNUAL_FINANCIALS)
 
     first = px.original_annual_filings(cf, ends, as_of=as_of)
     originals = {e: (first[e].accession, first[e].filed) if e in first

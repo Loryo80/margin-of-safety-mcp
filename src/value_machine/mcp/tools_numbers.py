@@ -13,6 +13,12 @@ from typing import Any
 from mcp.server import MCPServer
 
 from value_machine import pipeline
+from value_machine.mcp.errors import log, mask, tool_errors
+from value_machine.mcp.params import as_of_date as _as_of
+from value_machine.mcp.params import invalid as _invalid
+from value_machine.mcp.params import response_format as _response_format
+from value_machine.mcp.serialize import fit, to_jsonable
+from value_machine.providers.sec_edgar import service
 from value_machine.quant import buffett_metrics as _bm
 from value_machine.quant import capital as _capital
 from value_machine.quant import financials_10y as _f10
@@ -21,12 +27,6 @@ from value_machine.quant import quarterly as _quarterly
 from value_machine.quant import scores as _scores
 from value_machine.quant import trends as _trends
 from value_machine.quant import valuation as _valuation
-from value_machine.mcp.errors import log, mask, tool_errors
-from value_machine.mcp.params import as_of_date as _as_of
-from value_machine.mcp.params import invalid as _invalid
-from value_machine.mcp.params import response_format as _response_format
-from value_machine.mcp.serialize import fit, to_jsonable
-from value_machine.providers.sec_edgar import service
 
 MIN_YEARS = 3
 MAX_YEARS = 15
@@ -47,6 +47,10 @@ MARKET_CAP_HINTS: dict[str, str] = {
     "possible_split_use_market_cap": (
         f"The share count moved {pipeline.SPLIT_GUARD_RATIO}x or more since the last 10-K (a "
         "split, an issuance or buyback of 20% or more, or a bad cover-page value): pass market_cap."),
+    "split_since_last_10k": (
+        "Alpaca shows a stock split between the last 10-K's share count (shares_filed) and "
+        "as_of (split_factor): the price and the share count are on different bases. Pass "
+        "market_cap."),
     "stale_shares": (
         "The latest cover-page share count was filed before the last 10-K or more than "
         f"{pipeline.COVER_MAX_AGE_DAYS} days before as_of: pass market_cap."),
@@ -94,7 +98,7 @@ def mos(market_cap: float | None, epv_equity: float | None) -> tuple[float | Non
 def financial_epv() -> dict[str, Any]:
     """EPV des banques, assureurs et foncieres (SIC 6000-6799) : non calculee (REGISTER 0.1.4) ;
     leur resultat d'exploitation porte les interets, l'EPV n'y a pas de sens."""
-    return {"operations": None, "equity": None, "reason": FINANCIAL_WARNING}
+    return {"operations": None, "equity": None, "reason": FINANCIAL_WARNING, "missing_inputs": []}
 
 
 def capex_warnings(flags: Any) -> list[str]:
@@ -156,7 +160,8 @@ def listing_warnings(price: float | None, exchanges: Any, source: str | None) ->
     juste apres un regroupement d'actions depuis le 10-K peut lever l'avertissement, car le
     prix implicite reste sur la base d'actions du 10-K ; la page de garde n'y est pas lue. En
     mode ``price``, un ecart >= ``SPLIT_GUARD_RATIO`` annule deja la capitalisation, donc
-    aucun prix implicite ni avertissement : un test de split ici n'ajouterait rien."""
+    aucun prix implicite ni avertissement ; un split vu par Alpaca depuis le 10-K (0.1.12)
+    annule aussi la capitalisation : un test de split ici n'ajouterait rien."""
     if source not in USER_VALUE_SOURCES:
         return []
     if price is None or not price < LISTING_MIN_PRICE_USD:
@@ -185,10 +190,10 @@ async def _warnings(ticker: str) -> list[str]:
 
 
 def years_note(returned: int, as_of: Any) -> str:
-    """Note quand moins d'exercices que demandes existent ; singulier/pluriel, date seulement si as_of."""
+    """Note quand moins d'exercices que demandes ont pu etre lus ; singulier/pluriel, date seulement si as_of."""
     when = f" on or before {as_of.isoformat()}" if as_of is not None else ""
-    verb = "fiscal year was" if returned == 1 else "fiscal years were"
-    return f"only {returned} {verb} filed in XBRL{when}"
+    noun = "fiscal year" if returned == 1 else "fiscal years"
+    return f"only {returned} {noun} could be read from SEC XBRL data{when}"
 
 
 def _debt_components(debt: Any) -> dict[str, float] | None:
@@ -407,8 +412,10 @@ def register_numbers(server: MCPServer) -> None:
         are not verified against printed 10-Ks. as_of: YYYY-MM-DD, nothing filed after it is read (point in time).
         concise: key fields per year; detailed: every field with its source filing.
         Missing data is null with a reason, never 0. debt_method says which debt definition
-        the year used: "incl_finance_leases" (a total tag that includes finance-lease
-        liabilities), "excl_finance_leases" (a total tag without them), "noncurrent_components"
+        the year used: "incl_finance_leases" (built from the tag that already includes them),
+        "excl_finance_leases" (built from the long-term debt tag that excludes finance leases;
+        finance-lease liabilities are then added from their own tag, so the debt value includes
+        them, see debt_components), "noncurrent_components"
         (debt rebuilt from its tagged parts), "none_reported_instance" (the filing shows no
         borrowings: 0) or "unavailable"; suffix "_later_filing" when a later 10-K supplied the
         value. debt_components lists the parts that sum to the debt value; operating leases
@@ -564,19 +571,36 @@ def register_numbers(server: MCPServer) -> None:
         CapEx/revenue over up to 10 fiscal years ending that year x revenue).
         Market cap comes from Alpaca prices when configured, or from ONE value you give:
         market_cap (USD) or price (USD per share); give the price or market cap as of as_of.
-        A given value is used as is and Alpaca is not called. With price, market cap = price x
-        diluted shares of the last 10-K; the latest cover-page count (dei
+        price must be the price actually traded at as_of, NOT adjusted for later splits (many
+        sites show split-adjusted history): a split after as_of cannot be detected.
+        With market_cap, the value is used as is and Alpaca is never called. With price, market
+        cap = price x diluted shares of the last 10-K; the latest cover-page count (dei
         EntityCommonStockSharesOutstanding, 10-K or 10-Q, filed on or before as_of) is only a
         freshness and split check, shown as cover_shares and cover_shares_filed. shares and
         shares_filed are always the diluted shares of the last 10-K and its filing date
         (shares_basis). Market cap is null (with a reason) if the cover count was filed before
         the last 10-K or more than 120 days before as_of (stale_shares), or if it moved 1.2x or
         more against the last 10-K's diluted share count (a split, even 6:5, 5:4 or 4:3; a
-        share count change of 20% or more; or a bad cover value: possible_split_use_market_cap). A split between that cover filing
-        and as_of is not detected: check cover_shares_filed, or give market_cap. With no usable
-        cover count (none filed, or one value per share class, e.g. GOOGL/GOOG), the market cap
-        is still price x diluted shares of the last 10-K, with warning share_count_unchecked
-        (freshness and split checks not run). Multi-class issuers: the diluted share count
+        share count change of 20% or more; or a bad cover value: possible_split_use_market_cap).
+        These cover checks run first and do not call Alpaca. With no usable cover count (none
+        filed, or one value per share class, e.g. GOOGL/GOOG), the market cap is still price x
+        diluted shares of the last 10-K, with warning share_count_unchecked (cover checks not
+        run). Whenever a market cap is still computed in price mode, and only then, Alpaca is
+        read for splits alone (when its keys are set): the split factor between the filing date
+        of the last 10-K's share count (shares_filed) and as_of is returned as split_factor. A
+        factor other than 1 (a split or reverse split) makes the market cap null with reason
+        split_since_last_10k, since the price and the share count would be on different bases:
+        pass market_cap. When that check cannot run (no or refused Alpaca keys, an Alpaca or
+        price-data error, no answer within 20 seconds, or a price series that does not cover that
+        period), the market cap is still price x diluted shares of the last 10-K, split_factor is
+        null and warning split_unchecked is added: check for a split yourself. An Alpaca error never fails the
+        tool in this mode. split_factor 1.0 means no split found by Alpaca in the period, not that
+        the share basis was verified. Not seen: a split effective today when as_of is today
+        (closed sessions only); an ADS price when one ADS is several ordinary shares or the
+        reverse (also in Alpaca mode); share distributions Alpaca does not class as a split.
+        Pass market_cap in these cases.
+        In Alpaca mode split_factor is already applied to market_cap; it is null when market_cap
+        is given. Multi-class issuers: the diluted share count
         covers all classes, so a market cap from one class's price (Alpaca or price mode)
         assumes every class trades at that price; GOOGL and GOOG therefore give slightly
         different market caps (the real price gap between classes). For an exact figure, pass
@@ -591,12 +615,15 @@ def register_numbers(server: MCPServer) -> None:
         implied_price is under $1 for a NYSE or Nasdaq issuer (check the value you gave); never
         for Alpaca prices. After a reverse split since the last 10-K, a correct market_cap can
         still raise it (implied_price stays on the 10-K share basis).
+        A null oe0 for an issuer in SIC 6000-6799 carries the reason financial_sector_out_of_model.
         warnings, in this order: "financial_sector_out_of_model" for SIC 6000-6799 (epv is then
         null with that reason, since operating income of banks and insurers includes interest,
-        so margin_of_safety is null too); "share_count_unchecked" (above); "capex_surge" when
-        the latest fiscal year's CapEx/revenue is well above its median (owner earnings then
-        count much less CapEx as maintenance than was spent); the listing warning above. history_note: same as vm_financials (null, or why fewer
-        earlier years fed the CapEx median behind owner earnings).
+        so margin_of_safety is null too); "share_count_unchecked" then "split_unchecked" (both
+        above); "capex_surge" when the latest fiscal year's CapEx/revenue is well above its median
+        (owner earnings then count much less CapEx as maintenance than was spent); the listing
+        warning above. history_note: same as vm_financials (null, or why fewer earlier years fed the CapEx median behind owner earnings).
+        epv.missing_inputs: [] normally; with reason missing_balance_sheet it lists which of
+        "excess_cash" and "debt" could not be read.
         graham: Graham's balance-sheet and price ratios for the latest fiscal year (fiscal_year_end),
         each with a *_reason when null: net_cash (excess cash - debt), net_cash_to_cap,
         current_ratio, ncav (current assets - total liabilities - preferred stock), ncav_to_cap,
@@ -639,6 +666,9 @@ def register_numbers(server: MCPServer) -> None:
                     *listing_warnings(price_implied, exchanges, r.market_cap_source)]
         epv = financial_epv() if FINANCIAL_WARNING in sector else to_jsonable(r.epv)
         margin, margin_reason = mos(r.market_cap, epv.get("equity") if isinstance(epv, dict) else None)
+        oe0 = to_jsonable(r.oe0)
+        if FINANCIAL_WARNING in sector and oe0.get("value") is None:
+            oe0 = {**oe0, "reason": FINANCIAL_WARNING}     # 0.1.12 : meme raison que l'EPV
         return fit({
             "ticker": r.company.ticker, "name": r.company.name, "cik": int(r.company.cik_padded),
             "t": to_jsonable(r.t), "price_day": to_jsonable(r.price_day),
@@ -646,6 +676,7 @@ def register_numbers(server: MCPServer) -> None:
             "shares_filed": to_jsonable(r.shares_filed), "shares_basis": r.shares_basis,
             "cover_shares": to_jsonable(r.cover_shares),
             "cover_shares_filed": to_jsonable(r.cover_shares_filed),
+            "split_factor": to_jsonable(r.split_factor),
             "implied_price": to_jsonable(price_implied),
             "market_cap": to_jsonable(r.market_cap), "market_cap_reason": r.market_cap_reason,
             "market_cap_hint": MARKET_CAP_HINTS.get(r.market_cap_reason or ""),
@@ -654,7 +685,7 @@ def register_numbers(server: MCPServer) -> None:
             "rf_floor_applied": _rf_floor_applied(r.dgs10),
             "dgs10": ({"value": to_jsonable(r.dgs10[0]), "date": to_jsonable(r.dgs10[1])}
                       if r.dgs10 else None),
-            "epv": epv, "oe0": to_jsonable(r.oe0),
+            "epv": epv, "oe0": oe0,
             "history_note": r.company.history_note,
             "latest_10q": to_jsonable(r.company.latest_10q),
             "latest_10q_reason": r.company.latest_10q_reason,

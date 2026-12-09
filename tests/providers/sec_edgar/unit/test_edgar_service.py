@@ -176,6 +176,9 @@ async def test_truncation_note_uses_real_counts_and_no_phantom_parameter(patched
     assert result["filings_matched"] == 45 and result["filings_examined"] == 40
     assert result["truncated"] is True
     assert result["covered_since"] == days[39].isoformat()
+    assert result["summary"]["coverage"] == {
+        "covered_since": result["covered_since"], "filings_matched": result["filings_matched"],
+        "filings_examined": result["filings_examined"], "complete": False}
     assert "max_filings" not in result["truncation_note"]
     assert result["truncation_note"] == (
         "45 Form 4 filings matched but only the 40 most recent were read; older "
@@ -442,3 +445,21 @@ async def test_rows_carry_holding_line_and_plan_flag_and_holdings_carry_the_owne
     assert isinstance(p["holdings"], list)
     for h in p["holdings"]:
         assert h["owner_group"] and h["accession"] and h["filing_date"]
+
+
+async def test_coverage_complete_is_false_when_a_filing_is_unreadable(patched_fetch, routes):
+    """Revue de branche : fenetre lue en entier mais un Form 4 illisible -> pas complete."""
+    patched_fetch({**routes, "wf-form4_177.xml": "<html>gone</html>"})
+    result = await service.insider_transactions("NVDA", months=1)
+    assert result["covered_since"] is None and result["truncated"] is False
+    assert len(result["unreadable_filings"]) == 1
+    assert result["summary"]["coverage"]["complete"] is False
+
+
+async def test_coverage_complete_is_true_when_every_filing_is_readable(patched_fetch, routes):
+    patched_fetch(routes)
+    result = await service.insider_transactions("NVDA", months=1)
+    cov = result["summary"]["coverage"]
+    assert result["covered_since"] is None and result["truncated"] is False
+    assert result["unreadable_filings"] == []
+    assert cov["complete"] is True and cov["covered_since"] is None

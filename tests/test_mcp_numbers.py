@@ -46,6 +46,25 @@ def googl_submissions(monkeypatch, googl_offline):
 
 
 @pytest.fixture
+def price_bars(monkeypatch):
+    """Cours Alpaca du controle de split du mode price. ``price_bars(serie)`` pose la serie (ou une
+    exception a lever) ; sans appel, serie sans split qui couvre [depot des actions - 10 j, T]."""
+    from value_machine.providers.prices import alpaca, pit
+    state: dict = {"series": None}
+
+    async def fetch(symbol, start, end):
+        series = state["series"]
+        if isinstance(series, BaseException):
+            raise series
+        return [pit.Bar(start, 100.0), pit.Bar(end, 100.0)] if series is None else list(series)
+
+    def setter(series):
+        state["series"] = series
+    monkeypatch.setattr(alpaca, "fetch_bars", fetch)
+    return setter
+
+
+@pytest.fixture
 def unknown_tickers(monkeypatch):
     async def ticker_map():
         return {"GOOGL": {"cik": 1652044, "name": "Alphabet Inc."}}
@@ -145,15 +164,19 @@ async def test_financials_short_window_reports_years_returned_and_note(googl_off
         s = (await call("vm_financials", {"ticker": "GOOGL", "as_of": "2016-06-30", "years": 10,
                                           "response_format": fmt})).structured_content
         assert s["years_requested"] == 10 and s["years_returned"] == 3 == len(s["rows"])
-        assert s["years_note"] == "only 3 fiscal years were filed in XBRL on or before 2016-06-30"
+        assert s["years_note"] == ("only 3 fiscal years could be read from SEC XBRL data "
+                                   "on or before 2016-06-30")
 
 
 def test_years_note_grammar_and_as_of_clause():
     from value_machine.mcp.tools_numbers import years_note
-    assert years_note(1, None) == "only 1 fiscal year was filed in XBRL"
-    assert years_note(3, None) == "only 3 fiscal years were filed in XBRL"
-    assert years_note(1, date(2016, 6, 30)) == "only 1 fiscal year was filed in XBRL on or before 2016-06-30"
-    assert years_note(0, None) == "only 0 fiscal years were filed in XBRL"
+    assert years_note(1, None) == "only 1 fiscal year could be read from SEC XBRL data"
+    assert years_note(3, None) == "only 3 fiscal years could be read from SEC XBRL data"
+    assert years_note(1, date(2016, 6, 30)) == ("only 1 fiscal year could be read from SEC XBRL "
+                                                "data on or before 2016-06-30")
+    assert years_note(3, date(2016, 6, 30)) == ("only 3 fiscal years could be read from SEC XBRL "
+                                                "data on or before 2016-06-30")
+    assert years_note(0, None) == "only 0 fiscal years could be read from SEC XBRL data"
 
 
 @pytest.mark.parametrize("fmt", ["concise", "detailed"])
@@ -257,17 +280,13 @@ async def test_valuation_user_market_cap_skips_alpaca(googl_offline, dgs10, monk
     json.dumps(s, allow_nan=False)
 
 
-async def test_valuation_user_price_reports_shares_filed(googl_offline, dgs10, monkeypatch):
+async def test_valuation_user_price_reports_shares_filed(googl_offline, dgs10, price_bars, monkeypatch):
     import dataclasses
     from datetime import timedelta
 
     from value_machine import pipeline
-    from value_machine.providers.prices import alpaca
     from value_machine.quant import parser_xbrl as px
 
-    async def forbidden(*a, **k):
-        raise AssertionError("Alpaca must not be called when price is given")
-    monkeypatch.setattr(alpaca, "fetch_bars", forbidden)
     base = await pipeline.company_facts("0001652044")
     s0 = (await pipeline.company_report("GOOGL", as_of=date(2025, 6, 30))).rows[-1].shares.value
     filed = date(2025, 4, 25)
@@ -282,6 +301,39 @@ async def test_valuation_user_price_reports_shares_filed(googl_offline, dgs10, m
     assert s["market_cap_source"] == "user_price" and s["cover_shares_filed"] == "2025-04-25"
     assert s["market_cap"] == pytest.approx(170.0 * s0) and s["shares_basis"] == "diluted_last_10k"
     assert s["cover_shares"] == pytest.approx(s0) and s["shares"] == pytest.approx(s0)
+    assert s["split_factor"] == 1.0 and s["warnings"] == []
+
+
+async def test_valuation_user_price_split_is_refused(googl_offline, dgs10, price_bars):
+    from value_machine.providers.prices import pit
+
+    price_bars([pit.Bar(date(2025, 2, 1), 1700.0), pit.Bar(date(2025, 6, 10), 170.0, split_ratio=10.0),
+                pit.Bar(date(2025, 6, 27), 171.0)])
+    r = await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30", "price": 170.0})
+    assert not r.is_error
+    s = r.structured_content
+    assert s["market_cap"] is None and s["market_cap_reason"] == "split_since_last_10k"
+    assert s["market_cap_hint"] and "market_cap" in s["market_cap_hint"]
+    assert s["split_factor"] == 10.0 and s["market_cap_source"] == "user_price"
+    assert s["margin_of_safety"] is None and s["margin_of_safety_reason"] == "missing_market_cap"
+    json.dumps(s, allow_nan=False)
+
+
+async def test_valuation_user_price_without_keys_warns_split_unchecked(googl_offline, dgs10, price_bars):
+    from value_machine.providers.prices import alpaca
+    price_bars(alpaca.PriceAuthError("no keys"))
+    r = await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30", "price": 170.0})
+    assert not r.is_error
+    s = r.structured_content
+    assert s["market_cap"] == pytest.approx(170.0 * s["shares"]) and s["market_cap_reason"] is None
+    assert s["split_factor"] is None
+    assert s["warnings"] == ["share_count_unchecked", "split_unchecked"]
+
+
+async def test_valuation_market_cap_mode_has_null_split_factor(googl_offline, dgs10):
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                     "market_cap": 2.0e12})).structured_content
+    assert s["split_factor"] is None
 
 
 async def test_valuation_both_values_invalid(googl_offline, dgs10):
@@ -463,7 +515,7 @@ async def test_20f_issuer_financials(foreign_20f):
     assert rows[-1]["original_filing_date"] <= "2025-06-30"
 
 
-async def test_20f_issuer_price_mode_without_cover_is_unchecked(foreign_20f, dgs10):
+async def test_20f_issuer_price_mode_without_cover_is_unchecked(foreign_20f, dgs10, price_bars):
     # 0.1.4 (REGISTER) : sans page de garde, calcule sur les actions diluees, garde non faite
     r = await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30", "price": 180.0})
     assert not r.is_error
@@ -550,6 +602,7 @@ async def test_implied_price_user_price_below_one_dollar_warns(googl_offline, dg
     # GOOGL est multi-classe (null en mode prix) : rapport reel calcule avec market_cap, puis
     # etiquete "user_price" comme le ferait le chemin prix (cap = prix x actions du 10-K)
     import dataclasses
+
     from value_machine import pipeline
     _with_exchanges(monkeypatch, ["Nasdaq"])
     real = pipeline.valuation_report
@@ -682,7 +735,8 @@ async def test_financial_sector_epv_is_null_with_reason(googl_offline, dgs10, mo
     _with_sic(monkeypatch, "6022")
     s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
                                      "market_cap": 2.0e12})).structured_content
-    assert s["epv"] == {"operations": None, "equity": None, "reason": "financial_sector_out_of_model"}
+    assert s["epv"] == {"operations": None, "equity": None, "reason": "financial_sector_out_of_model",
+                        "missing_inputs": []}
     assert s["margin_of_safety"] is None and s["margin_of_safety_reason"]
     assert s["oe0"]["value"] is not None                     # le reste est inchange
 
@@ -714,7 +768,7 @@ async def test_capex_surge_is_a_valuation_warning(googl_offline, dgs10, monkeypa
     assert s["warnings"] == expected
 
 
-async def test_price_mode_without_cover_warns_unchecked(foreign_20f, dgs10):
+async def test_price_mode_without_cover_warns_unchecked(foreign_20f, dgs10, price_bars):
     s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
                                      "price": 180.0})).structured_content
     if s["shares"] is None:
@@ -734,7 +788,11 @@ GRAHAM_KEYS = ["fiscal_year_end",
 
 async def test_graham_block_keys_and_references(googl_offline):
     from value_machine import pipeline
-    from value_machine.mcp.tools_numbers import GRAHAM_MEASURES, graham_block, implied_price
+    from value_machine.mcp.tools_numbers import (
+        GRAHAM_MEASURES,
+        graham_block,
+        implied_price,
+    )
 
     assert GRAHAM_MEASURES == ("net_cash", "net_cash_to_cap", "current_ratio", "ncav", "ncav_to_cap",
                                "pe", "pb", "pe_x_pb")
@@ -820,3 +878,39 @@ async def test_latest_10q_foreign_filer(foreign_20f, dgs10):
     s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
                                      "market_cap": 2.0e12})).structured_content
     assert s["latest_10q"] is None and s["latest_10q_reason"] == "foreign_annual_filer"
+
+
+# --- 0.1.12 : correctifs d'affichage (missing_inputs, raison de oe0)
+
+def test_financial_epv_has_empty_missing_inputs():
+    from value_machine.mcp.tools_numbers import financial_epv
+    assert financial_epv() == {"operations": None, "equity": None,
+                               "reason": "financial_sector_out_of_model", "missing_inputs": []}
+
+
+async def test_valuation_epv_missing_inputs_is_a_list(googl_offline, dgs10):
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                     "market_cap": 2.0e12})).structured_content
+    assert s["epv"]["missing_inputs"] == []
+
+
+@pytest.fixture
+def oe0_missing(monkeypatch):
+    from value_machine.quant import valuation
+    monkeypatch.setattr(valuation, "owner_earnings_base",
+                        lambda rows, history=(): valuation.Value(None, "missing_input"))
+
+
+async def test_financial_issuer_null_oe0_gets_the_sector_reason(googl_offline, dgs10, monkeypatch,
+                                                                oe0_missing):
+    _with_sic(monkeypatch, "6021")
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                     "market_cap": 2.0e12})).structured_content
+    assert s["oe0"] == {"value": None, "reason": "financial_sector_out_of_model"}
+
+
+async def test_non_financial_null_oe0_keeps_its_reason(googl_offline, dgs10, monkeypatch, oe0_missing):
+    _with_sic(monkeypatch, "7370")
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                     "market_cap": 2.0e12})).structured_content
+    assert s["oe0"] == {"value": None, "reason": "missing_input"}

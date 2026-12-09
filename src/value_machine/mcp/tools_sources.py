@@ -16,7 +16,7 @@ from typing import Any
 
 from mcp.server import MCPServer
 
-from value_machine.mcp.errors import tool_errors
+from value_machine.mcp.errors import envelope, to_tool_error, tool_errors
 from value_machine.mcp.params import invalid as _invalid
 from value_machine.mcp.params import response_format as _response_format
 from value_machine.mcp.serialize import fit, to_jsonable
@@ -68,7 +68,8 @@ def _macro_groups(groups: list[str] | None) -> list[str]:
         raise _invalid(f"unknown group(s) {unknown}; expected any of {sorted(fred.SERIES_GROUPS)}.")
     licensed = sorted(set(requested) & LICENSED_GROUPS)
     if licensed and not licensed_allowed():
-        raise _invalid(f"group(s) {licensed} refused: {LICENSE_MESSAGE}")
+        raise to_tool_error(envelope("LICENSED_SERIES_DISABLED",
+                                     f"group(s) {licensed} refused: {LICENSE_MESSAGE}"))
     return list(dict.fromkeys(requested))
 
 
@@ -117,7 +118,11 @@ def register_sources(server: MCPServer) -> None:
         concise shows 25 rows; detailed up to 100 plus holdings lines.
         covered_since: null when the whole window was read; else the filing date from which it
         was (the read cap, or the end of SEC's recent-filings page when older pages exist);
-        that day itself may be only partly covered."""
+        that day itself may be only partly covered.
+        summary.coverage repeats the bounds next to the totals: {covered_since, filings_matched,
+        filings_examined, complete}; complete is true only when covered_since is null, the
+        read was not truncated and every filing was readable (unreadable_filings is empty), so
+        the summary totals then describe the whole window."""
         m = _bounded("months", months, INSIDER_MONTHS)
         fmt = _response_format(response_format)
         return fit(to_jsonable(await service.insider_transactions(
@@ -130,7 +135,11 @@ def register_sources(server: MCPServer) -> None:
                               response_format: str = "concise") -> dict[str, Any]:
         """Holdings reported on Form 13F-HR by one institutional manager (by its CIK, e.g.
         1067983), one row per security, and what changed versus the prior quarter.
-        quarters: 1..8. min_value_usd >= 0 filters the rows shown. concise: 20 rows per list.
+        quarters: 1..8. min_value_usd >= 0 filters the rows shown, including the lists of changes
+        (new_positions, exited_positions, increased, reduced; changes.min_value_usd echoes it
+        when set): the comparison is made on all positions first, a row with no value is kept,
+        and changes.counts still counts every change. truncated_lists.*.total counts the rows
+        left after min_value_usd, while counts counts all changes. concise: 20 rows per list.
         A 13F is up to ~4.5 months old when filed. Amendments (13F-HR/A) are merged into
         their quarter: a restatement replaces it, new holdings are added; filings lists
         every document used. changes compares the two most recent quarters."""

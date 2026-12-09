@@ -15,7 +15,12 @@ from mcp_helpers import call, err_payload
 from test_buffett_grid import GRID_SHA256
 
 from value_machine.mcp.server import build_server
-from value_machine.mcp.tools_text import PAGE_BREAK_ZONE, PAGE_CHARS, SECTIONS, page_bounds
+from value_machine.mcp.tools_text import (
+    PAGE_BREAK_ZONE,
+    PAGE_CHARS,
+    SECTIONS,
+    page_bounds,
+)
 from value_machine.providers.sec_edgar import report_text, sections
 from value_machine.qual import quotes
 
@@ -345,3 +350,18 @@ def test_page_bounds_length_boundaries():
     assert len(page_bounds("x" * 40_000)) == 1
     assert len(page_bounds("x" * 40_001)) == 2
     assert page_bounds("") == [(0, 0)]
+
+
+@pytest.mark.parametrize(("given", "canonical"), [
+    ("1a", "1A"), (" 1A ", "1A"), ("PROXY", "proxy"), ("Proxy", "proxy"), ("1", "1")])
+async def test_section_is_read_without_case_or_edge_spaces(sections_seen, given, canonical):
+    s = (await call("vm_passages", {"ticker": "GOOGL", "section": given})).structured_content
+    assert s["section"] == canonical
+    c = (await call("vm_check_quote", {"ticker": "GOOGL", "section": given,
+                                       "quote": "x" * 5})).structured_content
+    assert c["section"] == canonical
+
+
+async def test_section_8_stays_invalid(sections_seen):
+    r = await call("vm_passages", {"ticker": "GOOGL", "section": "8"})
+    assert _code(r) == "INVALID_PARAMS"

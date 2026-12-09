@@ -84,7 +84,12 @@ async def test_chkp_foreign_filer(issuer_offline):
     _null_has_reason(v["graham"])
 
 
-async def test_googl_price_gives_unchecked_share_count(googl_offline):
+async def test_googl_price_gives_unchecked_share_count(googl_offline, monkeypatch):
+    from value_machine.providers.prices import alpaca, pit
+
+    async def no_split(symbol, start, end):
+        return [pit.Bar(start, 100.0), pit.Bar(end, 100.0)]
+    monkeypatch.setattr(alpaca, "fetch_bars", no_split)
     v = await _tool("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30", "price": 180.0})
     assert "share_count_unchecked" in v["warnings"]
     assert v["graham"]["pe_price"] == pytest.approx(180.0)

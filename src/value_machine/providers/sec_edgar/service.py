@@ -418,6 +418,15 @@ async def insider_transactions(
         "unreadable_filings": unreadable,
         "note": _LATENCY_NOTE,
     }
+    # Copie des bornes deja rendues, a cote des totaux (0.1.12) ; complete = fenetre lue en entier
+    # et aucun Form 4 illisible.
+    summary["coverage"] = {
+        "covered_since": payload["covered_since"],
+        "filings_matched": payload["filings_matched"],
+        "filings_examined": payload["filings_examined"],
+        "complete": (payload["covered_since"] is None and not payload["truncated"]
+                     and not payload["unreadable_filings"]),
+    }
     if payload["older_filings_available"]:
         payload["older_filings_note"] = (
             "SEC paginates this issuer's filing history and only the most recent page "
@@ -1343,6 +1352,10 @@ async def institution_holdings(
                       "This is not 'no changes'.",
         }
 
+    changes_all = payload.get("changes")
+    if min_value_usd > 0 and isinstance(changes_all, dict) and changes_all.get("status") != "UNCHECKED":
+        _filter_changes(changes_all, min_value_usd)
+
     if response_format == "concise":
         # Recompute `positions_shown` AFTER the cut and flag it. Setting it before truncation
         # made a 200-position 13F report `positions_reported: 200, positions_shown: 200` while
@@ -1391,6 +1404,20 @@ async def institution_holdings(
     for period in payload["periods"]:
         period.pop("_all_positions", None)
     return payload
+
+
+def _filter_changes(changes: dict[str, Any], min_value_usd: float) -> None:
+    """Filtre d'affichage des quatre listes de `changes` (0.1.12), APRES la comparaison.
+
+    La comparaison a porte sur toutes les positions ; `counts` reste le compte de tous les
+    changements. Valeur courante pour new/increased/reduced, valeur du trimestre precedent
+    pour exited (la ligne de `was`) ; une valeur None reste."""
+    for key in ("new_positions", "exited_positions", "increased", "reduced"):
+        rows_ = changes.get(key)
+        if isinstance(rows_, list):
+            changes[key] = [p for p in rows_
+                            if p.get("value_usd") is None or p["value_usd"] >= min_value_usd]
+    changes["min_value_usd"] = min_value_usd
 
 
 def _aggregate_by_cusip(positions: list[dict[str, Any]]) -> list[dict[str, Any]]:

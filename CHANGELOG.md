@@ -24,6 +24,8 @@ All notable changes to this project are listed here. Versions follow
 
 ## [0.1.3] - 2026-12-09
 
+Not released on its own (no `v0.1.3` tag): these changes ship in 0.1.4.
+
 ### Fixed
 - Alpaca prices: between midnight and about 6 a.m. Paris time, `vm_selftest` and `vm_valuation`
   in Alpaca mode (without `as_of`) failed with "subscription does not permit querying recent SIP

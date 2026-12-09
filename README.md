@@ -215,7 +215,9 @@ Plain-language requests you can type in Claude once the server is connected:
 
 The package also ships `vm`, the research command line used to build and test the methods
 (see `src/value_machine/README.md`). The research register (`docs/REGISTER.md`) stays in
-the repository as evidence of method; the server does not read it.
+the repository as evidence of method; the server does not read it. `.claude/agents/` holds
+the Claude Code subagents ("seats") used by those research hypotheses to extract quotes from
+10-K texts; the MCP server never loads or calls them, and calls no LLM.
 
 Run from a clone (development):
 

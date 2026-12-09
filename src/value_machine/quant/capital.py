@@ -38,6 +38,17 @@ def shareholder_return_to_fcf(r: f10.FinancialYear) -> bm.Ratio:
     return bm.Ratio((div + buy) / fcf)
 
 
+def buybacks_to_fcf(r: f10.FinancialYear) -> bm.Ratio:
+    """rachats / (ocf - capex) ; ne depend pas du dividende, donc connu sans balise de dividende."""
+    buy, ocf, capex = r["buybacks"], r["ocf"], r["capex"]
+    if None in (buy, ocf, capex):
+        return bm.Ratio(None, MISSING_INPUT)
+    fcf = ocf - capex
+    if fcf <= 0:
+        return bm.Ratio(None, NON_POSITIVE_DENOMINATOR)
+    return bm.Ratio(buy / fcf)
+
+
 @dataclass(frozen=True)
 class CapitalReturn:
     fiscal_year_end: date

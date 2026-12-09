@@ -56,6 +56,29 @@ def test_fcf_non_positif(capex):
     assert r.value is None and r.reason == c.NON_POSITIVE_DENOMINATOR
 
 
+def test_buybacks_to_fcf():
+    r = c.buybacks_to_fcf(_r(dividends_paid=None, buybacks=50, ocf=200, capex=100))
+    assert r.value == pytest.approx(0.5) and r.reason is None
+
+
+def test_buybacks_to_fcf_zero_est_une_valeur():
+    assert c.buybacks_to_fcf(_r(buybacks=0, ocf=200, capex=100)).value == 0
+
+
+@pytest.mark.parametrize("field", ["buybacks", "ocf", "capex"])
+def test_buybacks_to_fcf_entree_manquante(field):
+    kw = dict(buybacks=50, ocf=200, capex=100)
+    kw[field] = None
+    r = c.buybacks_to_fcf(_r(**kw))
+    assert r.value is None and r.reason == c.MISSING_INPUT
+
+
+@pytest.mark.parametrize("capex", [200, 250])
+def test_buybacks_to_fcf_fcf_non_positif(capex):
+    r = c.buybacks_to_fcf(_r(buybacks=50, ocf=200, capex=capex))
+    assert r.value is None and r.reason == c.NON_POSITIVE_DENOMINATOR
+
+
 def test_capital_return():
     x = c.capital_return(_r(dividends_paid=30, buybacks=50), 1000.0, None)
     assert x.basis == "last_fiscal_year" == c.BASIS

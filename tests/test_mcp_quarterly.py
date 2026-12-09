@@ -165,6 +165,42 @@ async def test_googl_quarter_to_march(googl_offline):
     _null_has_reason(b)
 
 
+def _ttm_is_sum_with_derived_q4(b, q4_end):
+    qs = b["quarters"]
+    assert len(qs) == 4
+    q4 = next(x for x in qs if x["period_end"] == q4_end)
+    assert q4["fiscal_quarter"] == "Q4" and q4["revenue_method"] == "fy_minus_9m"
+    assert b["ttm"]["revenue"] is not None
+    assert b["ttm"]["revenue"] == sum(x["revenue"] for x in qs)
+    return q4
+
+
+async def test_googl_q4_same_tag_pair_not_yet_filed(googl_offline):
+    # T4 2021 : exercice premier depose sous "Revenues" (10-K du 2022-02-02), 9 mois sous
+    # RevenueFromContract... ; l'exercice 2021 sous RevenueFromContract... n'est depose que le
+    # 2023-02-03 (10-K suivant, qui sort le T4 2021 de la fenetre). Veille de ce depot : aucune
+    # paire d'une meme balise connue -> mixed_tags (Point-in-Time, REGISTER 0.1.11 point 2)
+    for as_of in ("2022-06-30", "2023-02-02"):
+        b = (await _fin({"ticker": "GOOGL", "as_of": as_of}))["quarterly"]
+        q4 = next(x for x in b["quarters"] if x["period_end"] == "2021-12-31")
+        assert (q4["revenue"], q4["revenue_reason"]) == (None, "mixed_tags")
+        assert (b["ttm"]["revenue"], b["ttm"]["revenue_reason"]) == (None, "incomplete_quarters")
+        _null_has_reason(b)
+
+
+async def test_nvda_q4_from_same_tag_pair(issuer_offline):
+    issuer_offline("NVDA")
+    # T4 de l'exercice clos le 2022-01-30 : exercice et 9 mois premiers deposes sous deux
+    # balises ; une meme balise porte les deux cumuls des le 10-K du 2022-03-18 (REGISTER
+    # 0.1.11, amendement 2) -> T4 et TTM connus
+    b = (await _fin({"ticker": "NVDA", "as_of": "2022-06-30"}))["quarterly"]
+    q4 = _ttm_is_sum_with_derived_q4(b, "2022-01-30")
+    assert q4["revenue"] == 7643e6
+    assert q4["revenue_sources"] == ["0001045810-22-000036", "0001045810-21-000163"]
+    assert b["ttm"]["revenue"] == 29541e6
+    _null_has_reason(b)
+
+
 async def test_nvda_split_after_last_10k_raises_share_count_jump(issuer_offline):
     issuer_offline("NVDA")
     # split 10:1 en juin 2024, apres le 10-K du 2024-02-21 ; 10-Q du T2 (clos le 2024-07-28)

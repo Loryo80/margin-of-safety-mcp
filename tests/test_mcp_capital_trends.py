@@ -23,7 +23,8 @@ TREND_KEYS = {"n_years", "n_known", "first_half_median", "last_half_median", "ch
 TRENDS_KEYS = {"window_years", "revenue", "operating_margin", "roic_total", "roic_ex_cash",
                "revenue_cagr", "revenue_cagr_from", "revenue_cagr_to"}
 MEASURES = ("revenue", "operating_margin", "roic_total", "roic_ex_cash")
-ALLOCATION_KEYS = {"fiscal_year_end", "payout_ratio", "shareholder_return_to_fcf"}
+ALLOCATION_KEYS = {"fiscal_year_end", "payout_ratio", "shareholder_return_to_fcf",
+                   "buybacks_to_fcf"}
 RETURN_KEYS = {"fiscal_year_end", "basis", "dividend_yield", "buyback_yield", "shareholder_yield"}
 NEW_ROW_KEYS = {"dividends_paid", "dividends_paid_reason", "buybacks", "buybacks_reason"}
 SCORE_ROW_KEYS = {"total_assets", "total_assets_reason", "retained_earnings",
@@ -92,6 +93,9 @@ async def test_msft_amounts_ratios_and_trends(issuer_offline):
     assert alloc["shareholder_return_to_fcf"] == {
         "value": pytest.approx((MSFT_DIV_2026 + MSFT_BUY_2026) / (MSFT_OCF_2026 - MSFT_CAPEX_2026)),
         "reason": None}
+    assert alloc["buybacks_to_fcf"] == {
+        "value": pytest.approx(MSFT_BUY_2026 / (MSFT_OCF_2026 - MSFT_CAPEX_2026)),
+        "reason": None}
     assert [a["fiscal_year_end"] for a in f["capital_allocation"]] == [
         r["fiscal_year_end"] for r in f["rows"]]
 
@@ -158,6 +162,10 @@ async def test_keys_no_dividend_tag(issuer_offline):
     alloc = f["capital_allocation"][-1]
     assert alloc["payout_ratio"] == {"value": None, "reason": "missing_input"}
     assert alloc["shareholder_return_to_fcf"] == {"value": None, "reason": "missing_input"}
+    assert last["ocf"] is not None and last["capex"] is not None
+    expected = last["buybacks"] / (last["ocf"] - last["capex"])
+    assert alloc["buybacks_to_fcf"]["value"] is not None
+    assert alloc["buybacks_to_fcf"] == {"value": pytest.approx(expected), "reason": None}
     cap = 2.5e10
     c = (await _tool("vm_valuation", {"ticker": "KEYS", "as_of": "2026-06-30",
                                       "market_cap": cap}))["capital_return"]
@@ -260,3 +268,4 @@ async def test_new_blocks_have_exactly_the_descriptive_keys(issuer_offline):
     for a in f["capital_allocation"]:
         assert set(a) == ALLOCATION_KEYS
         assert set(a["payout_ratio"]) == set(a["shareholder_return_to_fcf"]) == {"value", "reason"}
+        assert set(a["buybacks_to_fcf"]) == {"value", "reason"}

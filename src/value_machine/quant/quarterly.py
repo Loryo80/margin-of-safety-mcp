@@ -17,8 +17,9 @@ trimestres et TTM dans vm_financials", points 1 a 4.
   raccourcit, aucun si l'ancre n'est pas datee), jamais une suite plus ancienne.
 - **Valeur d'un trimestre** : premiere methode qui aboutit : ``reported_3m`` (fait publie sur
   le trimestre exact), ``ytd_difference`` (T2, T3 : difference de deux cumuls), ``fy_minus_9m``
-  (T4 : exercice - 9 mois). Les deux composantes d'une difference portent la MEME balise,
-  sinon null ``mixed_tags``.
+  (T4 : exercice - 9 mois). Jamais une difference entre deux balises : si les premiers depots
+  different, la paire d'une meme balise qui porte les deux cumuls (amendement 2, REGISTER
+  0.1.11) ; aucune, null ``mixed_tags``.
 - **Point-in-Time** : aucun fait depose apres T ; ``first_filed`` tous tags confondus par
   periode (debut, fin), a depot egal l'ordre de la chaine (comme ``px.resolve_chain``).
 - **Conflit** : deux valeurs pour la meme periode dans un meme depot -> le champ de ce
@@ -225,6 +226,27 @@ def _difference(minuend: _Period | None, subtrahend: _Period | None, method: str
                   _sources(minuend, subtrahend))
 
 
+def _same_tag_pair(index: _Index, chain: Sequence[str], s: date, end: date,
+                   prev_end: date) -> tuple[_Period | None, _Period | None]:
+    """Composantes d'une difference (cumul (s, end) moins cumul (s, prev_end)), REGISTER 0.1.11.
+
+    Premiers faits deposes tous tags confondus ; s'ils portent deux balises differentes, la
+    paire d'une seule balise qui porte les deux periodes : depot le plus tardif des deux le
+    plus ancien, a egalite l'ordre de la chaine. Aucune : la paire d'origine (mixed_tags)."""
+    minuend, subtrahend = _resolve(index, chain, s, end), _resolve(index, chain, s, prev_end)
+    if minuend is None or subtrahend is None or minuend.fact.tag == subtrahend.fact.tag:
+        return minuend, subtrahend
+    best: tuple[tuple[date, int], tuple[_Period, _Period]] | None = None
+    for rank, tag in enumerate(chain):
+        a, b = index[tag].get((s, end)), index[tag].get((s, prev_end))
+        if a is None or b is None:
+            continue
+        key = (max(a.fact.filed, b.fact.filed), rank)
+        if best is None or key < best[0]:
+            best = (key, (a, b))
+    return (minuend, subtrahend) if best is None else best[1]
+
+
 def _flow_value(index: _Index, chain: Sequence[str], s: date, k: int,
                 start: date, end: date) -> QValue:
     # (1) publie sur le trimestre exact
@@ -238,7 +260,7 @@ def _flow_value(index: _Index, chain: Sequence[str], s: date, k: int,
     # (2) T2, T3 : difference de cumuls ; (3) T4 : exercice - 9 mois. Les deux commencent a S.
     method = FY_MINUS_9M if k == 4 else YTD_DIFFERENCE
     prev_end = start - _ONE_DAY
-    return _difference(_resolve(index, chain, s, end), _resolve(index, chain, s, prev_end), method)
+    return _difference(*_same_tag_pair(index, chain, s, end, prev_end), method)
 
 
 def _split_basis_unknown(fact: px.Fact, eps_filings: Mapping[str, tuple[date, object]],

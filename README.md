@@ -82,7 +82,7 @@ cash flow, ROIC, dividends paid, buybacks), the result carries these blocks:
 | --- | --- |
 | `latest_10q` | The most recent 10-Q filed after the last annual filing: a signal that fresher, unaudited figures exist. |
 | `quarterly` | Last 4 fiscal quarters and their trailing-twelve-month sum (revenue, operating income, net income, operating cash flow, capex, diluted shares). Unaudited; feeds no metric. |
-| `capital_allocation` | Per fiscal year: payout ratio, and (dividends + buybacks) / free cash flow. |
+| `capital_allocation` | Per fiscal year: payout ratio, (dividends + buybacks) / free cash flow, and buybacks / free cash flow. |
 | `trends` | First half against last half of the period for revenue, operating margin and ROIC, year-over-year declines, revenue CAGR. |
 | `scores` | Per fiscal year: the nine Piotroski F criteria and their score, Altman Z'' with its ratios, and the Beneish M-score with its eight indices. Not computed for financial issuers. |
 
@@ -149,7 +149,7 @@ Run from PyPI (the server speaks MCP over stdio; an MCP client starts it for you
 uvx margin-of-safety-mcp
 ```
 
-To pin a release: `uvx margin-of-safety-mcp@0.1.9`. From the latest commit on GitHub instead:
+To pin a release: `uvx margin-of-safety-mcp@0.1.11`. From the latest commit on GitHub instead:
 `uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp`.
 
 First start: `uvx` downloads and installs the package, which can take longer than the time

@@ -207,22 +207,106 @@ def test_method_order():
     assert (v.value, v.method) == (77, "reported_3m")
 
 
-def test_difference_requires_same_tag():
-    facts = world()
-    facts = [f for f in facts if not (f[1]["start"] == "2025-01-01" and f[1]["end"] == "2025-06-30")]
-    facts.append(e("Revenues", 41, S25, D(2025, 6, 30), FIL25[1]))
-    qs = by_q(q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=T_LATE))
+LATE_6M = D(2025, 8, 20)      # 10-Q/A : cumul 6 mois de la balise d'origine, apres le 10-Q du T2
+LATE_FY = D(2026, 2, 20)      # 10-K/A : exercice de la balise d'origine, apres le 10-K
+
+
+def _mixed_6m():
+    """Cumul 6 mois 2025 depose d'abord sous "Revenues" (3 et 9 mois sous REV)."""
+    facts = [f for f in world() if not (f[1]["start"] == "2025-01-01" and f[1]["end"] == "2025-06-30")]
+    return facts + [e("Revenues", 41, S25, D(2025, 6, 30), FIL25[1])]
+
+
+def _mixed_fy():
+    """Exercice 2025 depose d'abord sous "Revenues" (9 mois sous REV)."""
+    facts = [f for f in world() if not (f[1]["start"] == "2025-01-01" and f[1]["end"] == "2025-12-31")]
+    return facts + [e("Revenues", 86, S25, E25, FIL25[3], form="10-K")]
+
+
+def test_mixed_first_filed_uses_same_tag_pair():
+    # aucune balise ne porte les deux cumuls : mixed_tags
+    qs = by_q(q.quarters(cf_with(_mixed_6m()), fiscal_years=FY_BOTH, t=T_LATE))
     for k in (2, 3):
         v = qs[(2025, k)].values["revenue"]
         assert (v.value, v.reason, v.method) == (None, "mixed_tags", None)
     assert qs[(2025, 4)].values["revenue"].value == 23  # exercice et 9 mois : meme balise
 
+    # la balise d'origine porte aussi le cumul 6 mois (depot plus tardif <= T) : paire REV
+    facts = _mixed_6m() + [e(REV, 41, S25, D(2025, 6, 30), LATE_6M, form="10-Q/A")]
+    qs = by_q(q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=T_LATE))
+    q2, q3 = (qs[(2025, k)].values["revenue"] for k in (2, 3))
+    assert (q2.value, q2.reason, q2.method, q2.sources) == (
+        21, None, "ytd_difference", (acc(LATE_6M), acc(FIL25[0])))
+    assert (q3.value, q3.reason, q3.method, q3.sources) == (
+        22, None, "ytd_difference", (acc(FIL25[2]), acc(LATE_6M)))
 
-def test_fy_minus_9m_requires_same_tag():
-    facts = [f for f in world() if not (f[1]["start"] == "2025-01-01" and f[1]["end"] == "2025-12-31")]
-    facts.append(e("Revenues", 86, S25, E25, FIL25[3], form="10-K"))
-    v = by_q(q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=T_LATE))[(2025, 4)].values["revenue"]
+
+def test_fy_minus_9m_uses_same_tag_pair():
+    # aucune balise ne porte l'exercice et le 9 mois : mixed_tags
+    v = by_q(q.quarters(cf_with(_mixed_fy()), fiscal_years=FY_BOTH, t=T_LATE))[(2025, 4)].values["revenue"]
     assert (v.value, v.reason) == (None, "mixed_tags")
+
+    facts = _mixed_fy() + [e(REV, 86, S25, E25, LATE_FY, form="10-K/A")]
+    v = by_q(q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=T_LATE))[(2025, 4)].values["revenue"]
+    assert (v.value, v.reason, v.method, v.sources) == (
+        23, None, "fy_minus_9m", (acc(LATE_FY), acc(FIL25[2])))
+
+
+def test_same_tag_pair_choice_oldest_latest_filing_then_chain_order():
+    # "Revenues" porte aussi le 9 mois (60, depose le 2026-02-20) ; REV porte aussi
+    # l'exercice (86, depose le 2026-02-25) : le depot le plus tardif de "Revenues" est le
+    # plus ancien -> paire "Revenues" (86 - 60)
+    rev_9m = e("Revenues", 60, S25, D(2025, 9, 30), LATE_FY, form="10-Q/A")
+    facts = _mixed_fy() + [rev_9m, e(REV, 86, S25, E25, D(2026, 2, 25), form="10-K/A")]
+    v = by_q(q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=T_LATE))[(2025, 4)].values["revenue"]
+    assert (v.value, v.method, v.sources) == (26, "fy_minus_9m", (acc(FIL25[3]), acc(LATE_FY)))
+
+    # meme depot le plus tardif (2026-02-20) : ordre de la chaine -> REV (86 - 63)
+    facts = _mixed_fy() + [rev_9m, e(REV, 86, S25, E25, LATE_FY, form="10-K/A",
+                                     accn="acc-rev-fy")]
+    v = by_q(q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=T_LATE))[(2025, 4)].values["revenue"]
+    assert (v.value, v.method, v.sources) == (23, "fy_minus_9m", ("acc-rev-fy", acc(FIL25[2])))
+
+
+def test_same_tag_pair_point_in_time():
+    # t entre le 10-Q du T2 et le 10-Q/A qui porte le 6 mois sous REV : paire pas encore connue
+    facts = _mixed_6m() + [e(REV, 41, S25, D(2025, 6, 30), LATE_6M, form="10-Q/A")]
+    out = q.quarters(cf_with(facts), fiscal_years=[(S24, E24)], t=LATE_6M - timedelta(days=1))
+    v = out[-1].values["revenue"]
+    assert out[-1].period_end == D(2025, 6, 30)
+    assert (v.value, v.reason) == (None, "mixed_tags")
+    out = q.quarters(cf_with(facts), fiscal_years=[(S24, E24)], t=LATE_6M)
+    assert (out[-1].values["revenue"].value, out[-1].values["revenue"].method) == (21, "ytd_difference")
+
+
+def test_same_tag_pair_with_conflict_is_tag_conflict():
+    # la paire retenue (REV) a un conflit sur le 6 mois : tag_conflict, jamais un repli
+    facts = _mixed_6m() + [e(REV, 41, S25, D(2025, 6, 30), LATE_6M, form="10-Q/A"),
+                           e(REV, 44, S25, D(2025, 6, 30), LATE_6M, form="10-Q/A")]
+    qs = by_q(q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=T_LATE))
+    for k in (2, 3):
+        v = qs[(2025, k)].values["revenue"]
+        assert (v.value, v.reason, v.method) == (None, "tag_conflict", None)
+
+
+def test_same_tag_pair_when_first_filed_term_is_in_conflict():
+    # le 6 mois depose d'abord sous "Revenues" est en conflit (2 valeurs, meme depot) et les
+    # balises du premier depot different ; REV porte proprement les deux cumuls : paire REV
+    facts = _mixed_6m() + [e("Revenues", 44, S25, D(2025, 6, 30), FIL25[1]),
+                           e(REV, 41, S25, D(2025, 6, 30), LATE_6M, form="10-Q/A")]
+    qs = by_q(q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=T_LATE))
+    q2, q3 = (qs[(2025, k)].values["revenue"] for k in (2, 3))
+    assert (q2.value, q2.reason, q2.method, q2.sources) == (
+        21, None, "ytd_difference", (acc(LATE_6M), acc(FIL25[0])))
+    assert (q3.value, q3.reason, q3.method, q3.sources) == (
+        22, None, "ytd_difference", (acc(FIL25[2]), acc(LATE_6M)))
+
+    # idem pour le Q4 : l'exercice conflictuel sous "Revenues", REV porte exercice et 9 mois
+    facts = _mixed_fy() + [e("Revenues", 90, S25, E25, FIL25[3], form="10-K"),
+                           e(REV, 86, S25, E25, LATE_FY, form="10-K/A")]
+    v = by_q(q.quarters(cf_with(facts), fiscal_years=FY_BOTH, t=T_LATE))[(2025, 4)].values["revenue"]
+    assert (v.value, v.reason, v.method, v.sources) == (
+        23, None, "fy_minus_9m", (acc(LATE_FY), acc(FIL25[2])))
 
 
 # ------------------------------------------------------------------ point-in-time

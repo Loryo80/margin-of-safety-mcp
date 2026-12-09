@@ -255,7 +255,8 @@ def capital_allocation_payload(rows: Sequence[_f10.FinancialYear]) -> list[dict[
     """Bloc ``capital_allocation`` : un element par exercice rendu, dans l'ordre des lignes."""
     return [{"fiscal_year_end": r.fiscal_year_end.isoformat(),
              "payout_ratio": _ratio(_capital.payout_ratio(r)),
-             "shareholder_return_to_fcf": _ratio(_capital.shareholder_return_to_fcf(r))}
+             "shareholder_return_to_fcf": _ratio(_capital.shareholder_return_to_fcf(r)),
+             "buybacks_to_fcf": _ratio(_capital.buybacks_to_fcf(r))}
             for r in rows]
 
 
@@ -427,11 +428,14 @@ def register_numbers(server: MCPServer) -> None:
         identified by their dates. Each value states its method: reported_3m (a published
         three-month figure), ytd_difference (difference of two year-to-date figures with the
         same XBRL tag) or fy_minus_9m (fiscal year minus nine months, for Q4), and the filings
-        it comes from. ttm methods: sum_of_4_quarters (null with incomplete_quarters if one
+        it comes from. When the first-filed terms carry different tags, both terms come from
+        one tag; one may then come from a later filing (possibly restated): compare the
+        filings in the sources. ttm methods: sum_of_4_quarters (null with incomplete_quarters if one
         is missing); for diluted_shares, latest_quarter, or fiscal_year_weighted_average when
         the latest quarter is a Q4. Null values carry a reason: not_reported; mixed_tags (the
-        two terms of a difference carry different XBRL tags, e.g. the 10-K and the 10-Qs tag
-        revenue differently: Q4 and so the TTM are then null); tag_conflict;
+        two terms of a difference carry different XBRL tags and no single tag carries both
+        filed by as_of, e.g. the 10-K and the 10-Qs tag revenue differently: Q4 and so the TTM
+        are then null); tag_conflict;
         not_derivable_from_cumulative; incomplete_quarters; split_basis_unknown (see below);
         split_factor_unknown (no earlier annual filing gives the split factor). Shares are as reported and on the latest
         split basis; warning share_count_jump when two consecutive quarters differ 1.2x or
@@ -450,9 +454,11 @@ def register_numbers(server: MCPServer) -> None:
         dividends_paid_reason / buybacks_reason: not_reported or tag_conflict; never 0 for an
         issuer that tags none; the XBRL tag of the chain can change between years (the
         detailed sources give the filing, not the tag)). capital_allocation: payout_ratio = dividends_paid / net_income;
-        shareholder_return_to_fcf = (dividends_paid + buybacks) / (ocf - capex); null with
-        missing_input or non_positive_denominator. trends, over the fiscal years returned: for
-        revenue, operating_margin (ebit / revenue), roic_total and roic_ex_cash, the median of
+        shareholder_return_to_fcf = (dividends_paid + buybacks) / (ocf - capex), null when the
+        dividend is untagged; buybacks_to_fcf = buybacks / (ocf - capex) does not need it. FCF here
+        is ocf - capex, sbc not deducted; the ratios are not bounded to 0..1. Each of the three is
+        null with missing_input when an input is unknown, or non_positive_denominator. trends,
+        over the fiscal years returned: for revenue, operating_margin (ebit / revenue), roic_total and roic_ex_cash, the median of
         the first half of the known years against the median of the last half (the middle year
         is left out when the count is odd), their difference (change), and declines = number of
         consecutive known years where the value fell, out of pairs_compared (a missing year

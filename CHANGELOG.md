@@ -5,6 +5,23 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.11] - 2026-12-09
+
+### Changed
+- `vm_financials`, `quarterly` block: a derived quarter (`ytd_difference`, `fy_minus_9m`) is no
+  longer null with `mixed_tags` when one XBRL tag of the chain carries both year-to-date figures
+  filed by `as_of`; the difference is then taken within that single tag (the one whose later
+  filing is the earliest, then chain order), never across two definitions. One term may then
+  come from a later filing than the quarter's original report (possibly restated): compare the
+  filings in the sources.
+
+## [0.1.10] - 2026-12-09
+
+### Added
+- `vm_financials`: the `capital_allocation` block gains `buybacks_to_fcf` (buybacks / (operating
+  cash flow - capex)), known for issuers that tag no dividend, null with a reason
+  (`missing_input`, `non_positive_denominator`).
+
 ## [0.1.9] - 2026-12-09
 
 ### Added

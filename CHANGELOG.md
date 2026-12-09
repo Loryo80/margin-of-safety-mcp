@@ -5,6 +5,32 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.4] - 2026-12-09
+
+### Changed
+- `vm_valuation` price mode: when SEC gives no usable cover-page share count (none filed, or
+  one value per share class, as for GOOGL/GOOG), the market cap is now computed as price x
+  diluted shares of the last 10-K, with warning `share_count_unchecked` (freshness and split
+  checks not run). It used to be null with `missing_shares`, which now means only that the
+  10-K has no diluted share count.
+- `vm_valuation` for banks, insurers and real estate (SIC 6000-6799): `epv` is null with reason
+  `financial_sector_out_of_model`, so `margin_of_safety` is null too.
+- `vm_valuation` warnings now include `capex_surge` when that red flag is raised for the latest
+  fiscal year (same threshold as in `vm_financials`).
+
+### Documentation
+- `vm_financials` explains each `debt_method` value; `vm_valuation` explains why GOOGL and GOOG
+  give slightly different market caps (one class's price applied to all classes).
+
+## [0.1.3] - 2026-12-09
+
+### Fixed
+- Alpaca prices: between midnight and about 6 a.m. Paris time, `vm_selftest` and `vm_valuation`
+  in Alpaca mode (without `as_of`) failed with "subscription does not permit querying recent SIP
+  data". "Today" for Alpaca is now the New York date (UTC-5 all year, minus a 20-minute margin)
+  instead of the computer's local date. Only closed sessions are still read; at night the latest
+  close used can be the one before yesterday until New York's day has ended.
+
 ## [0.1.2] - 2026-12-09
 
 Fixes from a stress test of 0.1.1. Two changes break existing readers of the output (see

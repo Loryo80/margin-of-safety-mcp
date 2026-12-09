@@ -152,25 +152,43 @@ async def test_valuation_dei_after_t_ignored(no_alpaca, monkeypatch):
     assert r.cover_shares == pytest.approx(s * 1.01) and r.cover_shares_filed == date(2025, 4, 25)
 
 
-async def test_valuation_user_price_without_dei_is_missing_shares(no_alpaca, monkeypatch):
+# 0.1.4 (REGISTER "mode price sans page de garde") : sans page de garde utilisable, la
+# capitalisation est calculee sur les actions diluees du 10-K, avec share_count_unchecked.
+async def test_valuation_user_price_without_dei_is_unchecked(no_alpaca, monkeypatch):
     await _with_dei(monkeypatch, lambda s: [])
     r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
-    assert r.market_cap is None and r.market_cap_reason == "missing_shares"
-    assert r.market_cap_source == "user_price"
+    assert r.market_cap == pytest.approx(170.0 * r.shares) and r.market_cap_reason is None
+    assert r.market_cap_source == "user_price" and r.cover_shares is None
+    assert r.warnings == ("share_count_unchecked",)
 
 
 async def test_valuation_user_price_ignores_other_forms(no_alpaca, monkeypatch):
     await _with_dei(monkeypatch, lambda s: [_dei(s, date(2025, 4, 25), form="S-8")])
     r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
-    assert r.market_cap is None and r.market_cap_reason == "missing_shares"
+    assert r.market_cap == pytest.approx(170.0 * r.shares)
+    assert r.warnings == ("share_count_unchecked",)
 
 
-async def test_valuation_user_price_conflicting_dei_is_missing_shares(no_alpaca, monkeypatch):
-    # deux valeurs dans le meme depot (classes d'actions aplaties) : ambigu, jamais choisi
+async def test_valuation_user_price_conflicting_dei_is_unchecked(no_alpaca, monkeypatch):
+    # deux valeurs dans le meme depot (une par classe) : jamais choisies ni sommees ; garde non faite
     await _with_dei(monkeypatch, lambda s: [_dei(s * 0.5, date(2025, 4, 25), accession="a1"),
                                            _dei(s * 0.4, date(2025, 4, 25), accession="a1")])
     r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
-    assert r.market_cap is None and r.market_cap_reason == "missing_shares"
+    assert r.market_cap == pytest.approx(170.0 * r.shares)
+    assert r.warnings == ("share_count_unchecked",) and r.cover_shares is None
+
+
+async def test_valuation_user_price_checked_cover_has_no_warning(no_alpaca, monkeypatch):
+    s = await _with_dei(monkeypatch, lambda s: [_dei(s * 1.01, date(2025, 4, 25))])
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.market_cap == pytest.approx(170.0 * s) and r.warnings == ()
+
+
+def test_market_cap_from_price_without_cover_or_shares():
+    from value_machine.pipeline import market_cap_from_price as f
+    kw = {"last_10k_filed": date(2025, 2, 4), "t": T}
+    assert f(10.0, None, 100.0, **kw) == (1000.0, "share_count_unchecked")
+    assert f(10.0, None, None, **kw) == (None, "missing_shares")
 
 
 @pytest.mark.parametrize("kwargs", [

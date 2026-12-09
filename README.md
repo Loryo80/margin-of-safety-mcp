@@ -82,7 +82,7 @@ Run from GitHub (the server speaks MCP over stdio; an MCP client starts it for y
 uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp
 ```
 
-To pin a release, add its tag: `git+https://github.com/Loryo80/margin-of-safety-mcp@v0.1.2`.
+To pin a release, add its tag: `git+https://github.com/Loryo80/margin-of-safety-mcp@v0.1.4`.
 
 First start: `uvx` downloads and installs the package, which can take longer than the time
 an MCP client waits for a server to connect (30 s in Claude Code). Install it once before

@@ -42,8 +42,7 @@ MARKET_CAP_HINTS: dict[str, str] = {
         "The latest cover-page share count was filed before the last 10-K or more than "
         f"{pipeline.COVER_MAX_AGE_DAYS} days before as_of: pass market_cap."),
     "missing_shares": (
-        "No usable share count (multi-class issuers usually have none in SEC company facts): "
-        "pass market_cap."),
+        "No diluted share count in the last 10-K (SEC company facts): pass market_cap."),
 }
 
 # Champs de ``FinancialYear.values`` lus par buffett_metrics, owner_earnings et valuation
@@ -74,6 +73,18 @@ def mos(market_cap: float | None, epv_equity: float | None) -> tuple[float | Non
     if epv_equity <= 0:
         return None, "non_positive_epv"
     return 1.0 - market_cap / epv_equity, None
+
+
+def financial_epv() -> dict[str, Any]:
+    """EPV des banques, assureurs et foncieres (SIC 6000-6799) : non calculee (REGISTER 0.1.4) ;
+    leur resultat d'exploitation porte les interets, l'EPV n'y a pas de sens."""
+    return {"operations": None, "equity": None, "reason": FINANCIAL_WARNING}
+
+
+def capex_warnings(flags: Any) -> list[str]:
+    """``["capex_surge"]`` si ce drapeau du dernier exercice est leve (seuil gele des red_flags) :
+    l'owner earnings retient alors une CapEx de maintenance bien inferieure a la CapEx reelle."""
+    return ["capex_surge"] if "capex_surge" in getattr(flags, "raised", ()) else []
 
 
 def sector_warnings(sic: Any) -> list[str]:
@@ -188,8 +199,15 @@ def register_numbers(server: MCPServer) -> None:
         capex_surge. years: 3..15; years beyond 10
         are not verified against printed 10-Ks. as_of: YYYY-MM-DD, nothing filed after it is read (point in time).
         concise: key fields per year; detailed: every field with its source filing.
-        Missing data is null with a reason, never 0. warnings: ["financial_sector_out_of_model"]
-        for banks, insurers and real estate (SIC 6000-6799), else [].
+        Missing data is null with a reason, never 0. debt_method says which debt definition
+        the year used: "incl_finance_leases" (a total tag that includes finance-lease
+        liabilities), "excl_finance_leases" (a total tag without them), "noncurrent_components"
+        (debt rebuilt from its tagged parts), "none_reported_instance" (the filing shows no
+        borrowings: 0) or "unavailable"; suffix "_later_filing" when a later 10-K supplied the
+        value. debt_components lists the parts that sum to the debt value; operating leases
+        are never debt.
+        warnings: ["financial_sector_out_of_model"] for banks, insurers and real estate
+        (SIC 6000-6799), else [].
         history_note: null, or a sentence when an early filing has conflicting XBRL values and
         only the opening year (not up to 10 earlier years) fed the CapEx median and capex_surge."""
         n, t, fmt = _years(years), _as_of(as_of), _response_format(response_format)
@@ -237,11 +255,15 @@ def register_numbers(server: MCPServer) -> None:
         the last 10-K or more than 120 days before as_of (stale_shares), or if it moved 1.2x or
         more against the last 10-K's diluted share count (a split, even 6:5, 5:4 or 4:3; a
         share count change of 20% or more; or a bad cover value: possible_split_use_market_cap). A split between that cover filing
-        and as_of is not detected: check cover_shares_filed, or give market_cap. Multi-class
-        issuers (e.g. GOOGL, BRK-B) usually get null in price mode, because SEC company facts
-        carry no per-class share counts: pass market_cap. If an issuer tags only one class's
-        count without a class label, the check can be wrong: pass market_cap for multi-class
-        issuers.
+        and as_of is not detected: check cover_shares_filed, or give market_cap. With no usable
+        cover count (none filed, or one value per share class, e.g. GOOGL/GOOG), the market cap
+        is still price x diluted shares of the last 10-K, with warning share_count_unchecked
+        (freshness and split checks not run). Multi-class issuers: the diluted share count
+        covers all classes, so a market cap from one class's price (Alpaca or price mode)
+        assumes every class trades at that price; GOOGL and GOOG therefore give slightly
+        different market caps (the real price gap between classes). For an exact figure, pass
+        market_cap. If an issuer tags only one class's count without a class label, the
+        cover check can be wrong: pass market_cap.
         market_cap_source names the path used ("alpaca", "user_market_cap", "user_price",
         "none") and stays "user_price" when the market cap is null with a reason.
         Price-based figures without a market cap are null with a reason and a hint.
@@ -251,8 +273,11 @@ def register_numbers(server: MCPServer) -> None:
         implied_price is under $1 for a NYSE or Nasdaq issuer (check the value you gave); never
         for Alpaca prices. After a reverse split since the last 10-K, a correct market_cap can
         still raise it (implied_price stays on the 10-K share basis).
-        warnings: ["financial_sector_out_of_model"] for SIC 6000-6799, plus the listing warning
-        above when it applies, else []. history_note: same as vm_financials (null, or why fewer
+        warnings, in this order: "financial_sector_out_of_model" for SIC 6000-6799 (epv is then
+        null with that reason, since operating income of banks and insurers includes interest,
+        so margin_of_safety is null too); "share_count_unchecked" (above); "capex_surge" when
+        the latest fiscal year's CapEx/revenue is well above its median (owner earnings then
+        count much less CapEx as maintenance than was spent); the listing warning above. history_note: same as vm_financials (null, or why fewer
         earlier years fed the CapEx median behind owner earnings). No recommendation."""
         t = _as_of(as_of)
         try:
@@ -261,10 +286,12 @@ def register_numbers(server: MCPServer) -> None:
             raise _invalid(str(exc)) from None
         r = await pipeline.valuation_report(ticker, as_of=t, missing_prices_ok=True,
                                             market_cap=market_cap, price=price)
-        warnings, exchanges = await _profile_warnings(r.company.ticker)
+        sector, exchanges = await _profile_warnings(r.company.ticker)
         price_implied = implied_price(r.market_cap, r.shares)
-        warnings = [*warnings, *listing_warnings(price_implied, exchanges, r.market_cap_source)]
-        margin, margin_reason = mos(r.market_cap, getattr(r.epv, "equity", None))
+        warnings = [*sector, *r.warnings, *capex_warnings(r.company.flags),
+                    *listing_warnings(price_implied, exchanges, r.market_cap_source)]
+        epv = financial_epv() if FINANCIAL_WARNING in sector else to_jsonable(r.epv)
+        margin, margin_reason = mos(r.market_cap, epv.get("equity") if isinstance(epv, dict) else None)
         return fit({
             "ticker": r.company.ticker, "name": r.company.name, "cik": int(r.company.cik_padded),
             "t": to_jsonable(r.t), "price_day": to_jsonable(r.price_day),
@@ -280,7 +307,7 @@ def register_numbers(server: MCPServer) -> None:
             "rf_floor_applied": _rf_floor_applied(r.dgs10),
             "dgs10": ({"value": to_jsonable(r.dgs10[0]), "date": to_jsonable(r.dgs10[1])}
                       if r.dgs10 else None),
-            "epv": to_jsonable(r.epv), "oe0": to_jsonable(r.oe0),
+            "epv": epv, "oe0": to_jsonable(r.oe0),
             "history_note": r.company.history_note,
             "oe_yield": to_jsonable(r.oe_yield), "implied_growth": to_jsonable(r.implied_growth),
             "margin_of_safety": to_jsonable(margin), "margin_of_safety_reason": margin_reason,

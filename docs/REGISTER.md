@@ -24,6 +24,8 @@ Une ligne par section de niveau 2, dans l'ordre du fichier ; le statut renvoie a
 - Serveur MCP 0.1.2 - prix implicite, amendement 1 (portee de l'avertissement) - 2026-12-09
 - Serveur MCP 0.1.2 - garde de split du mode price (1,2) - 2026-12-09
 - Serveur MCP 0.1.2 - constantes d'affichage (hors mesure) - 2026-12-09
+- Serveur MCP 0.1.3 - date du jour pour Alpaca (New York, marge 20 min) - 2026-12-09
+- Serveur MCP 0.1.4 - mode price sans page de garde, EPV des financieres, capex_surge en avertissement - 2026-12-09
 
 ## Parametres geles (valorisation)
 | Parametre | Valeur | Statut |
@@ -1826,3 +1828,39 @@ elles sont figees telles qu'en 0.1.2 et ne changent que par une nouvelle section
 | `PAGE_BREAK_ZONE` (mcp/tools_text.py) | 0.02 | une page de texte de 10-K se termine sur le dernier blanc des 2 % finaux de sa fenetre de caracteres (decoupage de la lecture, aucun contenu retire) | fige 2026-12-09 |
 | `TEN_K_LOOKBACK_DAYS` (providers/sec_edgar/report_text.py) | 730 | fenetre (jours avant as_of) relue dans les pages anciennes des submissions SEC quand la page recente n'a pas de 10-K | fige 2026-12-09 |
 | `ASC842_EFFECTIVE` (quant/red_flags.py) | 2018-12-15 | date d'entree en vigueur d'ASC 842 pour les societes cotees (date d'une norme, pas un seuil) : marque `pre_asc842_possible` sur la ligne des locations | fige 2026-12-09 |
+
+## Serveur MCP 0.1.3 - date du jour pour Alpaca (New York, marge 20 min) - 2026-12-09
+Inscrit le 2026-12-09 avant le code, aucun resultat consulte. Motif : `vm_selftest` (et une
+valorisation Alpaca sans as_of) echouait de minuit a ~6 h heure de Paris avec "subscription does
+not permit querying recent SIP data" : la fin "hier" etait calculee en date locale, et une fin a
+date seule vaut toute la journee de New York, encore en cours.
+
+| Constante | Valeur | Role | Statut |
+| :--- | :--- | :--- | :--- |
+| `NEW_YORK_UTC_OFFSET` (providers/prices/alpaca.py) | UTC-5 toute l'annee | "aujourd'hui" par defaut de `fetch_bars` = date de New York, pas la date locale ; en heure d'ete la date bascule une heure apres le vrai minuit, jamais avant | fige 2026-12-09 |
+| `RECENT_DATA_MARGIN` (providers/prices/alpaca.py) | 20 minutes | retiree avant de prendre cette date (l'offre gratuite refuse le SIP de moins de 15 minutes) | fige 2026-12-09 |
+
+Inchange : seules les seances closes sont lues (fin = aujourd'hui - 1 jour) ; un `today`
+explicite (tests, backtests H3/H4) garde sa valeur. Effet : la nuit (heure de Paris), la derniere
+cloture lue peut etre celle d'avant-hier jusqu'a ~6 h ; aucun chiffre gele n'en depend.
+
+## Serveur MCP 0.1.4 - mode price sans page de garde, EPV des financieres, capex_surge en avertissement - 2026-12-09
+Inscrit le 2026-12-09 avant le code, aucun resultat consulte. Motif : stress test de la 0.1.2
+(GOOGL et GOOG refuses en mode price alors que les actions diluees du 10-K sont connues ; EPV
+affichee pour les banques ; capex_surge absent de vm_valuation). Decision de l'utilisateur sur le
+point multi-classes : mode price + documentation, sans detection des classes (les tickers SEC
+melangent classes, obligations et ETN : GOOGM, METAM, CCZ, AMJB).
+
+1. Mode price, amendement de la section "garde de split du mode price (1,2)" : quand aucun
+   nombre d'actions de page de garde n'est utilisable (aucun `dei:EntityCommonStockSharesOutstanding`
+   depose <= T, ou plusieurs valeurs dans le dernier depot, une par classe) et que les actions
+   diluees du dernier 10-K sont connues, capitalisation = cours fourni x ces actions (definition
+   gelee inchangee) et avertissement `share_count_unchecked` : les gardes de fraicheur et de split
+   n'ont pas pu tourner. Une page de garde presente garde ses gardes (stale_shares,
+   possible_split_use_market_cap) ; actions diluees inconnues -> `missing_shares` comme avant.
+2. vm_valuation, SIC 6000-6799 (avertissement `financial_sector_out_of_model` deja servi) : `epv`
+   rendu avec `operations` et `equity` a null, raison `financial_sector_out_of_model` ;
+   `margin_of_safety` suit (null avec raison). Rien d'autre ne change (OE, rendement OE).
+3. vm_valuation : avertissement `capex_surge` quand le drapeau capex_surge du dernier exercice est
+   leve (seuil et definition geles de la section "Seuils red_flags", inchanges). Aucun parametre
+   nouveau.

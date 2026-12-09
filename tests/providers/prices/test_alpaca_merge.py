@@ -84,3 +84,40 @@ def test_window_is_capped_to_closed_sessions(tmp_path, monkeypatch):
     asyncio.run(alpaca.fetch_bars("X", date(2026, 12, 1), date(2026, 12, 7), today=date(2026, 12, 7)))
     assert seen == ["2026-12-06", "2026-12-06"]
     assert asyncio.run(alpaca.fetch_bars("X", date(2026, 12, 7), date(2026, 12, 7), today=date(2026, 12, 7))) == []
+
+
+# --- 0.1.3 : "aujourd'hui" est la date de New York, pas la date locale ----------------------
+from datetime import datetime, timezone  # noqa: E402
+
+
+@pytest.mark.parametrize("now, expected", [
+    # 01:56 UTC le 9 = 20:56 a New York le 8 : la seance du 8 est encore "recente" pour Alpaca.
+    (datetime(2026, 12, 9, 1, 56, tzinfo=timezone.utc), date(2026, 12, 8)),
+    # Minuit a New York (heure d'hiver, UTC-5) + 15 min : marge de 20 min pas encore ecoulee.
+    (datetime(2026, 12, 9, 5, 15, tzinfo=timezone.utc), date(2026, 12, 8)),
+    (datetime(2026, 12, 9, 5, 21, tzinfo=timezone.utc), date(2026, 12, 9)),
+    # Heure d'ete (UTC-4) : la regle UTC-5 retarde d'une heure, jamais en avance.
+    (datetime(2026, 7, 9, 4, 30, tzinfo=timezone.utc), date(2026, 7, 8)),
+    (datetime(2026, 7, 9, 12, 0, tzinfo=timezone.utc), date(2026, 7, 9)),
+])
+def test_market_today_is_new_york_date_with_margin(now, expected):
+    assert alpaca.market_today(now) == expected
+
+
+def test_default_today_uses_new_york_date_not_local_date(tmp_path, monkeypatch):
+    """Paris 02:56 le 9 (local) = New York 20:56 le 8 : la fin demandee est le 7, pas le 8
+    (Alpaca refuse "recent SIP data" pour une fin au 8 tant que le 8 n'est pas fini a New York)."""
+    monkeypatch.setenv("VALUE_MACHINE_CACHE", str(tmp_path))
+    seen = []
+
+    async def fake_paged(client, path, params, key):
+        seen.append(params["end"])
+        return [] if key == "bars" else {}
+
+    monkeypatch.setattr(alpaca, "_paged", fake_paged)
+    monkeypatch.setattr(alpaca, "_utcnow", lambda: datetime(2026, 12, 9, 1, 56, tzinfo=timezone.utc))
+    monkeypatch.setenv(alpaca.KEY_ENV, "k")
+    monkeypatch.setenv(alpaca.SECRET_ENV, "s")
+    import asyncio
+    asyncio.run(alpaca.fetch_bars("X", date(2026, 11, 27), date(2026, 12, 9)))
+    assert seen == ["2026-12-07", "2026-12-07"]

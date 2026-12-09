@@ -26,7 +26,7 @@ import os
 import time
 from collections.abc import Iterable
 from dataclasses import asdict
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from itertools import pairwise
 from pathlib import Path
 from typing import Any
@@ -43,6 +43,13 @@ KEY_ENV, SECRET_ENV = "ALPACA_API_KEY", "ALPACA_SECRET_KEY"
 FEED = "sip"
 SPLIT_TOLERANCE = 2.0
 TIMEOUT = 30.0
+# "Aujourd'hui" pour Alpaca = date de New York, pas la date locale : une fin a date seule vaut
+# toute la journee de New York, et l'offre gratuite refuse le SIP de moins de 15 minutes. Avec la
+# date locale, de minuit a ~6 h a Paris, la fin "hier" (local) etait encore la journee en cours a
+# New York -> 403 "recent SIP data". UTC-5 toute l'annee (heure d'hiver de New York) : en heure
+# d'ete la date bascule une heure plus tard que le vrai minuit, jamais plus tot ; marge 20 min.
+NEW_YORK_UTC_OFFSET = timedelta(hours=-5)
+RECENT_DATA_MARGIN = timedelta(minutes=20)
 # Rythme et nouvelles tentatives (offre gratuite : ~200 requetes/minute). Un 429, un 5xx ou
 # une panne reseau est retente avec attente (Retry-After si fourni) ; au-dela -> erreur
 # fournisseur (exit 2), jamais une donnee manquante.
@@ -221,6 +228,16 @@ def _load_cache(path: Path, end: date, today: date) -> list[Bar] | None:
         return None
 
 
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def market_today(now: datetime | None = None) -> date:
+    """Date de New York (UTC-5, prudente) de l'instant ``now`` moins la marge de 20 minutes."""
+    now = now or _utcnow()
+    return (now + NEW_YORK_UTC_OFFSET - RECENT_DATA_MARGIN).date()
+
+
 def _cache_path(symbol: str, start: date, end: date) -> Path:
     from value_machine.providers.sec_edgar.instance import cache_dir
     return cache_dir() / "prices" / "alpaca" / f"{symbol}_{start}_{end}.json.gz"
@@ -229,7 +246,7 @@ def _cache_path(symbol: str, start: date, end: date) -> Path:
 async def fetch_bars(symbol: str, start: date, end: date, *, today: date | None = None) -> list[Bar]:
     """Cours bruts + splits + dividendes de ``symbol`` sur [start, end]."""
     symbol = alpaca_symbol(symbol)
-    today = today or date.today()
+    today = today or market_today()
     # Seances CLOSES seulement : la cloture du jour n'est pas connue avant la fin de seance,
     # et l'offre gratuite refuse le SIP recent (403). T = aujourd'hui -> derniere cloture d'hier.
     end = min(end, today - timedelta(days=1))

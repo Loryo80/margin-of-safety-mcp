@@ -203,6 +203,13 @@ class ValuationReport:
     shares_basis: str = "diluted_last_10k"
     cover_shares: float | None = None
     cover_shares_filed: date | None = None
+    # Avertissements du calcul lui-meme (ex. share_count_unchecked) ; l'outil MCP y ajoute les siens.
+    warnings: tuple[str, ...] = ()
+
+
+# Sans page de garde utilisable (absente, ou une valeur par classe), le mode price calcule quand
+# meme sur les actions diluees du 10-K, gardes non faites : REGISTER "Serveur MCP 0.1.4".
+SHARE_COUNT_UNCHECKED = "share_count_unchecked"
 
 
 # Gardes du mode ``price`` (capitalisation = cours fourni x actions diluees du dernier 10-K).
@@ -230,8 +237,14 @@ def market_cap_from_price(price: float, cover: px.Fact | None, report_shares: fl
                           *, last_10k_filed: date, t: date) -> tuple[float | None, str | None]:
     """Cours fourni x actions diluees du dernier 10-K (``report_shares``, definition gelee), sous
     gardes de fraicheur (``COVER_MAX_AGE_DAYS``, 10-K du dernier exercice) et d'ecart
-    (``SPLIT_GUARD_RATIO``) calculees sur la page de garde ``cover``."""
-    if cover is None or cover.value <= 0 or report_shares is None or report_shares <= 0:
+    (``SPLIT_GUARD_RATIO``) calculees sur la page de garde ``cover``. Sans page de garde
+    utilisable (``cover`` None) : ``(cours x actions, SHARE_COUNT_UNCHECKED)``, valeur calculee
+    mais gardes non faites (REGISTER 0.1.4) ; actions du 10-K inconnues -> ``missing_shares``."""
+    if report_shares is None or report_shares <= 0:
+        return None, "missing_shares"
+    if cover is None:
+        return price * report_shares, SHARE_COUNT_UNCHECKED
+    if cover.value <= 0:
         return None, "missing_shares"
     if cover.filed < last_10k_filed or cover.filed < t - timedelta(days=COVER_MAX_AGE_DAYS):
         return None, "stale_shares"
@@ -269,8 +282,9 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
     None avec raison ``stale_shares`` si ce depot precede le 10-K du dernier exercice
     ou date de plus de ``COVER_MAX_AGE_DAYS`` avant T ; ``possible_split_use_market_cap`` si ce
     nombre et les actions du dernier 10-K sont dans un rapport >= ``SPLIT_GUARD_RATIO``.
-    Residuel : un split entre ce depot et T n'est pas detecte sans cours. Emetteur a plusieurs
-    classes : companyfacts n'a pas les nombres par classe, d'ou en general ``missing_shares``.
+    Residuel : un split entre ce depot et T n'est pas detecte sans cours. Sans page de garde
+    utilisable (aucune, ou une valeur par classe : emetteurs a plusieurs classes) : capitalisation
+    calculee sur les actions diluees du 10-K et ``warnings == (SHARE_COUNT_UNCHECKED,)``.
     ``market_cap_source`` reste ``"user_price"`` (ou ``"user_market_cap"``) meme si la
     capitalisation est None ; la raison dit pourquoi."""
     from value_machine.providers.fred import service as fred
@@ -285,6 +299,7 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
     shares = sh.value if sh is not None else None
     shares_filed = sh.filed if sh is not None else None
     cap = pit.MarketCap(None, reason="missing_shares")
+    calc_warnings: tuple[str, ...] = ()
     bar = None
     source = "none"
     cover_shares: float | None = None
@@ -303,7 +318,10 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
         cover_shares_filed = cover.filed if cover is not None else None
         value, reason = market_cap_from_price(price, cover, sh.value if sh is not None else None,
                                               last_10k_filed=last.original_filing_date, t=t)
-        cap = pit.MarketCap(value, reason=reason)
+        if reason == SHARE_COUNT_UNCHECKED:
+            cap, calc_warnings = pit.MarketCap(value), (SHARE_COUNT_UNCHECKED,)
+        else:
+            cap = pit.MarketCap(value, reason=reason)
     elif shares is not None and shares_filed is not None:
         try:
             bars = await alpaca.fetch_bars(company.ticker, shares_filed - timedelta(days=10), t)
@@ -324,4 +342,5 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
         v.epv(company.rows, rf) if rf is not None else v.EPV(None, None, "missing_dgs10"),
         oe0, v.owner_earnings_yield(oe0.value, cap.value, rf), v.reverse_dcf(oe0.value, cap.value),
         market_cap_source=source, cover_shares=cover_shares, cover_shares_filed=cover_shares_filed,
+        warnings=calc_warnings,
     )

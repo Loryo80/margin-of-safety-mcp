@@ -460,13 +460,14 @@ async def test_20f_issuer_financials(foreign_20f):
     assert rows[-1]["original_filing_date"] <= "2025-06-30"
 
 
-async def test_20f_issuer_price_mode_ends_in_a_reason(foreign_20f, dgs10):
+async def test_20f_issuer_price_mode_without_cover_is_unchecked(foreign_20f, dgs10):
+    # 0.1.4 (REGISTER) : sans page de garde, calcule sur les actions diluees, garde non faite
     r = await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30", "price": 180.0})
     assert not r.is_error
     s = r.structured_content
-    assert s["market_cap"] is None and s["market_cap_reason"] == "missing_shares"
+    assert s["market_cap"] == pytest.approx(180.0 * s["shares"]) and s["market_cap_reason"] is None
     assert s["market_cap_source"] == "user_price" and s["cover_shares"] is None
-    assert s["oe_yield"]["value"] is None and s["market_cap_hint"]
+    assert "share_count_unchecked" in s["warnings"] and s["oe_yield"]["value"] is not None
 
 
 # ------------------------------------------------------------------ prix implicite (#2)
@@ -670,3 +671,51 @@ async def test_valuation_exposes_history_note(history_conflict, dgs10):
 def pipeline_history_note() -> str:
     from value_machine import pipeline
     return pipeline.HISTORY_NOTE
+
+
+# --- 0.1.4 : EPV nulle pour les financieres, capex_surge et share_count_unchecked en avertissement
+
+async def test_financial_sector_epv_is_null_with_reason(googl_offline, dgs10, monkeypatch):
+    _with_sic(monkeypatch, "6022")
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                     "market_cap": 2.0e12})).structured_content
+    assert s["epv"] == {"operations": None, "equity": None, "reason": "financial_sector_out_of_model"}
+    assert s["margin_of_safety"] is None and s["margin_of_safety_reason"]
+    assert s["oe0"]["value"] is not None                     # le reste est inchange
+
+
+async def test_non_financial_epv_is_kept(googl_offline, dgs10, monkeypatch):
+    _with_sic(monkeypatch, "7370")
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                     "market_cap": 2.0e12})).structured_content
+    assert s["epv"]["operations"] is not None and s["margin_of_safety"] is not None
+
+
+@pytest.mark.parametrize(("status", "expected"), [("raised", ["capex_surge"]), ("clear", []),
+                                                  ("unknown", [])])
+async def test_capex_surge_is_a_valuation_warning(googl_offline, dgs10, monkeypatch, status, expected):
+    import dataclasses
+
+    from value_machine import pipeline
+    real = pipeline.company_report
+
+    async def with_flag(*a, **k):
+        rep = await real(*a, **k)
+        flags = tuple(dataclasses.replace(f, status=status) if f.name == "capex_surge" else f
+                      for f in rep.flags.flags)
+        return dataclasses.replace(rep, flags=dataclasses.replace(rep.flags, flags=flags))
+    monkeypatch.setattr(pipeline, "company_report", with_flag)
+    _with_sic(monkeypatch, "7370")
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                     "market_cap": 2.0e12})).structured_content
+    assert s["warnings"] == expected
+
+
+async def test_price_mode_without_cover_warns_unchecked(foreign_20f, dgs10):
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
+                                     "price": 180.0})).structured_content
+    if s["shares"] is None:
+        assert s["market_cap"] is None and s["market_cap_reason"] == "missing_shares"
+    else:
+        assert s["market_cap"] == pytest.approx(180.0 * s["shares"])
+        assert "share_count_unchecked" in s["warnings"] and s["market_cap_reason"] is None

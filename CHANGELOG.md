@@ -7,6 +7,8 @@ All notable changes to this project are listed here. Versions follow
 
 ## [0.1.4] - 2026-12-09
 
+Published on PyPI: `uvx margin-of-safety-mcp`.
+
 ### Changed
 - `vm_valuation` price mode: when SEC gives no usable cover-page share count (none filed, or
   one value per share class, as for GOOGL/GOOG), the market cap is now computed as price x

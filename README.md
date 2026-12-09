@@ -73,20 +73,21 @@ time while the server is stopped; it is refilled on the next calls.
 
 Requires [uv](https://docs.astral.sh/uv/) and Python 3.11 or later.
 
-Run from GitHub (the server speaks MCP over stdio; an MCP client starts it for you):
+Run from PyPI (the server speaks MCP over stdio; an MCP client starts it for you):
 
 ```
-uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp
+uvx margin-of-safety-mcp
 ```
 
-To pin a release, add its tag: `git+https://github.com/Loryo80/margin-of-safety-mcp@v0.1.4`.
+To pin a release: `uvx margin-of-safety-mcp@0.1.4`. From the latest commit on GitHub instead:
+`uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp`.
 
 First start: `uvx` downloads and installs the package, which can take longer than the time
 an MCP client waits for a server to connect (30 s in Claude Code). Install it once before
 adding it to a client:
 
 ```
-uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp --version
+uvx margin-of-safety-mcp --version
 ```
 
 If the client still reports a connection timeout on the first start, restart it: the
@@ -96,7 +97,7 @@ wait with the `MCP_TIMEOUT` environment variable (milliseconds), e.g. `MCP_TIMEO
 ### Claude Code
 
 ```
-claude mcp add margin-of-safety -e SEC_USER_AGENT="Your Name your-email@example.org" -e FRED_API_KEY=... -e ALPACA_API_KEY=... -e ALPACA_SECRET_KEY=... -- uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp
+claude mcp add margin-of-safety -e SEC_USER_AGENT="Your Name your-email@example.org" -e FRED_API_KEY=... -e ALPACA_API_KEY=... -e ALPACA_SECRET_KEY=... -- uvx margin-of-safety-mcp
 ```
 
 Replace each `...` with your own value, or drop the `-e` pairs you do not have (only
@@ -148,11 +149,7 @@ restart Claude Desktop:
   "mcpServers": {
     "margin-of-safety": {
       "command": "uvx",
-      "args": [
-        "--from",
-        "git+https://github.com/Loryo80/margin-of-safety-mcp",
-        "margin-of-safety-mcp"
-      ],
+      "args": ["margin-of-safety-mcp"],
       "env": {
         "SEC_USER_AGENT": "Your Name your-email@example.org",
         "FRED_API_KEY": "...",

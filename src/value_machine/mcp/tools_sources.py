@@ -18,8 +18,9 @@ from mcp.server import MCPServer
 
 from value_machine.mcp.errors import envelope, to_tool_error, tool_errors
 from value_machine.mcp.params import invalid as _invalid
+from value_machine.mcp.params import page_number
 from value_machine.mcp.params import response_format as _response_format
-from value_machine.mcp.serialize import fit, to_jsonable
+from value_machine.mcp.serialize import compact_json, fit, to_jsonable
 from value_machine.providers.fred import service as fred
 from value_machine.providers.sec_edgar import service
 
@@ -97,25 +98,35 @@ def register_sources(server: MCPServer) -> None:
 
     @server.tool()
     @tool_errors
+    @compact_json
     async def vm_filings(ticker: str, forms: list[str] | None = None, months: float = 12,
-                         response_format: str = "concise") -> dict[str, Any]:
-        """Recent SEC filings of one issuer (newest first, at most 40), with 8-K item codes
+                         response_format: str = "concise", page: int = 1) -> dict[str, Any]:
+        """Recent SEC filings of one issuer (newest first, 40 per page), with 8-K item codes
         and document URLs. forms: exact SEC form strings, e.g. ["10-K", "8-K"] (all if omitted).
-        months: 1..60. concise drops descriptions; detailed keeps them. Counts and the
-        truncated flag say when the list is a slice of the window."""
-        m = _bounded("months", months, FILINGS_MONTHS)
+        months: 1..60. concise drops descriptions; detailed keeps them. page: >= 1,
+        pages gives the count; a page past the last is empty with reason page_out_of_range.
+        truncated is true when matched filings are on other pages. older_filings_available: SEC's
+        recent-filings list may stop before the window does, whatever the page. A filing
+        accepted between two calls shifts the pages."""
+        m, p = _bounded("months", months, FILINGS_MONTHS), page_number(page)
         fmt = _response_format(response_format)
         return fit(to_jsonable(await service.filings(
-            ticker, forms, m, limit=FILINGS_LIMIT, response_format=fmt)), hint=HINT_FILINGS)
+            ticker, forms, m, limit=FILINGS_LIMIT, response_format=fmt, page=p)), hint=HINT_FILINGS)
 
     @server.tool()
     @tool_errors
+    @compact_json
     async def vm_insiders(ticker: str, months: float = 12, open_market_only: bool = False,
-                          response_format: str = "concise") -> dict[str, Any]:
+                          response_format: str = "concise", page: int = 1) -> dict[str, Any]:
         """Form 4 insider transactions of one issuer, as filed, with a summary computed over
         every row read (open-market buys and sells, distinct buyers, dollar totals).
         months: 1..24. open_market_only filters the rows shown, not the summary.
-        concise shows 25 rows; detailed up to 100 plus holdings lines.
+        concise: 25 rows per page; detailed: 100, plus holdings lines. page: >= 1, pages gives the
+        count; a page past the last is empty with reason page_out_of_range. Pages cover the rows
+        READ (the 40 most recent Form 4 at most), and the summary is the same on every page;
+        holdings lines are not paged: each page repeats them all. A Form 4 filed between two
+        calls, or unreadable in only one of them, shifts the pages: if filings_matched or
+        unreadable_filings differ, start again at page 1.
         covered_since: null when the whole window was read; else the filing date from which it
         was (the read cap, or the end of SEC's recent-filings page when older pages exist);
         that day itself may be only partly covered.
@@ -123,14 +134,15 @@ def register_sources(server: MCPServer) -> None:
         filings_examined, complete}; complete is true only when covered_since is null, the
         read was not truncated and every filing was readable (unreadable_filings is empty), so
         the summary totals then describe the whole window."""
-        m = _bounded("months", months, INSIDER_MONTHS)
+        m, p = _bounded("months", months, INSIDER_MONTHS), page_number(page)
         fmt = _response_format(response_format)
         return fit(to_jsonable(await service.insider_transactions(
-            ticker, months=m, open_market_only=open_market_only, response_format=fmt)),
+            ticker, months=m, open_market_only=open_market_only, response_format=fmt, page=p)),
             hint=HINT_INSIDERS)
 
     @server.tool()
     @tool_errors
+    @compact_json
     async def vm_holdings_13f(cik: str, quarters: int = 2, min_value_usd: float = 0,
                               response_format: str = "concise") -> dict[str, Any]:
         """Holdings reported on Form 13F-HR by one institutional manager (by its CIK, e.g.
@@ -153,6 +165,7 @@ def register_sources(server: MCPServer) -> None:
 
     @server.tool()
     @tool_errors
+    @compact_json
     async def vm_macro(groups: list[str] | None = None) -> dict[str, Any]:
         """FRED macro dashboard: for each series, latest level, changes over 1w/1m/3m/1y with
         the dates actually compared, and its percentile over 5 years. groups: any of

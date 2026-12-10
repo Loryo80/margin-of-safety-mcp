@@ -66,6 +66,10 @@ _CONCISE_POSITIONS = 20
 # already uses, plus an explicit note, because this module's standing rule is that a bound must
 # be REPORTED, never silent.
 _MAX_DETAILED_TRANSACTIONS = 100
+# Rows per page in the `concise` insider format.
+_MAX_CONCISE_TRANSACTIONS = 25
+
+PAGE_OUT_OF_RANGE = "page_out_of_range"
 
 # Forms this server will fetch as documents. An open-ended form parameter would let a
 # caller walk arbitrary Archives paths; this is the allow-list that keeps the surface
@@ -271,6 +275,17 @@ def _select(
     return selected
 
 
+def _page_of(rows: list[Any], page: int, size: int | None) -> tuple[list[Any], int, str | None]:
+    """``(rows of that page, number of pages, reason)``. No rows is one empty page, not an error;
+    a page past the last one is empty WITH a reason, so it cannot read as "nothing was filed".
+    ``size`` None: everything on one page."""
+    size = size or max(1, len(rows))
+    pages = max(1, -(-len(rows) // size))
+    if page > pages:
+        return [], pages, PAGE_OUT_OF_RANGE
+    return rows[(page - 1) * size: page * size], pages, None
+
+
 def _today() -> date:
     return datetime.now(UTC).date()
 
@@ -304,6 +319,7 @@ async def insider_transactions(
     max_filings: int = _MAX_OWNERSHIP_DOCS,
     response_format: str = "concise",
     max_rows: Any = "cap",
+    page: int = 1,
 ) -> dict[str, Any]:
     """Form 4 insider transactions for one issuer, as filed.
 
@@ -441,15 +457,16 @@ async def insider_transactions(
             "Narrow months for a complete picture."
         )
     if response_format == "concise":
-        payload["transactions"] = transactions[:25]
+        cap = _MAX_CONCISE_TRANSACTIONS
     else:
         # `detailed` is bounded too - see _MAX_DETAILED_TRANSACTIONS. Unbounded, a heavy filer
         # overruns the MCP response limit and the caller gets NOTHING rather than a long answer.
         cap = _MAX_DETAILED_TRANSACTIONS if max_rows == "cap" else max_rows  # read at call time
-        payload["transactions"] = transactions if cap is None else transactions[:cap]
         # Holding lines with no transaction on the form (a trust, an LLC...): the denominator a
         # fraction-sold needs. Detailed only; the concise view stays as it was.
         payload["holdings"] = every_holding
+    payload["transactions"], pages, reason = _page_of(transactions, page, cap)
+    payload.update(page=page, pages=pages, reason=reason)
     payload["transactions_shown"] = len(payload["transactions"])
     payload["transactions_total"] = len(transactions)
     if payload["transactions_shown"] < payload["transactions_total"]:
@@ -458,7 +475,8 @@ async def insider_transactions(
             f"{payload['transactions_shown']} are shown. The ROW LIST is trimmed to fit the "
             "response limit; `summary` is computed over ALL rows read and is not affected, so "
             "the counts and dollar totals above are whole. Do not describe this as fewer "
-            "transactions - it is fewer rows displayed."
+            "transactions - it is fewer rows displayed. The other rows are on the other pages "
+            f"(this is page {page} of {pages})."
         )
     return payload
 
@@ -684,6 +702,7 @@ async def filings(
     months: float = 6.0,
     limit: int = 40,
     response_format: str = "concise",
+    page: int = 1,
 ) -> dict[str, Any]:
     """Recent filings for one issuer, with 8-K item codes and document URLs."""
     identity = await resolve_ticker(ticker)
@@ -703,7 +722,7 @@ async def filings(
     since = _today() - timedelta(days=int(months * 30.44))
     matched = _select(submissions["filings"], forms=requested, since=since)
     matched.sort(key=lambda f: f.get("filing_date") or "", reverse=True)
-    shown = matched[: max(1, int(limit))]
+    shown, pages, reason = _page_of(matched, page, max(1, int(limit)))
 
     rows = []
     for f in shown:
@@ -738,6 +757,10 @@ async def filings(
         "forms_requested": sorted(requested) if requested else "all",
         "filings_matched": len(matched),
         "filings_shown": len(rows),
+        "page": page,
+        "pages": pages,
+        "reason": reason,
+        # True whenever some matched filing is not on THIS page, the last one included.
         "truncated": len(matched) > len(rows),
         "filings": rows,
         "older_filings_available": submissions["older_filings_available"],

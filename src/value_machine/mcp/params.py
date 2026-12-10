@@ -40,6 +40,12 @@ def as_of_date(raw: str | None) -> date | None:
     raise invalid(f"as_of must be an ISO date YYYY-MM-DD, got {raw!r}.")
 
 
+def page_number(page: int) -> int:
+    if page < 1:
+        raise invalid(f"page must be >= 1, got {page}.")
+    return page
+
+
 def response_format(fmt: str) -> str:
     if fmt not in RESPONSE_FORMATS:
         raise invalid(f"response_format must be one of {', '.join(RESPONSE_FORMATS)}, got {fmt!r}.")

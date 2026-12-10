@@ -5,6 +5,27 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.14] - 2026-12-10
+
+**The default answer of `vm_financials` changes in this version.** Its `scores` block is now a
+summary: each score, its reason and `components_known`. A program that reads `criteria`, `x1` to
+`x4` or `indices` must ask for `sections=["scores"]` (or `response_format="detailed"`, unchanged).
+No figure changes.
+
+### Added
+- `vm_financials`: `sections` chooses the blocks to return; the others are named in
+  `sections_omitted`. `scores.detail` says `"summary"` or `"full"`.
+- `vm_filings` and `vm_insiders`: `page`, with `page`, `pages` and `reason` in the answer. Filings
+  beyond the 40 most recent could not be listed before without narrowing the request.
+- The server announces its version when a client connects.
+
+### Changed
+- Every tool returns compact JSON text, without indentation: 20 to 40 % fewer characters for the same
+  data (almost no change for the filing text of `vm_passages`). With the summary, the default `vm_financials` answer goes from about 69,000 characters to
+  about 24,000 (MSFT, GOOGL, NEE, KO). Claude Code saves to a file, instead of showing, a text
+  result longer than 50,000 characters.
+- The 150,000-character limit is measured on the text actually sent.
+
 ## [0.1.13] - 2026-12-10
 
 **Displayed figures change in this version.**

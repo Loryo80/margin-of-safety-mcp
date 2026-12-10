@@ -1,0 +1,110 @@
+"""vm_financials : parametre ``sections`` et resume des scores (0.1.14), hors reseau.
+
+Emetteurs reels charges par la fabrique issuer_offline (MSFT ; JPM, financiere).
+"""
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+from mcp import Client
+from mcp_helpers import call, err_payload
+
+from value_machine.mcp import tools_numbers as tn
+from value_machine.mcp.serialize import fit, json_text
+from value_machine.mcp.server import build_server
+
+BLOCKS = ("rows", "buffett", "flags", "quarterly", "capital_allocation", "trends", "scores")
+DEFAULT_MAX_CHARS = 30_000
+
+
+async def _tool(**args: Any) -> dict[str, Any]:
+    r = await call("vm_financials", args)
+    assert not r.is_error, r.content[0].text
+    return r.structured_content
+
+
+@pytest.fixture
+def msft(issuer_offline):
+    issuer_offline("MSFT")
+
+
+async def test_default_gives_every_block_and_a_summary_of_the_scores(msft):
+    s, full = await _tool(ticker="MSFT"), (await _tool(ticker="MSFT", sections=["scores"]))["scores"]
+    assert set(BLOCKS) <= set(s) and "sections_omitted" not in s
+    assert s["scores"]["detail"] == "summary" and full["detail"] == "full"
+    assert len(s["scores"]["years"]) == len(full["years"]) == 10
+    for short, y in zip(s["scores"]["years"], full["years"]):
+        assert short == {
+            "fiscal_year_end": y["fiscal_year_end"],
+            "piotroski": {k: y["piotroski"][k] for k in ("score", "reason", "components_known")},
+            "altman_z2": {k: y["altman_z2"][k] for k in ("score", "reason")},
+            "beneish": {k: y["beneish"][k] for k in ("score", "reason", "components_known")}}
+        assert len(y["piotroski"]["criteria"]) == 9 and len(y["beneish"]["indices"]) == 8 and "x4" in y["altman_z2"]
+    references = {k: v for k, v in s["scores"].items() if k not in ("years", "detail")}
+    assert references == {k: v for k, v in full.items() if k not in ("years", "detail")} and "beneish_reference" in references
+
+
+async def test_default_stays_small(msft):
+    r = await call("vm_financials", {"ticker": "MSFT"})
+    assert len(r.content[0].text) < DEFAULT_MAX_CHARS
+
+
+@pytest.mark.parametrize("fmt", ["concise", "detailed"])
+async def test_sections_keep_only_the_blocks_asked_and_name_the_others(msft, fmt):
+    whole = await _tool(ticker="MSFT", response_format=fmt)
+    some = await _tool(ticker="MSFT", response_format=fmt, sections=["flags", "rows"])
+    assert some.pop("sections_omitted") == ["buffett", "quarterly", "capital_allocation", "trends", "scores"]
+    assert some == {k: v for k, v in whole.items() if k not in BLOCKS or k in ("flags", "rows")}
+    assert {"ticker", "name", "cik" if fmt == "concise" else "cik_padded", "source", "warnings", "history_gaps", "years_requested",
+            "years_returned", "latest_10q", "latest_10q_reason", "history_note"} <= set(some)
+
+
+async def test_detailed_keeps_the_full_scores(msft):
+    d = await _tool(ticker="MSFT", response_format="detailed")
+    assert d["scores"] == (await _tool(ticker="MSFT", sections=["scores"]))["scores"]
+
+
+async def test_sections_are_read_leniently(msft):
+    assert await _tool(ticker="MSFT", sections=[" Rows", "rows", "FLAGS "]) == await _tool(
+        ticker="MSFT", sections=["rows", "flags"])
+    for empty in ([], ["", "  "], None):
+        assert await _tool(ticker="MSFT", sections=empty) == await _tool(ticker="MSFT")
+    assert (await _tool(ticker="MSFT", sections=list(BLOCKS)))["sections_omitted"] == []
+
+
+async def test_unknown_section_is_refused_with_the_valid_names(msft):
+    r = await call("vm_financials", {"ticker": "MSFT", "sections": ["rows", "balance"]})
+    assert r.is_error
+    error = err_payload(r)["error"]
+    assert error["code"] == "INVALID_PARAMS" and "balance" in error["message"]
+    assert all(b in error["message"] for b in BLOCKS)
+
+
+async def test_financial_issuer_has_no_scores_in_either_form(issuer_offline):
+    issuer_offline("JPM")
+    for args in ({}, {"sections": ["scores"]}):
+        s = (await _tool(ticker="JPM", **args))["scores"]
+        assert s["years"] == [] and s["reason"] == "financial_issuer"
+
+
+async def test_fallback_to_concise_keeps_the_sections_filter(msft, monkeypatch):
+    concise = await _tool(ticker="MSFT", sections=["rows", "scores"])
+    limit = len(json_text({**concise, "truncated": True}))
+    monkeypatch.setattr(tn, "fit", lambda payload, **kw: fit(payload, **{**kw, "limit": limit}))
+    got = await _tool(ticker="MSFT", sections=["rows", "scores"], response_format="detailed")
+    assert got == {**concise, "truncated": True}
+
+
+async def test_too_large_error_names_sections(msft, monkeypatch):
+    monkeypatch.setattr(tn, "fit", lambda payload, **kw: fit(payload, **{**kw, "limit": 10}))
+    for fmt in ("concise", "detailed"):
+        r = await call("vm_financials", {"ticker": "MSFT", "response_format": fmt})
+        assert r.is_error and "sections" in err_payload(r)["error"]["message"]
+
+
+async def test_descriptions_fit_the_client_limit():
+    """Claude Code coupe une aide chargee a la demande au-dela de 16 384 caracteres."""
+    async with Client(build_server()) as c:
+        for t in (await c.list_tools()).tools:
+            assert len(t.description) <= 16_384, t.name

@@ -316,3 +316,12 @@ def test_buffett_report_median_reads_history_but_reports_only_the_window():
     # 2019 : mediane(7 x 2 %, 30 %) = 2 % -> CapEx maint 2 -> 50 - 2 ; sans history : 30 % -> 50 - 30
     assert rep.by_year[date(2019, 12, 31)].owner_earnings_maint_est == pytest.approx(48)
     assert bm.buffett_report(rows).by_year[date(2019, 12, 31)].owner_earnings_maint_est == pytest.approx(20)
+
+
+def test_maint_capex_year_gives_the_value_of_maint_capex_and_its_reason():
+    """Acces public a la regle : valeur de ``maint_capex``, avec la raison de son absence."""
+    known = f10.FinancialYear(date(2024, 12, 31), {"capex": 10, "revenue": 100})
+    missing = f10.FinancialYear(date(2025, 12, 31), {"capex": None, "revenue": 100})
+    rows = [known, missing]
+    assert bm.maint_capex_year(rows, known) == bm.Ratio(bm.maint_capex(rows)[known.fiscal_year_end])
+    assert bm.maint_capex_year(rows, missing) == bm.Ratio(None, "missing_input")

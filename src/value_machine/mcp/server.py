@@ -19,6 +19,7 @@ from value_machine import __version__, credentials
 from value_machine.mcp import cachedir
 from value_machine.mcp.errors import mask, tool_errors
 from value_machine.mcp.prompts import register_prompts
+from value_machine.mcp.serialize import compact_json
 from value_machine.mcp.tools_numbers import register_numbers
 from value_machine.mcp.tools_sources import register_sources
 from value_machine.mcp.tools_text import register_text
@@ -78,12 +79,14 @@ def register_core(server: MCPServer) -> None:
 
     @server.tool()
     @tool_errors
+    @compact_json
     async def vm_version() -> dict[str, Any]:
         """Server version, which credentials are configured (yes/no, never a value), cache directory."""
         return {"version": __version__, "sources": credentials.configured(), "cache_dir": str(cache_dir())}
 
     @server.tool()
     @tool_errors
+    @compact_json
     async def vm_selftest() -> dict[str, Any]:
         """One live request per configured source (SEC, FRED, Alpaca); an unconfigured source is
         reported as not_configured without any request. FRED is always probed: without a key it
@@ -102,7 +105,7 @@ def register_core(server: MCPServer) -> None:
 
 def build_server() -> MCPServer:
     """Serveur complet. Chaque famille d'outils s'enregistre ici, et seulement ici."""
-    server = MCPServer(SERVER_NAME, instructions=INSTRUCTIONS)
+    server = MCPServer(SERVER_NAME, instructions=INSTRUCTIONS, version=__version__)
     register_core(server)
     # Familles d'outils (taches suivantes) : une ligne register_<famille>(server) chacune.
     register_numbers(server)

@@ -17,7 +17,7 @@ from value_machine.mcp.errors import log, mask, tool_errors
 from value_machine.mcp.params import as_of_date as _as_of
 from value_machine.mcp.params import invalid as _invalid
 from value_machine.mcp.params import response_format as _response_format
-from value_machine.mcp.serialize import fit, to_jsonable
+from value_machine.mcp.serialize import compact_json, fit, to_jsonable
 from value_machine.providers.sec_edgar import service
 from value_machine.quant import buffett_metrics as _bm
 from value_machine.quant import capital as _capital
@@ -74,6 +74,17 @@ CONCISE_FIELDS: tuple[str, ...] = (
     *CONCISE_SCORE_FIELDS,
 )
 
+# Blocs de vm_financials que ``sections`` choisit, dans l'ordre de la documentation ; le reste de la
+# reponse (identite, avertissements, trous, couverture) est toujours rendu.
+BLOCKS: tuple[str, ...] = ("rows", "buffett", "flags", "quarterly", "capital_allocation", "trends", "scores")
+HINT_FINANCIALS = "ask for fewer blocks (sections), fewer years or the concise format."
+# Ce que le resume garde de chaque score d'un exercice ; le detail est rendu sur demande.
+SCORE_SUMMARY: dict[str, tuple[str, ...]] = {
+    "piotroski": ("score", "reason", "components_known"),
+    "altman_z2": ("score", "reason"),
+    "beneish": ("score", "reason", "components_known"),
+}
+
 
 # ------------------------------------------------------------------ parametres
 
@@ -84,6 +95,27 @@ def _years(years: int) -> int:
 
 
 # ------------------------------------------------------------------ calculs purs
+
+def _sections(raw: list[str] | None) -> tuple[str, ...] | None:
+    """Blocs demandes, dans l'ordre de ``BLOCKS`` ; ``None`` si rien n'est demande. Casse, espaces et
+    doublons ignores ; nom inconnu -> ``INVALID_PARAMS``."""
+    wanted = {s.strip().casefold() for s in raw or () if s.strip()}
+    if not wanted:
+        return None
+    unknown = sorted(wanted - set(BLOCKS))
+    if unknown:
+        raise _invalid(f"unknown section(s) {unknown}; expected any of {', '.join(BLOCKS)}.")
+    return tuple(b for b in BLOCKS if b in wanted)
+
+
+def select_blocks(payload: dict[str, Any], chosen: tuple[str, ...] | None) -> dict[str, Any]:
+    """``payload`` reduit aux blocs ``chosen`` ; les autres sont nommes dans ``sections_omitted`` :
+    un bloc omis ne se lit pas comme une donnee absente. ``None`` : tout, sans cette cle."""
+    if chosen is None:
+        return payload
+    omitted = [b for b in BLOCKS if b not in chosen]
+    return {**{k: v for k, v in payload.items() if k not in omitted}, "sections_omitted": omitted}
+
 
 def mos(market_cap: float | None, epv_equity: float | None) -> tuple[float | None, str | None]:
     """Marge de securite ``1 - capitalisation / EPV equity`` ; ``(None, raison)`` si incalculable."""
@@ -341,8 +373,8 @@ def _beneish(b: _scores.Beneish) -> dict[str, Any]:
 
 def scores_payload(rows: Sequence[_f10.FinancialYear], history: Sequence[_f10.FinancialYear],
                    financial: bool) -> dict[str, Any]:
-    """Bloc ``scores`` de vm_financials, meme dict en concise et detailed : un element par
-    exercice rendu ; ``history`` sert de t-1 / t-2 au premier exercice. Emetteur financier
+    """Bloc ``scores`` complet de vm_financials (``scores_summary`` en tire le resume) : un element
+    par exercice rendu ; ``history`` sert de t-1 / t-2 au premier exercice. Emetteur financier
     (SIC 6000-6799) -> ``years`` vide, raison ``financial_issuer``."""
     years = [] if financial else [_year_scores(y) for y in _scores.yearly_scores(rows, history)]
     return {"piotroski_reference_low_max": _scores.PIOTROSKI_REFERENCE_LOW_MAX,
@@ -351,7 +383,16 @@ def scores_payload(rows: Sequence[_f10.FinancialYear], history: Sequence[_f10.Fi
             "altman_z2_reference_upper": _scores.Z2_REFERENCE[1],
             "beneish_reference": _scores.BENEISH_REFERENCE,
             "reason": FINANCIAL_ISSUER if financial else None,
+            "detail": "full",
             "years": years}
+
+
+def scores_summary(scores: dict[str, Any]) -> dict[str, Any]:
+    """Bloc ``scores`` sans les criteres, ratios et indices : scores, raisons, composantes connues."""
+    years = [{"fiscal_year_end": y["fiscal_year_end"],
+              **{name: {k: y[name][k] for k in kept} for name, kept in SCORE_SUMMARY.items()}}
+             for y in scores["years"]]
+    return {**scores, "detail": "summary", "years": years}
 
 
 def altman_z_payload(rows: Sequence[_f10.FinancialYear], market_cap: float | None,
@@ -407,6 +448,7 @@ def register_numbers(server: MCPServer) -> None:
 
     @server.tool()
     @tool_errors
+    @compact_json
     async def vm_company(ticker: str) -> dict[str, Any]:
         """Identity of a US-listed issuer from SEC: CIK, name, SIC industry code, exchanges,
         fiscal year end (MMDD) and its most recent 10-K (None with a reason if there is none,
@@ -415,14 +457,23 @@ def register_numbers(server: MCPServer) -> None:
 
     @server.tool()
     @tool_errors
+    @compact_json
     async def vm_financials(ticker: str, years: int = 10, as_of: str | None = None,
-                            response_format: str = "concise") -> dict[str, Any]:
+                            response_format: str = "concise",
+                            sections: list[str] | None = None) -> dict[str, Any]:
         """SEC XBRL financials with Buffett metrics and red flags: 10 fiscal years by default
         (the audited depth). One more year is read for the opening balance of the first ROIC,
         and up to 10 earlier fiscal years (SEC company facts only) for the CapEx median and
         capex_surge. years: 3..15; years beyond 10
         are not verified against printed 10-Ks. as_of: YYYY-MM-DD, nothing filed after it is read (point in time).
         concise: key fields per year; detailed: every field with its source filing.
+        sections: which blocks to return, any of rows, buffett, flags, quarterly,
+        capital_allocation, trends, scores; the blocks left out are named in sections_omitted
+        (left out, not missing). Omitted: all blocks, with a summary of the scores (scores.detail is
+        "summary": each score, its reason and components_known; reason incomplete_components means the
+        cause of each gap, mixed_methods included, is in the full scores). For the criteria, ratios and
+        indices described below, ask sections=["scores"] or detailed (scores.detail is "full",
+        unless the answer is truncated).
         Missing data is null with a reason, never 0. debt_method says which debt definition
         the year used: "incl_finance_leases" (built from the tag that already includes them),
         "excl_finance_leases" (built from the long-term debt tag that excludes finance leases;
@@ -528,7 +579,7 @@ def register_numbers(server: MCPServer) -> None:
         and gross_profit_method ("tagged", or "revenue_minus_cost" when no gross profit is
         tagged: revenue less cost of revenue from the same filing). Concise rows omit
         gross_profit_method: a change of method between two years shows as mixed_methods in
-        scores, and detailed rows show the method of each year.
+        the full scores, and detailed rows show the method of each year.
         scores, per fiscal year returned: piotroski = the nine Piotroski (2000) criteria, each
         1, 0 or null with a reason (missing_input, missing_prior_year, non_positive_denominator,
         mixed_methods), with the two values compared; score is their sum, null with
@@ -569,21 +620,22 @@ def register_numbers(server: MCPServer) -> None:
         all receivables: dsri is null with mixed_methods when it changes between the two years);
         concise rows omit them."""
         n, t, fmt = _years(years), _as_of(as_of), _response_format(response_format)
+        chosen = _sections(sections)
         report = await pipeline.company_report(ticker, years=n, as_of=t)
         sector = await _warnings(report.ticker)                 # avertissements de secteur : seuls a piloter la logique financiere
         gaps = pipeline.history_gaps(report.rows)
         warnings = [*sector, *(["fiscal_year_gap"] if gaps else []),
                     *mixed_revenue_warnings(report)]
+        scores = scores_payload(report.rows, report.history, FINANCIAL_WARNING in sector)
         concise = {**_concise_report(report, gaps),
-                   "scores": scores_payload(report.rows, report.history,
-                                            FINANCIAL_WARNING in sector),
+                   "scores": scores_summary(scores) if chosen is None else scores,
                    "warnings": warnings, "years_requested": n,
                    "years_returned": len(report.rows)}
         if len(report.rows) < n:
             concise["years_note"] = years_note(len(report.rows), t)
         coverage = {k: concise[k] for k in ("years_requested", "years_returned", "years_note") if k in concise}
         if fmt == "concise":
-            return fit(concise)
+            return fit(select_blocks(concise, chosen), hint=HINT_FINANCIALS)
         detailed = {**to_jsonable(report), "source": concise["source"], "warnings": warnings,
                     "history_gaps": concise["history_gaps"], **coverage}
         detailed.pop("history", None)               # exercices de mediane seulement : hors fenetre affichee
@@ -603,8 +655,9 @@ def register_numbers(server: MCPServer) -> None:
             row.update({f"{k}_reason": _f10.field_reason(r, k) for k in _f10.BENEISH_FIELDS})
         detailed["capital_allocation"] = concise["capital_allocation"]
         detailed["trends"] = concise["trends"]
-        detailed["scores"] = concise["scores"]
-        return fit(detailed, concise=lambda: concise)
+        detailed["scores"] = scores
+        return fit(select_blocks(detailed, chosen), concise=lambda: select_blocks(concise, chosen),
+                   hint=HINT_FINANCIALS)
 
     def _rf_rule() -> str:
         pct = f"{_valuation.RF_FLOOR * 100:g}%"
@@ -618,6 +671,7 @@ def register_numbers(server: MCPServer) -> None:
 
     @server.tool()
     @tool_errors
+    @compact_json
     async def vm_valuation(ticker: str, as_of: str | None = None, market_cap: float | None = None,
                            price: float | None = None) -> dict[str, Any]:
         """Point-in-time valuation figures at as_of (YYYY-MM-DD, default today): market cap,

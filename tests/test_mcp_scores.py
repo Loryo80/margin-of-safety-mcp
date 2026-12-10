@@ -14,13 +14,15 @@ import pytest
 from mcp_helpers import call
 
 from value_machine.mcp.serialize import MAX_RESPONSE_CHARS
+from value_machine.mcp.tools_numbers import BLOCKS
 from value_machine.providers.fred import service as fred
 from value_machine.providers.prices import alpaca
 
 SCORES_KEYS = {"piotroski_reference_low_max", "piotroski_reference_high_min",
                "altman_z2_reference_lower", "altman_z2_reference_upper", "reason", "years",
                # 0.1.9 : repere Beneish, ajout seul
-               "beneish_reference"}
+               "beneish_reference",
+               "detail"}                          # 0.1.14 : "summary" ou "full"
 YEAR_KEYS = {"fiscal_year_end", "piotroski", "altman_z2", "beneish"}  # beneish : 0.1.9
 PIOTROSKI_KEYS = {"score", "reason", "components_known", "criteria"}
 CRITERIA = ("roa_positive", "cfo_positive", "roa_up", "accrual", "leverage_down",
@@ -128,9 +130,15 @@ def no_price_keys(monkeypatch):
 
 
 async def _tool(name, args):
+    """Ces tests verifient le bloc ``scores`` complet : tous les blocs sont demandes, donc le detail
+    (0.1.14 : la reponse par defaut n'en donne qu'un resume, voir test_mcp_sections.py)."""
+    if name == "vm_financials":
+        args = {**args, "sections": list(BLOCKS)}
     r = await call(name, args)
-    assert not r.is_error, r.content
-    return r.structured_content
+    assert not r.is_error, r.content[0].text
+    s = dict(r.structured_content)
+    assert s.pop("sections_omitted", []) == []
+    return s
 
 
 def _year(scores, end):

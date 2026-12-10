@@ -124,6 +124,11 @@ def _maint_capex(rows: Sequence[f10.FinancialYear], r: f10.FinancialYear) -> Rat
     return Ratio(min(r["capex"], statistics.median(x["capex"] / x["revenue"] for x in window) * r["revenue"]))
 
 
+def maint_capex_year(rows: Sequence[f10.FinancialYear], r: f10.FinancialYear) -> Ratio:
+    """CapEx de maintenance de l'exercice ``r`` avec sa raison ; meme regle que `maint_capex`."""
+    return _maint_capex(rows, r)
+
+
 def owner_earnings_year(rows: Sequence[f10.FinancialYear], r: f10.FinancialYear) -> Ratio:
     """Owner_Earnings_Maint_Est de l'exercice ``r`` avec sa raison ; ``rows`` : exercices de la mediane."""
     if r["ocf"] is None or r["sbc"] is None:

@@ -66,7 +66,7 @@ instead of only quoting it. The same call with `as_of: "2019-01-01"` stops at fi
 | `vm_company` | Issuer identity from SEC: CIK, name, SIC code, exchanges, fiscal year end, latest 10-K. |
 | `vm_financials` | 10 fiscal years of SEC XBRL financials (up to 15), point in time, with Buffett metrics and red flags. Details below. |
 | `vm_valuation` | Market cap, earnings power value, owner earnings yield, reverse DCF and Graham ratios, as of a date. Details below. |
-| `vm_filings` | Recent SEC filings of one issuer (at most 40), with 8-K item codes and document URLs. |
+| `vm_filings` | Recent SEC filings of one issuer (40 per page), with 8-K item codes and document URLs. |
 | `vm_insiders` | Form 4 insider transactions, as filed, with a summary of open-market buys and sells; `summary.coverage` says whether the whole window was read. |
 | `vm_holdings_13f` | 13F-HR holdings of one institutional manager, and changes versus the prior quarter. |
 | `vm_macro` | FRED macro dashboard (rates, inflation, employment): level, changes over 1w/1m/3m/1y, 5-year percentile. |
@@ -84,7 +84,21 @@ cash flow, ROIC, dividends paid, buybacks), the result carries these blocks:
 | `quarterly` | Last 4 fiscal quarters and their trailing-twelve-month sum (revenue, operating income, net income, operating cash flow, capex, diluted shares). Unaudited; feeds no metric. |
 | `capital_allocation` | Per fiscal year: payout ratio, (dividends + buybacks) / free cash flow, and buybacks / free cash flow. |
 | `trends` | First half against last half of the period for revenue, operating margin and ROIC, year-over-year declines, revenue CAGR. |
-| `scores` | Per fiscal year: the nine Piotroski F criteria and their score, Altman Z'' with its ratios, and the Beneish M-score with its eight indices. Not computed for financial issuers. |
+| `scores` | Per fiscal year: the nine Piotroski F criteria and their score, Altman Z'' with its ratios, and the Beneish M-score with its eight indices. Summarized by default (see below). Not computed for financial issuers. |
+
+By default every block is returned, with a summary of `scores`: each score, its reason when it is
+`null`, and how many components are known. `sections` chooses the blocks:
+
+| Call | Result |
+| --- | --- |
+| default | All blocks, scores summarized (`scores.detail` is `"summary"`). |
+| `sections=["scores"]` | Only the scores, with every criterion, ratio and index (`"full"`). |
+| `sections=["rows", "flags"]` | Only these two blocks. |
+| `response_format="detailed"` | All blocks in full, every field with its source filing (above 150,000 characters: the concise form, marked `truncated`). |
+
+The blocks are `rows`, `buffett`, `flags`, `quarterly`, `capital_allocation`, `trends` and `scores`.
+Those left out are named in `sections_omitted`: left out, not missing. Identity, warnings and
+history gaps are always returned.
 
 Each year also says how its figures were read:
 
@@ -129,6 +143,9 @@ sources, then verified quotes, against the grid; no recommendation) and the reso
 `vm://grid` (the frozen Buffett grid: the questions a review answers and the rules for citing
 evidence).
 
+`vm_filings` (40 filings per page) and `vm_insiders` (25 rows per page, 100 with `detailed`) take a
+`page`; `pages` gives the count. `vm_insiders` still reads the 40 most recent Form 4 at most.
+
 Missing data is `null` with a reason, never `0`. The structured JSON result of each data
 tool is bounded at 150,000 characters: above that, a concise form marked `truncated: true` is
 returned, or the call fails and says how to ask for less.
@@ -168,7 +185,7 @@ Run from PyPI (the server speaks MCP over stdio; an MCP client starts it for you
 uvx margin-of-safety-mcp
 ```
 
-To pin a release: `uvx margin-of-safety-mcp@0.1.13`. From the latest commit on GitHub instead:
+To pin a release: `uvx margin-of-safety-mcp@0.1.14`. From the latest commit on GitHub instead:
 `uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp`.
 
 First start: `uvx` downloads and installs the package, which can take longer than the time

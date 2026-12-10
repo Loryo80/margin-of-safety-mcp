@@ -41,15 +41,15 @@ _FILINGS = {"ticker": "GOOGL", "cik": 1652044, "filings": [{"form": "10-K", "acc
 async def test_filings_passes_arguments_and_returns_service_payload(monkeypatch):
     seen = _recorder(monkeypatch, service, "filings", _FILINGS)
     r = await call("vm_filings", {"ticker": "googl", "forms": ["10-K", "8-K"], "months": 24,
-                                  "response_format": "detailed"})
+                                  "response_format": "detailed", "page": 3})
     assert not r.is_error and r.structured_content == _FILINGS
-    assert seen == [(("googl", ["10-K", "8-K"], 24), {"limit": 40, "response_format": "detailed"})]
+    assert seen == [(("googl", ["10-K", "8-K"], 24), {"limit": 40, "response_format": "detailed", "page": 3})]
 
 
 async def test_filings_defaults(monkeypatch):
     seen = _recorder(monkeypatch, service, "filings", _FILINGS)
     await call("vm_filings", {"ticker": "GOOGL"})
-    assert seen == [(("GOOGL", None, 12), {"limit": 40, "response_format": "concise"})]
+    assert seen == [(("GOOGL", None, 12), {"limit": 40, "response_format": "concise", "page": 1})]
 
 
 @pytest.mark.parametrize("months", [0.5, 61, -1])
@@ -77,14 +77,14 @@ async def test_insiders_passes_arguments_and_returns_service_payload(monkeypatch
                                    "response_format": "detailed"})
     assert not r.is_error and r.structured_content == _INSIDERS
     assert seen == [(("GOOGL",), {"months": 6, "open_market_only": True,
-                                  "response_format": "detailed"})]
+                                  "response_format": "detailed", "page": 1})]
 
 
 async def test_insiders_defaults(monkeypatch):
     seen = _recorder(monkeypatch, service, "insider_transactions", _INSIDERS)
     await call("vm_insiders", {"ticker": "GOOGL"})
     assert seen == [(("GOOGL",), {"months": 12, "open_market_only": False,
-                                  "response_format": "concise"})]
+                                  "response_format": "concise", "page": 1})]
 
 
 async def test_insiders_exposes_covered_since_and_no_max_filings(monkeypatch):
@@ -281,3 +281,17 @@ async def test_source_tools_are_listed():
     async with Client(build_server()) as c:
         names = {t.name for t in (await c.list_tools()).tools}
     assert {"vm_filings", "vm_insiders", "vm_holdings_13f", "vm_macro"} <= names
+
+
+@pytest.mark.parametrize("tool, name", [("vm_filings", "filings"), ("vm_insiders", "insider_transactions")])
+async def test_page_below_one_is_refused_before_any_read(monkeypatch, tool, name):
+    seen = _recorder(monkeypatch, service, name, {})
+    for page in (0, -1):
+        assert _code(await call(tool, {"ticker": "GOOGL", "page": page})) == "INVALID_PARAMS"
+    assert seen == []
+
+
+async def test_insiders_page_is_passed(monkeypatch):
+    seen = _recorder(monkeypatch, service, "insider_transactions", _INSIDERS)
+    await call("vm_insiders", {"ticker": "GOOGL", "page": 2})
+    assert seen[0][1]["page"] == 2

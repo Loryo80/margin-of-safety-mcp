@@ -16,6 +16,7 @@ import pytest
 from mcp_helpers import call
 
 from value_machine.mcp.serialize import MAX_RESPONSE_CHARS
+from value_machine.mcp.tools_numbers import BLOCKS
 from value_machine.providers.fred import service as fred
 
 INDICES = ("dsri", "gmi", "aqi", "sgi", "depi", "sgai", "lvgi", "tata")
@@ -86,9 +87,15 @@ def dgs10(monkeypatch):
 
 
 async def _tool(name, args):
+    """Ces tests verifient le bloc ``scores`` complet : tous les blocs sont demandes, donc le detail
+    (0.1.14 : la reponse par defaut n'en donne qu'un resume, voir test_mcp_sections.py)."""
+    if name == "vm_financials":
+        args = {**args, "sections": list(BLOCKS)}
     r = await call(name, args)
-    assert not r.is_error, r.content
-    return r.structured_content
+    assert not r.is_error, r.content[0].text
+    s = dict(r.structured_content)
+    assert s.pop("sections_omitted", []) == []
+    return s
 
 
 def _year(scores, end):

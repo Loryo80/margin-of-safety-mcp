@@ -7,9 +7,10 @@ from datetime import date
 from enum import Enum
 
 import pytest
+from mcp.server.mcpserver.exceptions import ToolError
 
 from value_machine import pipeline
-from value_machine.mcp.serialize import to_jsonable
+from value_machine.mcp.serialize import compact_json, fit, json_text, to_jsonable
 from value_machine.quant import parser_xbrl as px
 
 
@@ -49,3 +50,28 @@ def test_company_report_is_json(googl_offline):
     rep = asyncio.run(pipeline.company_report("GOOGL"))
     data = json.dumps(to_jsonable(rep), allow_nan=False)
     assert "Alphabet" in data
+
+
+# ------------------------------------------------------------------ JSON compact (0.1.14)
+
+def test_json_text_is_compact_and_keeps_unicode():
+    assert json_text({"a": [1.5, None, "\u00e9 : x, y"], "b": {}}) == '{"a":[1.5,null,"\u00e9 : x, y"],"b":{}}'
+
+
+def test_fit_measures_the_text_actually_sent():
+    payload = {"a": [1, 2, 3], "b": "\u00e9"}
+    n = len(json_text(payload))
+    assert n < len(json.dumps(payload))
+    assert fit(payload, limit=n) is payload
+    with pytest.raises(ToolError):
+        fit(payload, limit=n - 1)
+
+
+async def test_compact_json_gives_the_same_data_twice():
+    @compact_json
+    async def tool():
+        return {"d": date(2025, 1, 2), "x": float("nan"), "t": (1, 2)}
+
+    r = await tool()
+    assert r.structured_content == {"d": "2025-01-02", "x": None, "t": [1, 2]}
+    assert r.content[0].text == '{"d":"2025-01-02","x":null,"t":[1,2]}'

@@ -13,7 +13,8 @@ import pytest
 from mcp import Client
 from mcp_helpers import call
 
-from value_machine import credentials
+from value_machine import __version__, credentials
+from value_machine.mcp.serialize import json_text
 from value_machine.mcp.server import build_server
 from value_machine.providers.fred import service as fred
 from value_machine.providers.fred.errors import ErrorCode as FredErrorCode
@@ -231,3 +232,20 @@ async def test_vm_valuation_description_states_up_to_10_years_and_warning_scope(
     assert "over up to 10 fiscal years ending that year" in d
     assert "only when you gave market_cap or price" in d and "never for Alpaca prices" in d
     assert "on the last 10-K's share basis" in d
+
+
+# ------------------------------------------------------------------ forme des reponses (0.1.14)
+
+async def test_every_tool_text_is_the_compact_structured_output(services_offline):
+    with credentials.use(FAKE_SECRETS):
+        async with Client(build_server()) as c:
+            for name, args in TOOL_CALLS.items():
+                r = await c.call_tool(name, args)
+                assert not r.is_error, (name, r.content[0].text)
+                assert len(r.content) == 1 and r.structured_content, name
+                assert r.content[0].text == json_text(r.structured_content), name
+
+
+async def test_server_announces_its_version():
+    async with Client(build_server()) as c:
+        assert c.server_info.version == __version__

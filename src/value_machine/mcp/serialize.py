@@ -6,22 +6,45 @@ Donnee non finie (nan, inf) -> ``None`` : le JSON strict n'a pas de NaN.
 ``fit`` borne la taille d'une reponse : au-dela de ``MAX_RESPONSE_CHARS``, forme concise
 marquee ``truncated: true`` ; si elle depasse encore, erreur ``INVALID_PARAMS`` qui nomme
 le parametre a reduire (``hint``).
+
+``compact_json`` rend le texte de la reponse sans espaces de mise en forme : le SDK indente par
+defaut, ce qui ajoutait environ 40 % de caracteres sans information (0.1.14).
 """
 from __future__ import annotations
 
+import functools
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Awaitable, Callable
 from dataclasses import fields, is_dataclass
 from datetime import date
 from enum import Enum
-from typing import Any
+from typing import Any, ParamSpec
+
+from mcp import types
 
 from value_machine.mcp.errors import envelope, to_tool_error
 from value_machine.quant import parser_xbrl as px
 
 MAX_RESPONSE_CHARS = 150_000
+P = ParamSpec("P")
 DEFAULT_HINT = "ask for fewer years or the concise format."
+
+
+def json_text(payload: Any) -> str:
+    """Texte exact d'une reponse : JSON sans espaces ni retours a la ligne."""
+    return json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+
+
+def compact_json(fn: Callable[P, Awaitable[dict[str, Any]]]) -> Callable[P, Awaitable[dict[str, Any]]]:
+    """Decorateur d'outil, sous ``tool_errors`` : meme contenu en sortie structuree et en texte
+    compact. L'annotation ``dict`` de l'outil est conservee : le SDK en tire le schema de sortie."""
+    @functools.wraps(fn)
+    async def wrapper(*args: P.args, **kwargs: P.kwargs) -> Any:
+        payload = to_jsonable(await fn(*args, **kwargs))
+        return types.CallToolResult(content=[types.TextContent(type="text", text=json_text(payload))],
+                                    structured_content=payload)
+    return wrapper
 
 
 def fit(payload: dict[str, Any], *, concise: Callable[[], dict[str, Any]] | None = None,
@@ -29,11 +52,11 @@ def fit(payload: dict[str, Any], *, concise: Callable[[], dict[str, Any]] | None
     """``payload`` s'il tient dans ``limit`` caracteres JSON ; sinon ``concise()`` marque
     ``truncated: true`` ; sinon ``ToolError`` ``INVALID_PARAMS`` (l'appelant peut demander
     moins) dont le message finit par ``hint``, le levier propre a l'outil."""
-    if len(json.dumps(payload)) <= limit:
+    if len(json_text(payload)) <= limit:
         return payload
     if concise is not None:
         short = {**concise(), "truncated": True}
-        if len(json.dumps(short)) <= limit:
+        if len(json_text(short)) <= limit:
             return short
     raise to_tool_error(envelope(
         "INVALID_PARAMS",

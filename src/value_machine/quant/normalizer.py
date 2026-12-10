@@ -20,7 +20,7 @@ import dataclasses
 import itertools
 import re
 import statistics
-from collections.abc import Hashable, Mapping
+from collections.abc import Hashable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date
 
@@ -237,9 +237,11 @@ def debt_in_filing(
 
 def debt_by_year(
     cf: px.CompanyFacts, ends_to_filing: Mapping[date, tuple[str, date]], *, as_of: date | None = None,
+    proven_tags: bool = True,
 ) -> dict[date, DebtResult]:
     """Pour chaque exercice : dette lue dans son 10-K d'origine, sinon dans le premier
-    10-K posterieur qui permet le calcul (date de depot honnete). Jamais de melange."""
+    10-K posterieur qui permet le calcul (date de depot honnete). Jamais de melange.
+    Dernier recours (0.1.13, ``proven_tags``) : la voie des billets, depot d'origine seulement."""
     filings = px.annual_filings(cf, "Liabilities", unit="USD", kind="instant", as_of=as_of)
     out: dict[date, DebtResult] = {}
     for end, (acc, filed) in ends_to_filing.items():
@@ -251,8 +253,67 @@ def debt_by_year(
                     if later.value is not None:
                         res = dataclasses.replace(later, method=later.method + "_later_filing")
                         break
+        if proven_tags and res.method == "unavailable":
+            res = notes_payable_debt(cf, end, acc, filed) or res
         out[end] = res
     return out
+
+
+# Voie 4 (REGISTER 0.1.13, B4) : billets a long terme + part courante + location-financement TOTALE,
+# les deux premiers termes controles par le total publie. Papier commercial detenu a l'actif : jamais lu.
+NOTES_LONG_TERM = "LongTermNotesPayable"
+NOTES_DEBT_CURRENT = "DebtCurrent"          # distinct de LongTermDebtCurrent (voies 1 a 3)
+NOTES_CURRENT = "NotesPayableCurrent"
+NOTES_CHECK_TOTAL = "DebtLongtermAndShorttermCombinedAmount"
+
+
+def notes_payable_debt(cf: px.CompanyFacts, end: date, accession: str, filed: date) -> DebtResult | None:
+    """Dette par les billets, lue dans le SEUL depot ``accession`` ; None sans valeur sure.
+
+    Controle absent ou faux (0.5 %), billets ou part courante non tagues, conflit de balises -> None
+    (la dette reste ``unavailable``, l'emetteur n'est jamais perdu)."""
+    def get(tag: str) -> float | None:
+        f = px.fact_in_filing(cf, tag, unit="USD", end=end, accession=accession, kind="instant")
+        return None if f is None else f.value
+
+    try:
+        notes, check, debt_current = get(NOTES_LONG_TERM), get(NOTES_CHECK_TOTAL), get(NOTES_DEBT_CURRENT)
+        notes_current = get(NOTES_CURRENT) if debt_current is None else None
+        short_term_name, short_term = "|".join(SHORT_TERM_CHAIN), None
+        for t in SHORT_TERM_CHAIN:
+            if (v := get(t)) is not None:
+                short_term_name, short_term = t, v
+                break
+        fl_total, fl_current = get(FINANCE_LEASE_TOTAL), get(FINANCE_LEASE_CURRENT)
+        fl_noncurrent = get(FINANCE_LEASE_NONCURRENT) if fl_total is None else None   # lu seulement sans le total
+    except px.XbrlError as exc:
+        if not px.is_conflict(exc):
+            raise
+        return None
+    if fl_total is None and (fl_current or fl_noncurrent):
+        return None                                       # une part de location-financement existe : total inconnu
+    if notes is None or check is None:
+        return None
+    zero: list[str] = []
+    if debt_current is not None:
+        cur_parts = ((NOTES_DEBT_CURRENT, debt_current),)
+    elif notes_current is not None:
+        if short_term is None:
+            zero.append(short_term_name)
+        cur_parts = ((NOTES_CURRENT, notes_current), (short_term_name, short_term or 0.0))
+    else:
+        return None                                       # aucune part courante : pas de valeur
+    if notes == 0 and all(v == 0 for _, v in cur_parts):
+        return None                                       # tout a 0 : la preuve d'absence de l'instance decide
+    if abs(notes + sum(v for _, v in cur_parts) - check) > SPLIT_SUM_TOLERANCE * max(abs(check), 1.0):
+        return None
+    if fl_total is None:
+        zero.append(FINANCE_LEASE_TOTAL)
+    lease = fl_total or 0.0
+    comps = ((NOTES_LONG_TERM, notes), *cur_parts, (FINANCE_LEASE_TOTAL, lease))
+    noncurrent = notes if fl_total is None else None if fl_current is None else notes + (fl_total - fl_current)
+    return DebtResult(sum(v for _, v in comps), "notes_payable_checked", accession, filed, tuple(zero), noncurrent,
+                      notes, components=comps)
 
 
 # ------------------------------------------------------------------ actions diluees
@@ -575,8 +636,73 @@ def no_borrowings_reported(facts, end: date) -> bool:
     )
 
 
-def no_securities_reported(facts, end: date) -> bool:
-    return not any(f.value != 0 and SECURITIES_NAME.search(f.name) for f in _balance_facts(facts, end))
+# Dette taguee seulement par dimension (REGISTER 0.1.13, D1 a D3) : liste fermee, taxonomie us-gaap, nom exact.
+DIMENSIONAL_BORROWING_NAMES = frozenset({
+    "LongTermDebt", "LongTermDebtCurrent", "LongTermDebtNoncurrent", "LongTermDebtAndCapitalLeaseObligations",
+    "LongTermDebtAndCapitalLeaseObligationsCurrent",
+    "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities", "DebtAndCapitalLeaseObligations",
+    "DebtLongtermAndShorttermCombinedAmount", "DebtCurrent", "DebtInstrumentCarryingAmount",
+    "ShortTermBorrowings", "CommercialPaper", "NotesPayable", "NotesPayableCurrent", "LongTermNotesPayable",
+    "NotesPayableToBank", "LoansPayable", "LoansPayableCurrent", "LongTermLoansPayable", "LoansPayableToBank",
+    "OtherLoansPayableCurrent", "OtherLoansPayableLongTerm", "SeniorNotes", "SeniorLongTermNotes",
+    "SecuredDebt", "UnsecuredDebt", "UnsecuredLongTermDebt", "NonRecourseDebt", "ConvertibleDebt",
+    "ConvertibleDebtCurrent", "ConvertibleDebtNoncurrent", "ConvertibleNotesPayable",
+    "ConvertibleNotesPayableCurrent", "ConvertibleLongTermNotesPayable", "LineOfCredit",
+    "LongTermLineOfCredit", "OtherLongTermDebtCurrent", "OtherLongTermDebtNoncurrent",
+})
+DIMENSIONAL_DEBT_METHOD = "borrowings_only_by_dimension"
+EQUITY_METHOD_AXIS = "ScheduleOfEquityMethodInvestmentEquityMethodInvesteeNameAxis"
+LETTER_OF_CREDIT = ("LetterOfCredit", "LettersOfCredit")
+
+
+def _local(qname: str) -> str:
+    return qname.rpartition(":")[2]          # "us-gaap:X" ou "<uri>:X" -> "X"
+
+
+def _is_dimensional_borrowing(f) -> bool:
+    if not (f.dims and f.start is None and f.unit == "USD" and f.value != 0
+            and f.taxonomy == "us-gaap" and f.name in DIMENSIONAL_BORROWING_NAMES):
+        return False
+    axes = [_local(a) for a, _ in f.dims]
+    if any(w in _local(m) for _, m in f.dims for w in LETTER_OF_CREDIT):      # engagement, pas un emprunt
+        return False
+    if EQUITY_METHOD_AXIS in axes:                                             # dette d'un tiers
+        return False
+    return not (f.name == "CommercialPaper" and any(a.startswith("FairValue") for a in axes))   # placement
+
+
+def dimensional_borrowing(facts, end: date):
+    """Premier fait bloquant (plus grande valeur absolue ; None s'il n'y en a pas) : solde d'emprunt de la
+    liste fermee, non nul, USD, instantane a ``end``, AVEC au moins une dimension (D1 a D3)."""
+    best = None
+    for f in facts:
+        if f.end == end and _is_dimensional_borrowing(f) and (best is None or abs(f.value) > abs(best.value)):
+            best = f
+    return best
+
+
+def no_securities_reported(facts, end: date, *, proven_tags: bool = False) -> bool:
+    """``proven_tags`` (0.1.13, B6) : un nom qui COMMENCE par ``RestrictedCash`` n'est plus un titre
+    (DIS : ``RestrictedCashAndInvestmentsCurrent``) ; ``RestrictedInvestmentsCurrent`` bloque toujours."""
+    return not any(
+        f.value != 0 and SECURITIES_NAME.search(f.name) and not (proven_tags and f.name.startswith("RestrictedCash"))
+        for f in _balance_facts(facts, end)
+    )
+
+
+CASH_TOTAL_WITH_RESTRICTED = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"
+RESTRICTED_CASH_PARTS = ("RestrictedCashCurrent", "RestrictedCashNoncurrent")
+
+
+def no_other_restricted_cash(facts, end: date, read: Sequence[str] = ()) -> bool:
+    """Preuve d'absence (0.1.13, B5) : aucun fait de bilan (instant a ``end``, USD, non dimensionne,
+    extensions comprises) non nul dont le nom contient ``Restricted`` et ``Cash``, hors le total et les
+    parts deja lues (``read``). Une variation de periode (flux) n'est pas un solde."""
+    skip = {CASH_TOTAL_WITH_RESTRICTED, *read}
+    return not any(
+        f.value != 0 and f.name not in skip and "Restricted" in f.name and "Cash" in f.name
+        for f in _balance_facts(facts, end)
+    )
 
 
 def no_minority_interest_reported(facts, end: date) -> bool:

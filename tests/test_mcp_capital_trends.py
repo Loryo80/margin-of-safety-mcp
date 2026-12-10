@@ -231,7 +231,9 @@ async def test_existing_blocks_and_row_keys_unchanged(ticker, issuer_offline, go
     assert c["capital_allocation"] == d["capital_allocation"] and c["trends"] == d["trends"]
     for r in c["rows"]:
         # 0.1.8 : entrees des scores et leurs raisons en forme concise, ajout seul
-        assert set(r) == OLD_CONCISE_ROW_KEYS | NEW_ROW_KEYS | SCORE_ROW_KEYS
+        # 0.1.13 : methode du CA et raison de excess_cash inconnu, ajout seul
+        assert set(r) == (OLD_CONCISE_ROW_KEYS | NEW_ROW_KEYS | SCORE_ROW_KEYS
+                          | {"revenue_method", "excess_cash_reason", "revenue_doubtful"})
     for r in d["rows"]:
         # 0.1.8 : la ligne detaillee rend aussi gross_profit_method et les raisons des entrees
         # des scores, ajout seul
@@ -242,7 +244,11 @@ async def test_existing_blocks_and_row_keys_unchanged(ticker, issuer_offline, go
                                                   # des entrees Beneish, ajout seul
                                                   "depreciation_method", "sga_method", "receivables_method",
                                                   "receivables_reason", "ppe_net_reason",
-                                                  "depreciation_reason", "sga_reason"}
+                                                  "depreciation_reason", "sga_reason",
+                                                  # 0.1.13 : methodes du CA et de la tresorerie, raison de
+                                                  # excess_cash, ajout seul
+                                                  "revenue_method", "cash_method", "excess_cash_reason",
+                                                  "revenue_doubtful"}
         assert {"dividends_paid", "buybacks"} <= set(r["values"])
     assert {"dividends_paid", "buybacks"} <= set(CONCISE_FIELDS)
     v = await _tool("vm_valuation", {"ticker": ticker, "as_of": "2026-07-29", "market_cap": 3.0e12})

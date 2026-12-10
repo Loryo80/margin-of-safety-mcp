@@ -6,12 +6,14 @@ Point-in-Time : avec ``as_of``, aucun depot posterieur n'est lu (XBRL ni 8-K).
 from __future__ import annotations
 
 import asyncio
+import dataclasses
 import json
 import logging
 import math
 from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
+from itertools import pairwise
 from typing import Any
 
 from value_machine.providers.sec_edgar import history, instance, provider, service
@@ -22,6 +24,7 @@ from value_machine.quant import normalizer as nz
 from value_machine.quant import parser_xbrl as px
 from value_machine.quant import quarterly as qt
 from value_machine.quant import red_flags as rf
+from value_machine.quant import revenue as rv
 
 # Journal (stderr) : le serveur MCP masque toute valeur d'identifiant dans ses handlers.
 log = logging.getLogger("value_machine.pipeline")
@@ -93,11 +96,53 @@ async def complete_last_year_from_instance(cik: int, row: f10.FinancialYear) -> 
     debt = row.debt
     if debt is None or debt.noncurrent is not None or debt.noncurrent_excl_leases is None:
         return
-    facts = await instance.fetch_instance(cik, debt.accession)
+    try:
+        facts = await instance.fetch_instance(cik, debt.accession)
+    except EdgarError as exc:
+        # regles 0.1.13 allumees : instance illisible -> part non courante inconnue, l'emetteur reste
+        # (comme amendment5_from_instance) ; regles coupees ou erreur reseau : comme en 0.1.12
+        if row.revenue_method is None or exc.code != ErrorCode.PARSE_FAILED:
+            raise
+        return
     if facts is None:
         return
     row.debt = nz.complete_noncurrent_debt(debt, facts, row.fiscal_year_end)
     row.values["debt_noncurrent"] = row.debt.noncurrent
+
+
+async def cash_from_total(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear) -> None:
+    """Tresorerie inconnue (REGISTER 0.1.13, B5) : total avec tresorerie bloquee - part courante - part
+    non courante, lus dans le depot d'origine. Une part non taguee vaut 0 seulement si l'instance du
+    meme depot ne porte aucun autre solde bloque ; instance absente ou illisible -> inconnue.
+    Un conflit de balises sur ces lectures laisse la tresorerie inconnue (l'emetteur reste)."""
+    if row["cash"] is not None or "cash" in row.conflicts or row.original is None:
+        return
+    accession, end = row.original.accession, row.fiscal_year_end
+    try:
+        total, *parts = (px.fact_in_filing(cf, tag, unit="USD", end=end, accession=accession, kind="instant")
+                         for tag in (nz.CASH_TOTAL_WITH_RESTRICTED, *nz.RESTRICTED_CASH_PARTS))
+    except px.XbrlError as exc:
+        if not px.is_conflict(exc):
+            raise
+        row.note_conflicts(["cash"])
+        return
+    if total is None:
+        return
+    read = [p.tag for p in parts if p is not None]
+    if len(read) < len(parts):                       # une part non taguee : preuve dans l'instance
+        try:
+            facts = await instance.fetch_instance(cik, accession)
+        except EdgarError as exc:
+            if exc.code != ErrorCode.PARSE_FAILED:
+                raise                                # reseau / HTTP : erreur d'outil, on propage
+            return                                   # index ou XML illisible : tresorerie inconnue
+        if facts is None or not nz.no_other_restricted_cash(facts, end, read):
+            return
+    row.values["cash"] = total.value - sum(p.value for p in parts if p is not None)
+    row.sources["cash"], row.cash_method = total, "total_minus_restricted"
+    if row["excess_cash"] is None and row["short_term_securities"] is not None:
+        row.values["excess_cash"] = nz.excess_cash(row["cash"], row["short_term_securities"])
+        row.excess_cash_reason = None
 
 
 async def zero_when_absent_in_instance(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear) -> None:
@@ -108,18 +153,45 @@ async def zero_when_absent_in_instance(cf: px.CompanyFacts, cik: int, row: f10.F
     if not (need_debt or need_sec):
         return
     accession = row.debt.accession if need_debt else row.original.accession
-    facts = await instance.fetch_instance(cik, accession)
+    try:
+        facts = await instance.fetch_instance(cik, accession)
+    except EdgarError as exc:
+        # regles 0.1.13 allumees : instance illisible -> titres, excess_cash et dette restent inconnus, la ligne
+        # (ajoutee, corrigee ou de chaine) reste ; regles coupees ou erreur reseau : comme en 0.1.12
+        if row.revenue_method is None or exc.code != ErrorCode.PARSE_FAILED:
+            raise
+        return
     if facts is None:
         return
     end, zeroed = row.fiscal_year_end, list(row.zero_from_instance)
-    if need_debt and nz.no_borrowings_reported(facts, end):
-        row.debt = nz.debt_in_filing(cf, end, row.debt.accession, row.debt.filed, no_borrowings=True)
-        row.values["debt"], row.values["debt_noncurrent"] = row.debt.value, row.debt.noncurrent
-        zeroed.append("borrowings")
-    if need_sec and accession == row.original.accession and nz.no_securities_reported(facts, end):
-        row.values["short_term_securities"] = 0.0
-        row.values["excess_cash"] = nz.excess_cash(row["cash"], 0.0)
-        zeroed.append("short_term_securities")
+    blocking = (nz.dimensional_borrowing(facts, end)
+                if need_debt and row.revenue_method is not None and nz.no_borrowings_reported(facts, end) else None)
+    if blocking is not None:
+        # regles 0.1.13 (dette taguee seulement par dimension) : ni 0 ni somme de branches, dette inconnue
+        row.debt = dataclasses.replace(row.debt, method=nz.DIMENSIONAL_DEBT_METHOD)
+        row.values["debt"], row.values["debt_noncurrent"] = None, None
+    elif need_debt and nz.no_borrowings_reported(facts, end):
+        try:
+            debt = nz.debt_in_filing(cf, end, row.debt.accession, row.debt.filed, no_borrowings=True)
+        except px.XbrlError as exc:
+            # 0.1.13 : conflit de balises lu pour la premiere fois ici (location-financement) -> dette
+            # inconnue, l'emetteur reste ; regles coupees (revenue_method None) : erreur comme en 0.1.12
+            if row.revenue_method is None or not px.is_conflict(exc):
+                raise
+            row.note_conflicts(["debt"])
+        else:
+            row.debt = debt
+            row.values["debt"], row.values["debt_noncurrent"] = row.debt.value, row.debt.noncurrent
+            zeroed.append("borrowings")
+    if need_sec and accession == row.original.accession:
+        # regles 0.1.13 allumees (revenue_method connu) : RestrictedCash... n'est plus un titre (B6)
+        if nz.no_securities_reported(facts, end, proven_tags=row.revenue_method is not None):
+            row.values["short_term_securities"] = 0.0
+            row.values["excess_cash"] = nz.excess_cash(row["cash"], 0.0)
+            row.excess_cash_reason = None
+            zeroed.append("short_term_securities")
+        else:
+            row.excess_cash_reason = "unclassified_securities"
     row.zero_from_instance = tuple(zeroed)
 
 
@@ -219,22 +291,36 @@ def fiscal_years(rows: Sequence[f10.FinancialYear]) -> list[tuple[date, date]]:
     return out
 
 
+# Trou d'annees (REGISTER 0.1.13, B7) : deux fins d'exercice consecutives a plus de 400 jours
+# (un exercice de 52/53 semaines fait au plus 371 jours). Affichage seulement.
+GAP_DAYS = 400
+
+
+def history_gaps(rows: Sequence[f10.FinancialYear]) -> list[tuple[date, date]]:
+    """Paires (fin avant, fin apres) d'exercices consecutifs de ``rows`` separes de plus de GAP_DAYS."""
+    ends = [r.fiscal_year_end for r in rows]
+    return [(a, b) for a, b in pairwise(ends) if (b - a).days > GAP_DAYS]
+
+
 def quarterly_or_none(cf: px.CompanyFacts, rows: Sequence[f10.FinancialYear], *, t: date,
                       ticker: str) -> qt.QuarterlyBlock | None:
     """Bloc trimestriel ; toute erreur inattendue -> None et journal, jamais un echec du
-    rapport (REGISTER 0.1.6, point 9)."""
+    rapport (REGISTER 0.1.6, point 9). Dernier exercice ``proven_total`` : le CA trimestriel
+    est lu dans la seule balise de ce CA (REGISTER 0.1.13, B7)."""
     try:
+        last = rows[-1]
+        tag = last.sources["revenue"].tag if last.revenue_method == rv.PROVEN_TOTAL else None
         return qt.quarterly_block(
-            cf, fiscal_years=fiscal_years(rows), t=t, last_annual_form=rows[-1].original_form,
+            cf, fiscal_years=fiscal_years(rows), t=t, last_annual_form=last.original_form,
             annual_shares_latest_basis={r.fiscal_year_end: r["diluted_shares_latest_basis"]
-                                        for r in rows})
+                                        for r in rows}, revenue_tag=tag)
     except Exception as exc:  # noqa: BLE001 - bloc facultatif : on degrade, on journalise
         log.warning("quarterly block not computed for %s: %s: %s", ticker, type(exc).__name__, exc)
         return None
 
 
 async def company_report(ticker: str, *, years: int = 10, as_of: date | None = None,
-                         amendment5: bool = True) -> CompanyReport:
+                         amendment5: bool = True, proven_tags: bool = True) -> CompanyReport:
     ident = await service.resolve_ticker(ticker)
     cik = ident["cik_padded"]
     cf = await company_facts(cik)
@@ -244,16 +330,19 @@ async def company_report(ticker: str, *, years: int = 10, as_of: date | None = N
     history_note = None
     try:
         rows_all = f10.build_financials(cf, years=years + MEDIAN_HISTORY_EXTRA + 1, as_of=as_of,
-                                        amendment5=amendment5)
+                                        amendment5=amendment5, proven_tags=proven_tags)
     except px.XbrlError as exc:
         if not px.is_conflict(exc):
             raise
-        rows_all = f10.build_financials(cf, years=years + 1, as_of=as_of, amendment5=amendment5)
+        rows_all = f10.build_financials(cf, years=years + 1, as_of=as_of, amendment5=amendment5,
+                                        proven_tags=proven_tags)
         history_note = HISTORY_NOTE
     rows_ext = rows_all[-(years + 1):]
     rows = rows_ext[-years:]
     earlier = tuple(rows_all[:-years])
     for row in rows_ext:
+        if proven_tags:
+            await cash_from_total(cf, ident["cik"], row)
         await zero_when_absent_in_instance(cf, ident["cik"], row)
         if amendment5:
             await amendment5_from_instance(cf, ident["cik"], row)
@@ -395,7 +484,7 @@ async def split_factor_since(ticker: str, shares_filed: date, t: date) -> float 
 
 async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None = None,
                            missing_prices_ok: bool = False, market_cap: float | None = None,
-                           price: float | None = None) -> ValuationReport:
+                           price: float | None = None, proven_tags: bool = True) -> ValuationReport:
     """Valorisation a la date T (= ``as_of`` ou aujourd'hui), tout Point-in-Time :
     comptes deposes <= T, cours brut de la derniere seance <= T, DGS10 publie avant T.
 
@@ -425,7 +514,7 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
 
     check_user_value(market_cap, price)
     t = as_of or date.today()
-    company = await company_report(ticker, years=years, as_of=as_of)
+    company = await company_report(ticker, years=years, as_of=as_of, proven_tags=proven_tags)
     last = company.rows[-1]
     sh = last.shares
     shares = sh.value if sh is not None else None

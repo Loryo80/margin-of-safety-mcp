@@ -17,6 +17,7 @@ from datetime import date
 
 from value_machine.quant import normalizer as nz
 from value_machine.quant import parser_xbrl as px
+from value_machine.quant import revenue as rv
 
 # Regle gelee (REGISTER 2026-12-07) ; mappage XBRL valide face a la verite terrain GOOGL
 # (tests/test_quant_googl.py). Si False, toute metrique utilisant la dette est provisoire.
@@ -129,6 +130,13 @@ class FinancialYear:
     depreciation_method: str | None = None  # "depreciation" | "depreciation_and_amortization" (0.1.9)
     sga_method: str | None = None           # "tagged" | "selling_plus_ga" (REGISTER 0.1.9)
     receivables_method: str | None = None   # "accounts_receivable" | "receivables_total" (0.1.9 precision)
+    revenue_method: str | None = None       # "chain" | "proven_total" | "goods_net_proven" (0.1.13) ; None = regles coupees
+    cash_method: str | None = None          # "tagged" | "total_minus_restricted" (0.1.13) ; None = inconnue ou regles coupees
+    # None si excess_cash connu ; "unclassified_securities" (tresorerie connue, un fait de titres bloque la
+    # preuve d'absence) ; sinon "not_reported" (0.1.13)
+    excess_cash_reason: str | None = None
+    # CA de contrats garde sans preuve alors que le meme depot publie un autre total (0.1.13)
+    revenue_doubtful: bool = False
 
     def note_conflicts(self, names) -> None:
         """Ajoute des champs en conflit (sans doublon, ordre d'arrivee)."""
@@ -187,6 +195,7 @@ def build_financials(
     as_of: date | None = None,
     policy: px.Policy = "first_filed",
     amendment5: bool = True,
+    proven_tags: bool = True,
 ) -> list[FinancialYear]:
     """Les ``years`` derniers exercices connus a ``as_of`` (ancre : le chiffre d'affaires)."""
     if years < 1:
@@ -206,6 +215,13 @@ def build_financials(
                 raise
             series[name] = {}
             isolated_conflicts.append(name)
+    # CA prouve (REGISTER 0.1.13, B1 a B3) : remplace la chaine, donc ancre, marge brute et SG&A suivent.
+    revenue_methods: dict[date, str] = {}
+    doubtful: set[date] = set()
+    chain_ends = set(series["revenue"])
+    if proven_tags:
+        series["revenue"], revenue_methods, doubtful = rv.resolve(cf, series["revenue"], as_of=as_of)
+    added = set(series["revenue"]) - chain_ends         # exercices ajoutes par B3 (aucun CA de chaine)
     ends = sorted(series["revenue"])[-years:]
     if not ends:
         if any(tax == "ifrs-full" for tax, _ in cf.facts):
@@ -225,8 +241,28 @@ def build_financials(
     first = px.original_annual_filings(cf, ends, as_of=as_of)
     originals = {e: (first[e].accession, first[e].filed) if e in first
                  else (series["revenue"][e].accession, series["revenue"][e].filed) for e in ends}
-    shares = nz.diluted_shares_by_year(cf, as_of=as_of, ends_to_filing=originals)
-    debts = nz.debt_by_year(cf, originals, as_of=as_of)
+    chain_originals = {e: o for e, o in originals.items() if e not in added}
+    shares = nz.diluted_shares_by_year(cf, as_of=as_of, ends_to_filing=chain_originals)
+    debts = nz.debt_by_year(cf, chain_originals, as_of=as_of, proven_tags=proven_tags)
+    # Exercice ajoute par B3 : un conflit de balises sur la dette ou les actions les rend inconnues pour
+    # cet exercice seul (comme A6.2), jamais une erreur pour l'emetteur. Un exercice de chaine leve comme avant.
+    added_conflicts: dict[date, list[str]] = {}
+    for end in sorted(added & set(ends)):
+        one = {end: originals[end]}
+        try:
+            shares.update(nz.diluted_shares_by_year(cf, as_of=as_of, ends_to_filing=one))
+        except px.XbrlError as exc:
+            if not px.is_conflict(exc):
+                raise
+            shares[end] = nz.SharesResult(None, "unavailable")
+            added_conflicts.setdefault(end, []).append("diluted_shares")
+        try:
+            debts.update(nz.debt_by_year(cf, one, as_of=as_of, proven_tags=proven_tags))
+        except px.XbrlError as exc:
+            if not px.is_conflict(exc):
+                raise
+            debts[end] = nz.DebtResult(None, "unavailable")
+            added_conflicts.setdefault(end, []).append("debt")
     factors = nz.split_factors_by_filing(cf, as_of=as_of)
 
     rows = []
@@ -290,7 +326,7 @@ def build_financials(
         rec = sources.get("receivables") if values["receivables"] is not None else None
         receivables_method = None if rec is None else _RECEIVABLES_METHODS[rec.tag]
 
-        conflicts: list[str] = list(isolated_conflicts)
+        conflicts: list[str] = [*isolated_conflicts, *added_conflicts.get(end, ())]
         net_income_method = "chain" if values["net_income"] is not None else None
         if values["net_income"] is None and amendment5:
             fb = nz.net_income_fallback(cf, end, originals[end][0], conflicts)
@@ -310,6 +346,8 @@ def build_financials(
         values["excess_cash"] = nz.excess_cash(values["cash"], values["short_term_securities"])
         if values["excess_cash"] is None:
             values["excess_cash"] = values["cash_and_short_term"]
+        cash_method = "tagged" if proven_tags and values["cash"] is not None else None
+        excess_cash_reason = None if values["excess_cash"] is not None else "not_reported"
         values["debt"] = debts[end].value
         values["debt_noncurrent"] = debts[end].noncurrent
 
@@ -330,5 +368,8 @@ def build_financials(
                                  eps_split_factor=eps_factor, conflicts=tuple(dict.fromkeys(conflicts)),
                                  gross_profit_method=gross_profit_method,
                                  depreciation_method=depreciation_method, sga_method=sga_method,
-                                 receivables_method=receivables_method))
+                                 receivables_method=receivables_method,
+                                 revenue_method=revenue_methods.get(end), cash_method=cash_method,
+                                 excess_cash_reason=excess_cash_reason,
+                                 revenue_doubtful=end in doubtful))
     return rows

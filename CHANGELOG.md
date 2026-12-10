@@ -5,6 +5,71 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.13] - 2026-12-10
+
+**Displayed figures change in this version.**
+- Revenue is replaced for some issuers, when the filing's own income statement proves another
+  total. Among the 35 issuers measured: NEE, GM, CNC, KMI, DUK, D and EXR (GM 2025: 167,971 ->
+  185,019 $M). Every ratio that uses revenue changes with it.
+- Debt shown as 0 until now is null for issuers that tag their borrowings only by segment or
+  entity (GM and BRK-B among the 39 issuers measured). What needs debt is then null or unknown:
+  ROIC, net cash, the `debt_payback` flag, and in `vm_valuation` the EPV equity and the margin of
+  safety (for BRK-B, an insurer, these two were already null).
+
+### Fixed
+- Revenue: the usual tags could give revenue from contracts with customers only, not the
+  total. It is replaced by the total tagged in the same filing (`Revenues` or
+  `RegulatedAndUnregulatedOperatingRevenue`) when operating income and costs add up for that total
+  (within 0.5 %, or the difference is explained by the reported gain or loss on asset disposals)
+  and not for the usual figure. Without that proof, revenue is unchanged.
+- Quarterly revenue and its trailing-twelve-month sum: when the latest fiscal year was corrected
+  (or filled) this way, they are read in that same tag only, null with `not_reported` (sum:
+  `incomplete_quarters`) when the 10-Qs lack it.
+- Debt tagged only with a dimension is null with `debt_method` `borrowings_only_by_dimension`,
+  no longer 0.
+- `excess_cash`: restricted cash is no longer taken for an unclassified security (e.g. DIS).
+- `trends`: `declines` and `pairs_compared` now compare consecutive fiscal years only, never
+  across a missing year.
+- A filing whose XBRL instance cannot be read leaves the fields that need it null instead of
+  failing the tool. Network errors still fail the call.
+
+### Added
+- Fiscal years the usual revenue tags lack, when the filing proves them: regulated revenue (e.g.
+  NEE 2016 and 2017, DUK 2017) and net sales of goods (e.g. KO before 2016, seen with `years`
+  above 10). An added year enters the window, so an older one can leave it, and it enters the
+  CapEx/revenue median behind owner earnings.
+- Debt made of notes payable (e.g. ORCL), checked against the combined total of the same filing:
+  `debt_method` `notes_payable_checked`.
+- Cash from the total that includes restricted cash, less the restricted parts, when cash itself is
+  not tagged (e.g. CVX, SBUX).
+- `vm_financials`, per fiscal year: `revenue_method` (`chain`, `proven_total`,
+  `goods_net_proven`), `revenue_doubtful` (the revenue kept is not proven and the same filing
+  publishes another total) and `excess_cash_reason` (`unclassified_securities`, `not_reported`).
+  Detailed rows add `cash_method` (`tagged`, `total_minus_restricted`) and the XBRL tag read, in
+  `sources.revenue.tag` and `sources.cash.tag`.
+- `vm_financials`: `history_gaps` lists the pairs of consecutive fiscal year ends more than 400
+  days apart, as `{after, before}`, with the warning `fiscal_year_gap`.
+- Reason and warning `mixed_revenue_definitions` (`vm_financials`, `vm_valuation`): a figure whose
+  own years include both a corrected and a doubtful revenue is not computed. This covers the EPV, owner
+  earnings (so their yield and the implied growth), the revenue and operating margin trends,
+  `revenue_cagr`, and the flags `capex_surge` and `rd_intensive` (`unknown`). The Piotroski
+  criteria `gross_margin_up` and `asset_turnover_up` and the Beneish indices `dsri`, `gmi`, `sgi`
+  and `sgai` are null with `mixed_methods` when they compare two such years. In `vm_financials`,
+  `owner_earnings_maint_est` is then null without a reason field.
+
+### Changed
+- Research command line (`vm`, not part of this package): `vm flags`, `vm value` and `vm analyze`
+  use the new rules, so `vm analyze --out` can overwrite a card of the same ticker and date with
+  different figures. The frozen backtests keep the old rules.
+
+### Known limits
+- Revenue that the filing does not prove is unchanged (e.g. SRE, CVX), and marked
+  `revenue_doubtful` when the filing publishes another total. Doubtful years with no corrected year
+  among them are still compared and combined.
+- Issuers whose current securities cannot be classified keep a null `excess_cash` (e.g. NEE).
+- A company that repaid its segment-tagged debt, or that tags the debt of an entity it does not
+  consolidate, can lose a true 0.
+
 ## [0.1.12] - 2026-12-09
 
 ### Fixed

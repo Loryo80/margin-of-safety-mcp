@@ -86,6 +86,18 @@ cash flow, ROIC, dividends paid, buybacks), the result carries these blocks:
 | `trends` | First half against last half of the period for revenue, operating margin and ROIC, year-over-year declines, revenue CAGR. |
 | `scores` | Per fiscal year: the nine Piotroski F criteria and their score, Altman Z'' with its ratios, and the Beneish M-score with its eight indices. Not computed for financial issuers. |
 
+Each year also says how its figures were read:
+
+| Key | Content |
+| --- | --- |
+| `revenue_method` | `chain` (the usual XBRL tags), `proven_total` (a total confirmed by the filing's own operating income and costs) or `goods_net_proven` (net sales of goods, confirmed by gross profit plus cost). |
+| `revenue_doubtful` | `true` when the revenue shown is not confirmed and the same filing publishes another total. |
+| `debt_method` | How debt was built; `borrowings_only_by_dimension` means debt is tagged only by segment or entity, so it is `null`. |
+| `excess_cash_reason` | Why `excess_cash` is `null`: `unclassified_securities` or `not_reported`. |
+
+`history_gaps` lists the places where fiscal years are missing or the year end moved (warning
+`fiscal_year_gap`).
+
 ### `vm_valuation`
 
 Market cap comes from one of three sources:
@@ -156,7 +168,7 @@ Run from PyPI (the server speaks MCP over stdio; an MCP client starts it for you
 uvx margin-of-safety-mcp
 ```
 
-To pin a release: `uvx margin-of-safety-mcp@0.1.12`. From the latest commit on GitHub instead:
+To pin a release: `uvx margin-of-safety-mcp@0.1.13`. From the latest commit on GitHub instead:
 `uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp`.
 
 First start: `uvx` downloads and installs the package, which can take longer than the time
@@ -285,6 +297,14 @@ The codes you are most likely to meet:
   (owner-earnings yield on current S&P 500 members; Graham and owner-earnings signals on small
   and mid caps outside the S&P 500; one-year cohorts 2016-2025) did not find the hypothesised
   edge. Both universes were built from current listings, so survivorship bias was present.
+- Revenue can be partial: some filings tag only revenue from contracts with customers under the
+  usual tags. It is corrected only when the filing proves the total; otherwise it stays, with
+  `revenue_doubtful` when another total is published (e.g. Sempra, Chevron). A partial revenue that is
+  the only amount published is not marked.
+- When corrected and doubtful years meet in one calculation (EPV, owner earnings, revenue trends), the
+  result is `null` with `mixed_revenue_definitions`.
+- Debt tagged only by segment or entity (e.g. GM, Berkshire Hathaway) is `null`, so the EPV equity
+  and the margin of safety are `null` too.
 - A 13F is up to about 4.5 months old when filed; Form 4 and 13F rows are shown as filed.
 - Banks, insurers and real estate (SIC 6000-6799) are outside the valuation model: figures
   are returned with `warnings: ["financial_sector_out_of_model"]` in `vm_financials` and

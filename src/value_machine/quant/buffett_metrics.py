@@ -22,6 +22,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from value_machine.quant import financials_10y as f10
+from value_machine.quant import revenue as rv
 
 MIN_CAPITAL_TO_REVENUE = 0.05      # PROJECT_PLAN 4.2
 MAINT_CAPEX_WINDOW_YEARS = 10      # PROJECT_PLAN 4.2 (mediane 10 ans)
@@ -108,40 +109,41 @@ def fiscal_years_between(earlier: date, later: date) -> int:
     return round((later - earlier).days / 365.2425)
 
 
+def _maint_capex(rows: Sequence[f10.FinancialYear], r: f10.FinancialYear) -> Ratio:
+    """CapEx de maintenance de l'exercice ``r`` : min(capex, mediane(capex/CA, fenetre) x CA).
+    Fenetre et exercice melanges (CA corrige et CA douteux, REGISTER 0.1.13) : rien n'est calcule."""
+    window = [
+        x for x in rows
+        if 0 <= fiscal_years_between(x.fiscal_year_end, r.fiscal_year_end) < MAINT_CAPEX_WINDOW_YEARS
+        and x["capex"] is not None and x["revenue"] not in (None, 0)
+    ]
+    if r["capex"] is None or r["revenue"] is None or not window:
+        return Ratio(None, "missing_input")
+    if rv.is_mixed([*window, r]):
+        return Ratio(None, rv.MIXED_DEFINITIONS)
+    return Ratio(min(r["capex"], statistics.median(x["capex"] / x["revenue"] for x in window) * r["revenue"]))
+
+
+def owner_earnings_year(rows: Sequence[f10.FinancialYear], r: f10.FinancialYear) -> Ratio:
+    """Owner_Earnings_Maint_Est de l'exercice ``r`` avec sa raison ; ``rows`` : exercices de la mediane."""
+    if r["ocf"] is None or r["sbc"] is None:
+        return Ratio(None, "missing_input")
+    maint = _maint_capex(rows, r)
+    return maint if maint.value is None else Ratio(r["ocf"] - maint.value - r["sbc"])
+
+
 def owner_earnings_maint_est(rows: Sequence[f10.FinancialYear]) -> dict[date, float | None]:
+    """Par exercice ; None si une entree manque ou si les CA de la fenetre sont melanges."""
     ordered = sorted(rows, key=lambda r: r.fiscal_year_end)
-    out: dict[date, float | None] = {}
-    for r in ordered:
-        window = [
-            x["capex"] / x["revenue"] for x in ordered
-            if 0 <= fiscal_years_between(x.fiscal_year_end, r.fiscal_year_end) < MAINT_CAPEX_WINDOW_YEARS
-            and x["capex"] is not None and x["revenue"] not in (None, 0)
-        ]
-        if r["ocf"] is None or r["capex"] is None or r["sbc"] is None or r["revenue"] is None or not window:
-            out[r.fiscal_year_end] = None
-            continue
-        maint = min(r["capex"], statistics.median(window) * r["revenue"])
-        out[r.fiscal_year_end] = r["ocf"] - maint - r["sbc"]
-    return out
+    return {r.fiscal_year_end: owner_earnings_year(ordered, r).value for r in ordered}
 
 
 def maint_capex(rows: Sequence[f10.FinancialYear]) -> dict[date, float | None]:
     """CapEx de maintenance par exercice : min(capex, mediane(capex/CA, fenetre) x CA).
     Meme fenetre et meme regle que `owner_earnings_maint_est`, mais ne demande que capex et CA
-    (ni OCF ni SBC). None si capex ou CA manque, ou fenetre vide."""
+    (ni OCF ni SBC). None si capex ou CA manque, fenetre vide ou CA melanges."""
     ordered = sorted(rows, key=lambda r: r.fiscal_year_end)
-    out: dict[date, float | None] = {}
-    for r in ordered:
-        window = [
-            x["capex"] / x["revenue"] for x in ordered
-            if 0 <= fiscal_years_between(x.fiscal_year_end, r.fiscal_year_end) < MAINT_CAPEX_WINDOW_YEARS
-            and x["capex"] is not None and x["revenue"] not in (None, 0)
-        ]
-        if r["capex"] is None or r["revenue"] is None or not window:
-            out[r.fiscal_year_end] = None
-            continue
-        out[r.fiscal_year_end] = min(r["capex"], statistics.median(window) * r["revenue"])
-    return out
+    return {r.fiscal_year_end: _maint_capex(ordered, r).value for r in ordered}
 
 
 @dataclass(frozen=True)

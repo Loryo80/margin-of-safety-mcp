@@ -49,7 +49,9 @@ DETAILED_ROW_KEYS = {"fiscal_year_end", "values", "sources", "shares", "split_fa
                      # 0.1.9 : methodes des replis Beneish (dataclass FinancialYear) et raisons
                      # des entrees Beneish, ajout seul
                      "depreciation_method", "sga_method", "receivables_method", "receivables_reason", "ppe_net_reason",
-                     "depreciation_reason", "sga_reason"}
+                     "depreciation_reason", "sga_reason",
+                     # 0.1.13 : methodes du CA et de la tresorerie, raison de excess_cash, ajout seul
+                     "revenue_method", "cash_method", "excess_cash_reason", "revenue_doubtful"}
 SCORE_REASON_KEYS = ("total_assets_reason", "retained_earnings_reason", "gross_profit_reason")
 FINANCIALS_TOP_KEYS = {"ticker", "name", "cik", "buffett", "flags", "rows", "source", "history_note",
                        "latest_10q", "latest_10q_reason", "quarterly", "capital_allocation",
@@ -308,12 +310,13 @@ async def test_blocks_and_row_keys(issuer_offline):
     issuer_offline("MSFT")
     c = await _tool("vm_financials", {"ticker": "MSFT"})
     d = await _tool("vm_financials", {"ticker": "MSFT", "response_format": "detailed"})
-    assert set(c) == FINANCIALS_TOP_KEYS | {"scores"}
+    assert set(c) == FINANCIALS_TOP_KEYS | {"scores", "history_gaps"}          # 0.1.13 : ajout seul
     for s in (c, d):
         assert {"buffett", "flags", "quarterly", "capital_allocation", "trends", "scores"} <= set(s)
     assert c["scores"] == d["scores"]
     for r in c["rows"]:
-        assert set(r) == OLD_CONCISE_ROW_KEYS | SCORE_ROW_KEYS
+        assert set(r) == OLD_CONCISE_ROW_KEYS | SCORE_ROW_KEYS | {"revenue_method", "excess_cash_reason",
+                                                                         "revenue_doubtful"}   # 0.1.13
     for r in d["rows"]:
         assert set(r) == DETAILED_ROW_KEYS
         assert {"total_assets", "retained_earnings", "gross_profit", "cost_of_revenue"} <= set(r["values"])

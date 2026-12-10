@@ -300,7 +300,7 @@ def _shares_value(cf: px.CompanyFacts, index: _Index, factors: Mapping[str, floa
 
 
 def quarters(cf: px.CompanyFacts, *, fiscal_years: Sequence[tuple[date, date]],
-             t: date) -> list[Quarter]:
+             t: date, revenue_tag: str | None = None) -> list[Quarter]:
     """Les 4 derniers trimestres connus a ``t`` (au plus), du plus ancien au plus recent.
 
     La suite finit toujours au dernier trimestre dont la fin est connue a ``t`` ; un trou la
@@ -308,17 +308,25 @@ def quarters(cf: px.CompanyFacts, *, fiscal_years: Sequence[tuple[date, date]],
 
     ``fiscal_years`` : (debut S, fin) des exercices connus, du plus ancien au plus recent ;
     l'exercice en cours commence le lendemain de la fin du dernier.
+
+    ``revenue_tag`` (REGISTER 0.1.13, B7) : les valeurs du CA (trimestres, T4, TTM) viennent de
+    cette seule balise, null ``not_reported`` sans fait, jamais un repli sur la balise de contrats ;
+    le squelette et l'ancre (dates) utilisent cette balise ET la chaine habituelle, pour que les
+    autres champs gardent leurs valeurs.
     """
     if not fiscal_years:
         return []
     years: list[tuple[date, date | None]] = list(fiscal_years)
     years.append((fiscal_years[-1][1] + _ONE_DAY, None))
 
-    indexes = {field: _index(cf, chain, unit=FLOW_UNIT, t=t) for field, chain in FLOW_CHAINS.items()}
+    # valeurs du CA : la balise donnee seule ; dates (squelette, ancre) : cette balise et la chaine
+    chains = {**FLOW_CHAINS, "revenue": (revenue_tag,)} if revenue_tag else FLOW_CHAINS
+    rev_chain = tuple(dict.fromkeys((revenue_tag, *FLOW_CHAINS["revenue"]))) if revenue_tag else FLOW_CHAINS["revenue"]
+    indexes = {field: _index(cf, chain, unit=FLOW_UNIT, t=t) for field, chain in chains.items()}
+    indexes["revenue"] = _index(cf, rev_chain, unit=FLOW_UNIT, t=t)
     shares_index = _index(cf, (SHARES_TAG,), unit=SHARES_UNIT, t=t)
     factors = nz.split_factors_by_filing(cf, as_of=t)
     eps_filings = px.annual_filings(cf, nz.EPS_DILUTED_TAG, unit="USD/shares", as_of=t)
-    rev_chain = FLOW_CHAINS["revenue"]
     # ancre (REGISTER 0.1.6, point 2) : la fin la plus recente connue a T, cumul de CA ou
     # fin d'exercice. La suite rendue finit a cette ancre, jamais avant : si le trimestre de
     # l'ancre n'est pas date (trou), rien n'est rendu plutot qu'une suite perimee.
@@ -343,7 +351,7 @@ def quarters(cf: px.CompanyFacts, *, fiscal_years: Sequence[tuple[date, date]],
 
     out: list[Quarter] = []
     for s, k, start, end in run:
-        values = {field: _flow_value(indexes[field], FLOW_CHAINS[field], s, k, start, end)
+        values = {field: _flow_value(indexes[field], chains[field], s, k, start, end)
                   for field in FLOW_FIELDS}
         shares, latest, latest_reason = _shares_value(cf, shares_index, factors, eps_filings,
                                                       s, k, start, end)
@@ -403,13 +411,13 @@ def _share_jump(qs: Sequence[Quarter]) -> bool:
 
 
 def quarterly_block(cf: px.CompanyFacts, *, fiscal_years: Sequence[tuple[date, date]], t: date,
-                    last_annual_form: str,
-                    annual_shares_latest_basis: Mapping[date, float | None]) -> QuarterlyBlock:
+                    last_annual_form: str, annual_shares_latest_basis: Mapping[date, float | None],
+                    revenue_tag: str | None = None) -> QuarterlyBlock:
     """Bloc trimestriel : 4 trimestres au plus et TTM. Emetteur etranger (20-F) puis absence
     de trimestre sont traites avant tout calcul."""
     if last_annual_form in px.FOREIGN_FORMS:
         return QuarterlyBlock((), None, FOREIGN, ())
-    qs = quarters(cf, fiscal_years=fiscal_years, t=t)
+    qs = quarters(cf, fiscal_years=fiscal_years, t=t, revenue_tag=revenue_tag)
     if not qs:
         return QuarterlyBlock((), None, NO_QUARTERLY, ())
     values = {field: _ttm_flow(qs, field) for field in FLOW_FIELDS}

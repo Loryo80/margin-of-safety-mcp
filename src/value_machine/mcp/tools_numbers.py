@@ -24,6 +24,7 @@ from value_machine.quant import capital as _capital
 from value_machine.quant import financials_10y as _f10
 from value_machine.quant import graham_metrics as _graham
 from value_machine.quant import quarterly as _quarterly
+from value_machine.quant import revenue as _revenue
 from value_machine.quant import scores as _scores
 from value_machine.quant import trends as _trends
 from value_machine.quant import valuation as _valuation
@@ -105,6 +106,12 @@ def capex_warnings(flags: Any) -> list[str]:
     """``["capex_surge"]`` si ce drapeau du dernier exercice est leve (seuil gele des red_flags) :
     l'owner earnings retient alors une CapEx de maintenance bien inferieure a la CapEx reelle."""
     return ["capex_surge"] if "capex_surge" in getattr(flags, "raised", ()) else []
+
+
+def mixed_revenue_warnings(report: pipeline.CompanyReport) -> list[str]:
+    """``["mixed_revenue_definitions"]`` si les annees lues (fenetre et historique) melangent un CA
+    corrige et un CA douteux (REGISTER 0.1.13)."""
+    return [_revenue.MIXED_DEFINITIONS] if _revenue.is_mixed((*report.history, *report.rows)) else []
 
 
 def sector_warnings(sic: Any) -> list[str]:
@@ -366,20 +373,25 @@ def altman_z_payload(rows: Sequence[_f10.FinancialYear], market_cap: float | Non
             "x4": to_jsonable(z.x4), "x5": to_jsonable(z.x5), **refs}
 
 
-def _concise_report(report: pipeline.CompanyReport) -> dict[str, Any]:
+def _concise_report(report: pipeline.CompanyReport, gaps: Sequence[tuple[date, date]]) -> dict[str, Any]:
     rows = [{"fiscal_year_end": r.fiscal_year_end.isoformat(),
              "original_filing_date": r.original_filing_date.isoformat(),
              **{k: to_jsonable(r.values.get(k)) for k in CONCISE_FIELDS},
              **capital_reasons(r),
              **{f"{k}_reason": _f10.field_reason(r, k) for k in CONCISE_SCORE_FIELDS},
              # composantes de la dette (element XBRL -> valeur) et methode ; null si dette inconnue
-             "debt_components": _debt_components(r.debt), "debt_method": r.debt.method if r.debt else None}
+             "debt_components": _debt_components(r.debt), "debt_method": r.debt.method if r.debt else None,
+             # methode du CA et raison d'un excess_cash inconnu (REGISTER 0.1.13, B7) ; cash_method : detaille seulement
+             "revenue_method": r.revenue_method, "excess_cash_reason": r.excess_cash_reason,
+             "revenue_doubtful": r.revenue_doubtful}
             for r in report.rows]
     return {
         "ticker": report.ticker, "name": report.name, "cik": int(report.cik_padded),
         "buffett": to_jsonable(report.buffett), "flags": to_jsonable(report.flags),
         "rows": rows, "source": COMPANYFACTS_URL.format(cik_padded=report.cik_padded),
         "history_note": report.history_note,
+        "history_gaps": [{"after": a.isoformat(), "before": b.isoformat()}
+                         for a, b in gaps],
         "latest_10q": to_jsonable(report.latest_10q), "latest_10q_reason": report.latest_10q_reason,
         "quarterly": quarterly_payload(report.quarterly,
                                        pipeline.fiscal_years((*report.history, *report.rows))),
@@ -416,12 +428,47 @@ def register_numbers(server: MCPServer) -> None:
         "excl_finance_leases" (built from the long-term debt tag that excludes finance leases;
         finance-lease liabilities are then added from their own tag, so the debt value includes
         them, see debt_components), "noncurrent_components"
-        (debt rebuilt from its tagged parts), "none_reported_instance" (the filing shows no
+        (debt rebuilt from its tagged parts), "notes_payable_checked" (long-term notes payable
+        plus current debt, which must match the combined debt total the filing publishes, plus
+        total finance-lease liabilities), "none_reported_instance" (the filing shows no
         borrowings: 0) or "unavailable"; suffix "_later_filing" when a later 10-K supplied the
         value. debt_components lists the parts that sum to the debt value; operating leases
-        are never debt.
+        are never debt. "borrowings_only_by_dimension" means the filing tags its borrowings only with a
+        dimension (a segment or an entity): debt is then null, never 0.
+        Each year also carries revenue_method: "chain" (the usual revenue tags),
+        "proven_total" (the revenue was replaced by an income-statement total tag, because the
+        filing's own operating income, costs and revenue add up for that total (within 0.5 %, or
+        the difference is explained by the gain or loss on asset disposals the filing reports)
+        and not for the usual figure; also given to a year the usual tags lack, filled from the regulated-revenue
+        total tag when the same check proves it) or "goods_net_proven" (a year the usual tags
+        lack, taken from the goods-net-sales tag after gross profit plus cost of sales matched
+        it). Detailed rows give the tag read in sources.revenue.tag and sources.cash.tag (no
+        other source carries a tag). The definition of revenue can change between two years:
+        read revenue_method before comparing them. revenue_doubtful is true when the revenue kept
+        comes from a revenue-from-contracts tag that the check above does not prove, while the
+        same filing publishes another total for that year (more than 0.5 % apart, or with
+        conflicting values). A figure whose own years include both a proven_total and a doubtful
+        year would mix two definitions of revenue, so it is not computed: the revenue and
+        operating_margin trends and revenue_cagr (its first and last years only) are null, and
+        capex_surge and rd_intensive unknown, with mixed_revenue_definitions; gross_margin_up,
+        asset_turnover_up, dsri, gmi, sgi and sgai are null with mixed_methods; and
+        owner_earnings_maint_est is null without a reason field (an input is missing, or the
+        years of its CapEx/revenue median are mixed). Revenue and single-year ratios stay. Limit:
+        a contract revenue that is the only amount published is not flagged, even if partial, and
+        doubtful years beside older totals with no proven_total year are still compared. excess_cash_reason explains an unknown
+        excess_cash: "unclassified_securities" (cash is known, but a current securities item
+        is not classified, so zero cannot be shown) or "not_reported" (the filing does not report
+        it, or its XBRL instance could not be read). Detailed rows add
+        cash_method: "tagged", or "total_minus_restricted" (total cash including restricted
+        cash less the restricted parts, when cash itself is not tagged).
         warnings: ["financial_sector_out_of_model"] for banks, insurers and real estate
-        (SIC 6000-6799), else [].
+        (SIC 6000-6799); "fiscal_year_gap" (listed after it) when two consecutive fiscal years
+        returned end more than 400 days apart; "mixed_revenue_definitions" (last) when the years
+        read, returned or earlier, include both a proven_total and a doubtful year; else []. history_gaps lists such pairs as
+        {after, before} year-end dates, [] if none: either at least one fiscal year is missing
+        between them or the fiscal year end changed (a transition period). Scores and the declines
+        count skip the pair when the two year ends are more than about a year and a half apart,
+        and compare it otherwise; the half medians and revenue_cagr use the years available.
         history_note: null, or a sentence when an early filing has conflicting XBRL values and
         only the opening year (not up to 10 earlier years) fed the CapEx median and capex_surge.
         latest_10q: the most recent 10-Q filed on or before as_of and after the annual
@@ -431,7 +478,10 @@ def register_numbers(server: MCPServer) -> None:
         issuers file no 10-Q) or "none_filed_after_last_annual". 10-Q/A amendments are ignored.
         quarterly: a block SEPARATE from the audited fiscal years: the last 4 fiscal quarters
         known at as_of and their trailing-twelve-month sum (ttm), for revenue, operating_income,
-        net_income, ocf, capex and diluted_shares. 10-Q figures are unaudited. Periods are
+        net_income, ocf, capex and diluted_shares. When the latest fiscal year's revenue is
+        proven_total, quarterly revenue and its ttm (Q4 included) come from that one tag only,
+        null with not_reported (ttm: incomplete_quarters) if its 10-Qs lack it, never from the
+        usual tags; quarter dates still use both, so the other fields keep their values. 10-Q figures are unaudited. Periods are
         identified by their dates. Each value states its method: reported_3m (a published
         three-month figure), ytd_difference (difference of two year-to-date figures with the
         same XBRL tag) or fy_minus_9m (fiscal year minus nine months, for Q4), and the filings
@@ -460,7 +510,7 @@ def register_numbers(server: MCPServer) -> None:
         dividends_paid and buybacks are the cash-flow statement amounts as tagged (null with
         dividends_paid_reason / buybacks_reason: not_reported or tag_conflict; never 0 for an
         issuer that tags none; the XBRL tag of the chain can change between years (the
-        detailed sources give the filing, not the tag)). capital_allocation: payout_ratio = dividends_paid / net_income;
+        detailed sources give the filing; the tag only for revenue and cash)). capital_allocation: payout_ratio = dividends_paid / net_income;
         shareholder_return_to_fcf = (dividends_paid + buybacks) / (ocf - capex), null when the
         dividend is untagged; buybacks_to_fcf = buybacks / (ocf - capex) does not need it. FCF here
         is ocf - capex, sbc not deducted; the ratios are not bounded to 0..1. Each of the three is
@@ -468,11 +518,11 @@ def register_numbers(server: MCPServer) -> None:
         over the fiscal years returned: for revenue, operating_margin (ebit / revenue), roic_total and roic_ex_cash, the median of
         the first half of the known years against the median of the last half (the middle year
         is left out when the count is odd), their difference (change), and declines = number of
-        consecutive known years where the value fell, out of pairs_compared (a missing year
-        breaks the pairs around it: no comparison across a gap); all null with
-        insufficient_years under 4 known years. change of a ratio is a fraction (0.01 = one
+        consecutive known years where the value fell, out of pairs_compared (an unknown value
+        or a missing fiscal year breaks the pairs around it: see history_gaps); all null with
+        insufficient_years under 4 known years, or mixed_revenue_definitions (above). change of a ratio is a fraction (0.01 = one
         point). revenue_cagr is between the first and last known years; null with
-        insufficient_years or non_positive_base. These are descriptive figures: no threshold, no verdict.
+        insufficient_years, mixed_revenue_definitions or non_positive_base. These are descriptive figures: no threshold, no verdict.
         Rows also carry total_assets, retained_earnings and gross_profit (null with
         *_reason not_reported or tag_conflict, in both forms); detailed rows add cost_of_revenue
         and gross_profit_method ("tagged", or "revenue_minus_cost" when no gross profit is
@@ -520,10 +570,13 @@ def register_numbers(server: MCPServer) -> None:
         concise rows omit them."""
         n, t, fmt = _years(years), _as_of(as_of), _response_format(response_format)
         report = await pipeline.company_report(ticker, years=n, as_of=t)
-        warnings = await _warnings(report.ticker)
-        concise = {**_concise_report(report),
+        sector = await _warnings(report.ticker)                 # avertissements de secteur : seuls a piloter la logique financiere
+        gaps = pipeline.history_gaps(report.rows)
+        warnings = [*sector, *(["fiscal_year_gap"] if gaps else []),
+                    *mixed_revenue_warnings(report)]
+        concise = {**_concise_report(report, gaps),
                    "scores": scores_payload(report.rows, report.history,
-                                            FINANCIAL_WARNING in warnings),
+                                            FINANCIAL_WARNING in sector),
                    "warnings": warnings, "years_requested": n,
                    "years_returned": len(report.rows)}
         if len(report.rows) < n:
@@ -531,7 +584,8 @@ def register_numbers(server: MCPServer) -> None:
         coverage = {k: concise[k] for k in ("years_requested", "years_returned", "years_note") if k in concise}
         if fmt == "concise":
             return fit(concise)
-        detailed = {**to_jsonable(report), "source": concise["source"], "warnings": warnings, **coverage}
+        detailed = {**to_jsonable(report), "source": concise["source"], "warnings": warnings,
+                    "history_gaps": concise["history_gaps"], **coverage}
         detailed.pop("history", None)               # exercices de mediane seulement : hors fenetre affichee
         detailed["quarterly"] = concise["quarterly"]  # meme bloc que la forme concise
         for row, r in zip(detailed["rows"], report.rows):
@@ -541,6 +595,9 @@ def register_numbers(server: MCPServer) -> None:
                 row["sources"].pop(name, None)
             row["conflicts"] = [c for c in row["conflicts"] if c not in _f10.SERVICE_FIELDS]
             row.update(capital_reasons(r))
+            for name in ("revenue", "cash"):               # balise lue : ces deux sources seulement (B7)
+                if name in r.sources:
+                    row["sources"][name]["tag"] = r.sources[name].tag
             row.update({f"{k}_reason": _f10.field_reason(r, k) for k in CONCISE_SCORE_FIELDS})
             # entrees Beneish (REGISTER 0.1.9 point 5) : forme detaillee seulement
             row.update({f"{k}_reason": _f10.field_reason(r, k) for k in _f10.BENEISH_FIELDS})
@@ -569,6 +626,13 @@ def register_numbers(server: MCPServer) -> None:
         growth implied by the price (reverse DCF) and 1 - market cap / EPV equity.
         Owner earnings = OCF - maintenance CapEx - SBC; maintenance CapEx = min(CapEx, median
         CapEx/revenue over up to 10 fiscal years ending that year x revenue).
+        epv and oe0 are null with reason mixed_revenue_definitions when the fiscal years each one
+        uses include both a revenue corrected to a proven total and a doubtful one
+        (revenue_method and revenue_doubtful in vm_financials): a median ratio from one definition
+        of revenue times a revenue from another would be wrong. margin_of_safety is then null with
+        missing_epv, oe_yield and implied_growth with missing_input. Limit: a contract revenue that
+        is the only amount published is not doubtful, even if partial, and doubtful years beside
+        older totals with no corrected year are still combined.
         Market cap comes from Alpaca prices when configured, or from ONE value you give:
         market_cap (USD) or price (USD per share); give the price or market cap as of as_of.
         price must be the price actually traded at as_of, NOT adjusted for later splits (many
@@ -621,7 +685,9 @@ def register_numbers(server: MCPServer) -> None:
         so margin_of_safety is null too); "share_count_unchecked" then "split_unchecked" (both
         above); "capex_surge" when the latest fiscal year's CapEx/revenue is well above its median
         (owner earnings then count much less CapEx as maintenance than was spent); the listing
-        warning above. history_note: same as vm_financials (null, or why fewer earlier years fed the CapEx median behind owner earnings).
+        warning above; "mixed_revenue_definitions" when the fiscal years read, including the earlier
+        ones behind the CapEx median, include both a corrected and a doubtful revenue (epv or oe0
+        can still be computed if its own years do not mix). history_note: same as vm_financials (null, or why fewer earlier years fed the CapEx median behind owner earnings).
         epv.missing_inputs: [] normally; with reason missing_balance_sheet it lists which of
         "excess_cash" and "debt" could not be read.
         graham: Graham's balance-sheet and price ratios for the latest fiscal year (fiscal_year_end),
@@ -663,7 +729,8 @@ def register_numbers(server: MCPServer) -> None:
         sector, exchanges = await _profile_warnings(r.company.ticker)
         price_implied = implied_price(r.market_cap, r.shares)
         warnings = [*sector, *r.warnings, *capex_warnings(r.company.flags),
-                    *listing_warnings(price_implied, exchanges, r.market_cap_source)]
+                    *listing_warnings(price_implied, exchanges, r.market_cap_source),
+                    *mixed_revenue_warnings(r.company)]
         epv = financial_epv() if FINANCIAL_WARNING in sector else to_jsonable(r.epv)
         margin, margin_reason = mos(r.market_cap, epv.get("equity") if isinstance(epv, dict) else None)
         oe0 = to_jsonable(r.oe0)

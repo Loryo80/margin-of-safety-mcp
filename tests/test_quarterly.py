@@ -546,3 +546,76 @@ def test_ttm_period_bounds():
     assert len(b2.quarters) == 2  # sans fin de T1, T2 n'est pas date
     assert (b2.ttm.period_start, b2.ttm.period_end) == (D(2025, 7, 1), E25)
     assert b2.ttm.values["revenue"].reason == "incomplete_quarters"
+
+
+# ------------------------------------------------------------------ balise unique du CA (0.1.13, B7)
+
+REVS = "Revenues"
+LATER = timedelta(days=1)
+
+
+def _two_tags():
+    """Exercice 2025 dans deux balises, memes periodes : contrats (T4 = 23, exercice 86, deposes
+    d'abord) et balise corrigee (T4 = 40, exercice 103, deposee un jour plus tard)."""
+    return (world()
+            + year_flow(REVS, S25, [20, 21, 22, 40], ENDS25, tuple(f + LATER for f in FIL25)))
+
+
+def test_revenue_tag_reads_q4_as_fiscal_year_minus_nine_months_in_that_tag():
+    out = q.quarters(cf_with(_two_tags()), fiscal_years=FY_BOTH, t=T_LATE, revenue_tag=REVS)
+    assert [x.values["revenue"].value for x in out] == [20, 21, 22, 40]
+    q4 = out[-1].values["revenue"]
+    assert q4.method == "fy_minus_9m"
+    assert q4.sources == (acc(FIL25[3] + LATER), acc(FIL25[2] + LATER))      # jamais un depot de la balise de contrats
+
+
+def test_without_revenue_tag_results_are_unchanged():
+    cf = cf_with(_two_tags())
+    default = q.quarters(cf, fiscal_years=FY_BOTH, t=T_LATE)
+    assert [x.values["revenue"].value for x in default] == [20, 21, 22, 23]
+    assert q.quarters(cf, fiscal_years=FY_BOTH, t=T_LATE, revenue_tag=None) == default
+    # la balise corrigee seule ne change rien : sans revenue_tag, la chaine du contrat decide
+    assert default == q.quarters(cf_with(world()), fiscal_years=FY_BOTH, t=T_LATE)
+
+
+def test_revenue_tag_never_falls_back_to_the_contract_tag():
+    cf = cf_with(world())                                   # aucun fait dans REVS
+    out = q.quarters(cf, fiscal_years=FY_BOTH, t=T_LATE, revenue_tag=REVS)
+    assert [x.period_end for x in out] == list(ENDS25)       # dates : la chaine habituelle sert encore
+    assert [(x.values["revenue"].value, x.values["revenue"].reason) for x in out] == [(None, "not_reported")] * 4
+    b = q.quarterly_block(cf, fiscal_years=FY_BOTH, t=T_LATE, last_annual_form="10-K",
+                          annual_shares_latest_basis={}, revenue_tag=REVS)
+    assert (b.ttm.values["revenue"].value, b.ttm.values["revenue"].reason) == (None, q.INCOMPLETE)
+
+
+def test_revenue_tag_values_come_from_that_tag_only_while_dates_use_both():
+    short = [x for x in year_flow(REVS, S25, [20, 21, 22, 40], ENDS25, FIL25, with_annual=False)][:2]
+    cf = cf_with(world() + short)                           # REVS : seulement les cumuls 3 et 6 mois
+    out = q.quarters(cf, fiscal_years=FY_BOTH, t=T_LATE, revenue_tag=REVS)
+    assert [x.period_end for x in out] == list(ENDS25)       # squelette et ancre : REVS et chaine habituelle
+    assert [x.values["revenue"].value for x in out] == [20, 21, None, None]
+    assert [x.values["revenue"].reason for x in out] == [None, None, "not_reported", "not_reported"]
+
+
+def test_revenue_tag_leaves_the_other_fields_exactly_as_without_it():
+    """10-Q tagues seulement en contrats, balise corrigee seulement annuelle : le resultat net, etc.
+    gardent leurs valeurs ; le CA est null (jamais la balise de contrats)."""
+    ni = year_flow(NI, S25, [1, 2, 3, 4], ENDS25, FIL25)
+    cf = cf_with(world() + ni + [e(REVS, 103, S25, E25, FIL25[3] + LATER, form="10-K")])
+    base = q.quarters(cf, fiscal_years=FY_BOTH, t=T_LATE)
+    out = q.quarters(cf, fiscal_years=FY_BOTH, t=T_LATE, revenue_tag=REVS)
+    assert [x.values["net_income"].value for x in base] == [1, 2, 3, 4]
+    for a, b in zip(base, out, strict=True):
+        assert (a.period_start, a.period_end) == (b.period_start, b.period_end)
+        assert {k: v for k, v in a.values.items() if k != "revenue"} == {k: v for k, v in b.values.items() if k != "revenue"}
+        assert b.values["revenue"].value is None
+    blk = q.quarterly_block(cf, fiscal_years=FY_BOTH, t=T_LATE, last_annual_form="10-K",
+                            annual_shares_latest_basis={}, revenue_tag=REVS)
+    assert blk.ttm.values["net_income"].value == 10 and blk.ttm.values["revenue"].value is None
+
+
+def test_quarterly_block_passes_the_revenue_tag_to_the_ttm():
+    cf = cf_with(_two_tags())
+    kw = {"fiscal_years": FY_BOTH, "t": T_LATE, "last_annual_form": "10-K", "annual_shares_latest_basis": {}}
+    assert q.quarterly_block(cf, revenue_tag=REVS, **kw).ttm.values["revenue"].value == 20 + 21 + 22 + 40
+    assert q.quarterly_block(cf, **kw).ttm.values["revenue"].value == 20 + 21 + 22 + 23

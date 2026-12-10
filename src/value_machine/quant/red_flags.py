@@ -21,6 +21,7 @@ from typing import Literal
 from value_machine.quant import buffett_metrics as bm
 from value_machine.quant import financials_10y as f10
 from value_machine.quant import graham_metrics as gm
+from value_machine.quant import revenue as rv
 
 # --- geles (docs/REGISTER.md, "Seuils red_flags") -------------------------------------
 DILUTION_CAGR_MAX = 0.02            # net_dilution : TCAM > +2.0 %/an
@@ -112,12 +113,15 @@ def capex_surge(rows: Sequence[f10.FinancialYear], history: Sequence[f10.Financi
     ordered = _ordered([*history, *rows])
     last = _ordered(rows)[-1]
     current = _capex_intensity(last)
-    prior = [v for r in ordered
-             if 1 <= bm.fiscal_years_between(r.fiscal_year_end, last.fiscal_year_end) <= CAPEX_SURGE_LOOKBACK_YEARS
-             and (v := _capex_intensity(r)) is not None]
+    compared = [r for r in ordered
+                if 1 <= bm.fiscal_years_between(r.fiscal_year_end, last.fiscal_year_end) <= CAPEX_SURGE_LOOKBACK_YEARS
+                and _capex_intensity(r) is not None]
+    prior = [_capex_intensity(r) for r in compared]
     if current is None or len(prior) < CAPEX_SURGE_MIN_YEARS:
         return Flag("capex_surge", "unknown", None, CAPEX_SURGE_MULTIPLE,
                     f"{len(prior)} prior years (>= {CAPEX_SURGE_MIN_YEARS} required)")
+    if rv.is_mixed([*compared, last]):
+        return Flag("capex_surge", "unknown", None, CAPEX_SURGE_MULTIPLE, rv.MIXED_DEFINITIONS)
     median = statistics.median(prior)
     if median <= 0:
         return Flag("capex_surge", "unknown", None, CAPEX_SURGE_MULTIPLE, "median CapEx/revenue is zero")
@@ -133,6 +137,8 @@ def rd_intensive(rows: Sequence[f10.FinancialYear]) -> Flag:
     if len(tail) < RD_INTENSIVE_YEARS or any(v is None for v in ratios):
         return Flag("rd_intensive", "unknown", None, RD_INTENSIVE_MIN,
                     f"R&D/revenue incomplete over {RD_INTENSIVE_YEARS} fiscal years")
+    if rv.is_mixed(tail):
+        return Flag("rd_intensive", "unknown", None, RD_INTENSIVE_MIN, rv.MIXED_DEFINITIONS)
     mean = statistics.mean(ratios)
     return Flag("rd_intensive", "raised" if mean >= RD_INTENSIVE_MIN else "clear", mean, RD_INTENSIVE_MIN,
                 f"mean R&D/revenue over {RD_INTENSIVE_YEARS} years")

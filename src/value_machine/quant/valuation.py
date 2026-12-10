@@ -19,6 +19,7 @@ from dataclasses import dataclass
 
 from value_machine.quant import buffett_metrics as bm
 from value_machine.quant import financials_10y as f10
+from value_machine.quant import revenue as rv
 
 # --- geles (docs/REGISTER.md) ---------------------------------------------------------
 RF_FLOOR = 0.04
@@ -55,14 +56,16 @@ def nopat_normalized(rows: Sequence[f10.FinancialYear]) -> Value:
     ordered = sorted(rows, key=lambda r: r.fiscal_year_end)
     if not ordered:
         return Value(None, "no_rows")
-    margins = [r["ebit"] / r["revenue"] for r in ordered
-               if r["ebit"] is not None and r["revenue"] is not None and r["revenue"] > 0]
+    used = [r for r in ordered if r["ebit"] is not None and r["revenue"] is not None and r["revenue"] > 0]
+    margins = [r["ebit"] / r["revenue"] for r in used]
     if len(margins) < MIN_MARGIN_YEARS:
         return Value(None, "too_few_margin_years")
     taxes = [r["tax_rate_normalized"] for r in ordered if r["tax_rate_normalized"] is not None]
     revenue = ordered[-1]["revenue"]
     if revenue is None or revenue <= 0 or not taxes:
         return Value(None, "missing_input")
+    if rv.is_mixed([*used, ordered[-1]]):      # marge mediane d'une definition x CA d'une autre : jamais
+        return Value(None, rv.MIXED_DEFINITIONS)
     return Value(statistics.median(margins) * revenue * (1 - statistics.median(taxes)))
 
 
@@ -95,8 +98,8 @@ def owner_earnings_base(rows: Sequence[f10.FinancialYear],
     ordered = sorted(rows, key=lambda r: r.fiscal_year_end)
     if not ordered:
         return Value(None, "no_rows")
-    oe = bm.owner_earnings_maint_est([*history, *ordered])[ordered[-1].fiscal_year_end]
-    return Value(oe, None if oe is not None else "missing_input")
+    oe = bm.owner_earnings_year([*history, *ordered], ordered[-1])
+    return Value(oe.value, oe.reason)
 
 
 @dataclass(frozen=True)

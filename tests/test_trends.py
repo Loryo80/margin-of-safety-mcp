@@ -8,21 +8,26 @@ from value_machine.quant import financials_10y as f10
 from value_machine.quant import trends as t
 
 
+def _tr(values):
+    """trend() sur des exercices consecutifs (fins au 31 decembre, une par annee)."""
+    return t.trend(values, [date(2010 + i, 12, 31) for i in range(len(values))])
+
+
 def test_dix_valeurs_croissantes():
-    r = t.trend(list(range(1, 11)))
+    r = _tr(list(range(1, 11)))
     assert (r.first_half_median, r.last_half_median, r.change) == (3, 8, 5)
     assert (r.declines, r.pairs_compared, r.n_known, r.n_years) == (0, 9, 10, 10)
     assert r.reason is None
 
 
 def test_n_impair_exclut_la_valeur_du_milieu():
-    r = t.trend([10, 1, 99, 2, 20])
+    r = _tr([10, 1, 99, 2, 20])
     assert r.first_half_median == 5.5
     assert r.last_half_median == 11
 
 
 def test_trou_coupe_les_paires():
-    r = t.trend([5, None, 4, 3, 6])
+    r = _tr([5, None, 4, 3, 6])
     assert r.n_known == 4
     assert r.n_years == 5
     assert r.pairs_compared == 2
@@ -30,12 +35,12 @@ def test_trou_coupe_les_paires():
 
 
 def test_egalite_n_est_pas_une_baisse():
-    assert t.trend([2, 2, 1, 1]).declines == 1
+    assert _tr([2, 2, 1, 1]).declines == 1
 
 
 @pytest.mark.parametrize("vals", [[1, 2, 3], [1, None, 2, None, 3]])
 def test_moins_de_quatre_valeurs_connues(vals):
-    r = t.trend(vals)
+    r = _tr(vals)
     assert r.n_known == 3
     assert r.reason == t.INSUFFICIENT_YEARS
     assert r.first_half_median is None and r.last_half_median is None
@@ -109,3 +114,51 @@ def test_trends_lit_les_roic_et_ignore_l_ordre():
     assert a.roic_ex_cash.n_known == 3
     assert a.roic_ex_cash.reason == t.INSUFFICIENT_YEARS
     assert a.revenue_cagr.period_to == date(2024, 12, 31)
+
+
+# ------------------------------------------------------------------ paires consecutives (0.1.7 point 4, conformite 0.1.13)
+
+def _ends(*years):
+    return [date(y, 12, 31) for y in years]
+
+
+def test_pairs_skip_a_gap_between_fiscal_years():
+    ends = _ends(2010, 2011, 2012, 2018, 2019)
+    r = t.trend([10, 9, 8, 1, 2], ends)                    # la baisse 8 -> 1 enjambe 2012 -> 2018
+    assert (r.declines, r.pairs_compared) == (2, 3)
+    assert (r.n_years, r.n_known, r.change) == (5, 5, _tr([10, 9, 8, 1, 2]).change)
+    assert _tr([10, 9, 8, 1, 2]).pairs_compared == 4        # annees consecutives : aucune coupure
+
+
+def test_52_53_week_years_and_full_windows_are_unchanged():
+    ends = [date(2021, 1, 3), date(2022, 1, 9), date(2023, 1, 1), date(2023, 12, 31)]   # 371, 357, 364 jours
+    vals = [5, 4, 3, 6]
+    assert t.trend(vals, ends) == _tr(vals)
+    full = _ends(*range(2015, 2025))
+    assert t.trend(list(range(10, 0, -1)), full) == _tr(list(range(10, 0, -1)))
+
+
+def _rows_and_buffett(years):
+    rows = [f10.FinancialYear(date(y, 12, 31), {"revenue": 100.0 - 10 * i, "ebit": 10.0 - 2 * i})
+            for i, y in enumerate(years)]
+    by_year = {r.fiscal_year_end: SimpleNamespace(roic_total=SimpleNamespace(value=r["ebit"]),
+                                                  roic_ex_cash=SimpleNamespace(value=r["ebit"] + 1))
+               for r in rows}
+    return rows, SimpleNamespace(by_year=by_year)
+
+
+def test_all_four_trends_skip_pairs_across_a_gap():
+    rows, buffett = _rows_and_buffett([2010, 2011, 2012, 2018, 2019])         # tout baisse
+    tr = t.trends(rows, buffett)
+    for name in ("revenue", "operating_margin", "roic_total", "roic_ex_cash"):
+        m = getattr(tr, name)
+        assert (m.n_years, m.n_known, m.pairs_compared, m.declines) == (5, 5, 3, 3), name
+    rows, buffett = _rows_and_buffett(list(range(2015, 2020)))                # sans trou : 4 paires
+    assert all(getattr(t.trends(rows, buffett), n).pairs_compared == 4
+               for n in ("revenue", "operating_margin", "roic_total", "roic_ex_cash"))
+
+
+def test_pair_across_a_change_of_year_end_is_still_compared():
+    ends = [date(2015, 12, 31), date(2016, 12, 31), date(2018, 3, 31), date(2019, 3, 31)]   # 455 jours : un exercice
+    r = t.trend([4, 3, 2, 1], ends)
+    assert (r.declines, r.pairs_compared) == (3, 3)

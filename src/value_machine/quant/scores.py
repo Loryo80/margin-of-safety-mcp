@@ -25,6 +25,7 @@ from datetime import date
 
 from value_machine.quant import buffett_metrics as bm
 from value_machine.quant import financials_10y as f10
+from value_machine.quant import revenue as rv
 from value_machine.quant.capital import (
     BASIS,
     MISSING_INPUT,
@@ -209,9 +210,14 @@ def _leverage_down(t: FY, prev: FY | None, prev2: FY | None) -> Criterion:
     return crit
 
 
+def _mixed_revenue(t: FY, prev: FY | None) -> str | None:
+    """``mixed_methods`` si un des deux CA compares est corrige et l'autre douteux (REGISTER 0.1.13)."""
+    return MIXED_METHODS if prev is not None and rv.is_mixed((t, prev)) else None
+
+
 def _gross_margin_up(t: FY, prev: FY | None) -> Criterion:
     prior = _need(prev, _gross_margin)
-    mixed = None
+    mixed = _mixed_revenue(t, prev)
     if prev is not None and t.gross_profit_method != prev.gross_profit_method:
         mixed = MIXED_METHODS    # jamais une comparaison entre deux definitions
     return _compare(_gross_margin(t), prior, operator.gt, mixed)
@@ -231,7 +237,8 @@ def piotroski(t: FY, prev: FY | None, prev2: FY | None) -> Piotroski:
         "no_dilution": _compare(_shares(t), _need(prev, _shares), operator.le),  # LARGE
         "gross_margin_up": _gross_margin_up(t, prev),
         "asset_turnover_up": _compare(_turnover(t, prev),
-                                      _need(prev, lambda p: _turnover(p, prev2)), operator.gt),
+                                      _need(prev, lambda p: _turnover(p, prev2)), operator.gt,
+                                      _mixed_revenue(t, prev)),
     }
     points = [cr.point for cr in criteria.values() if cr.point is not None]
     if len(points) == len(CRITERIA):
@@ -320,11 +327,11 @@ def _beneish_leverage(r: FY) -> Val:
 
 
 def _change(t: FY, prev: FY | None, ratio: Callable[[FY], Val], prior_on_top: bool = False,
-            method: str | None = None) -> Index:
+            method: str | None = None, reads_revenue: bool = False) -> Index:
     """Indice de variation : ratio(t) / ratio(t-1), ou l'inverse (GMI, DEPI). `current` reste
     le ratio de t ; denominateur <= 0 a chaque etage -> non_positive_denominator."""
     (c, rc), (p, rp) = ratio(t), _need(prev, ratio)
-    mixed = None
+    mixed = _mixed_revenue(t, prev) if reads_revenue else None
     if method is not None and prev is not None and getattr(t, method) != getattr(prev, method):
         mixed = MIXED_METHODS    # jamais une comparaison entre deux definitions
     why = _first_reason(rc, rp, mixed)
@@ -346,12 +353,13 @@ def beneish(t: FY, prev: FY | None) -> Beneish:
     """M-score de Beneish de l'exercice t ; prev deja verifie consecutif par l'appelant.
     Score null (incomplete_components) des qu'un des 8 indices est inconnu."""
     indices = {
-        "dsri": _change(t, prev, _receivables_ratio, method="receivables_method"),
-        "gmi": _change(t, prev, _gross_margin, prior_on_top=True, method="gross_profit_method"),
+        "dsri": _change(t, prev, _receivables_ratio, method="receivables_method", reads_revenue=True),
+        "gmi": _change(t, prev, _gross_margin, prior_on_top=True, method="gross_profit_method",
+                       reads_revenue=True),
         "aqi": _change(t, prev, _soft_assets),
-        "sgi": _change(t, prev, _sales),
+        "sgi": _change(t, prev, _sales, reads_revenue=True),
         "depi": _change(t, prev, _dep_rate, prior_on_top=True, method="depreciation_method"),
-        "sgai": _change(t, prev, _sga_ratio, method="sga_method"),
+        "sgai": _change(t, prev, _sga_ratio, method="sga_method", reads_revenue=True),
         "lvgi": _change(t, prev, _beneish_leverage),
         "tata": _tata(t),
     }

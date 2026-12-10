@@ -6,12 +6,17 @@ from datetime import date
 
 import pytest
 from mcp_helpers import call, err_payload
+from test_financials_10y import _cf
 
+from value_machine import pipeline
 from value_machine.mcp import serialize
 from value_machine.mcp.serialize import MAX_RESPONSE_CHARS, fit
 from value_machine.mcp.tools_numbers import CONCISE_FIELDS, DISCLAIMER, mos
 from value_machine.providers.fred import service as fred
-from value_machine.providers.sec_edgar import parsers, service
+from value_machine.providers.sec_edgar import instance, parsers, service
+from value_machine.quant import buffett_metrics as bm
+from value_machine.quant import financials_10y as f10
+from value_machine.quant import parser_xbrl as px
 
 _GOOGL_SUBMISSIONS = {
     "cik": 1652044,
@@ -126,6 +131,7 @@ async def test_financials_concise_is_small(googl_offline):
     s = r.structured_content
     assert len(s["rows"]) == 10 and set(s["rows"][0]) <= {"fiscal_year_end", "original_filing_date", "debt_components", "debt_method",
                                                       "dividends_paid_reason", "buybacks_reason",
+                                                      "revenue_method", "excess_cash_reason", "revenue_doubtful",
                                                       "total_assets_reason", "retained_earnings_reason",
                                                       "gross_profit_reason", *CONCISE_FIELDS}
     assert set(s["rows"][0]) >= {"fiscal_year_end", "original_filing_date", "revenue"}
@@ -914,3 +920,158 @@ async def test_non_financial_null_oe0_keeps_its_reason(googl_offline, dgs10, mon
     s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
                                      "market_cap": 2.0e12})).structured_content
     assert s["oe0"] == {"value": None, "reason": "missing_input"}
+
+
+# ------------------------------------------------------------------ trimestres, methodes, trous d'annees (0.1.13)
+
+CONTRACT = "RevenueFromContractWithCustomerExcludingAssessedTax"
+NEE_LIKE = [("2010-01-01", "2010-12-31"), ("2011-01-01", "2011-12-31"), ("2012-01-01", "2012-12-31"),
+            ("2018-01-01", "2018-12-31"), ("2019-01-01", "2019-12-31")]
+WEEKS_52_53 = [("2020-01-05", "2021-01-03"), ("2021-01-04", "2022-01-09"), ("2022-01-10", "2023-01-01")]
+
+
+def _issuer_facts(spans, *, proven):
+    """Contrats annuels (100 + i) par exercice ; avec ``proven`` (dernier exercice = 2019) : balise
+    `Revenues` 110 prouvee par l'identite (E 10 = 110 - charges 100) contre 100 non prouve, et 10-Q 2019
+    dans les deux balises (contrats T4 = 24, `Revenues` T4 = 28)."""
+    tags: dict[str, list] = {}
+    for i, (s, e) in enumerate(spans):
+        tags.setdefault(CONTRACT, []).append((100 + i, e, f"{int(e[:4]) + 1}-02-10", s, f"k{e[:4]}", "10-K"))
+    if proven:
+        s, e, filed, accn = "2019-01-01", "2019-12-31", "2020-02-10", "k2019"
+        for tag, val in (("Revenues", 110), ("OperatingIncomeLoss", 10), ("OperatingExpenses", 100)):
+            tags.setdefault(tag, []).append((val, e, filed, s, accn, "10-K"))
+        tags["CashAndCashEquivalentsAtCarryingValue"] = [(50, e, filed, None, accn, "10-K")]
+        for tag, cums in ((CONTRACT, (24, 50, 76)), ("Revenues", (27, 55, 82))):
+            for end, val, fd in zip(("2019-03-31", "2019-06-30", "2019-09-30"), cums,
+                                    ("2019-05-01", "2019-08-01", "2019-11-01"), strict=True):
+                tags[tag].append((val, end, fd, s, f"q-{tag}-{end}", "10-Q"))
+    return tags
+
+
+@pytest.fixture
+def issuer(googl_offline, monkeypatch):
+    """Emetteur synthetique (companyfacts seulement ; instance sans fait) derriere les seams de GOOGL."""
+    def install(spans, *, proven=False):
+        cf = _cf(_issuer_facts(spans, proven=proven))
+
+        async def company_facts(cik):
+            return cf
+
+        async def fetch(cik, accession):
+            return []
+
+        monkeypatch.setattr(pipeline, "company_facts", company_facts)
+        monkeypatch.setattr(instance, "fetch_instance", fetch)
+    return install
+
+
+def _row(end, *, method=None, tag=None, start=None):
+    src = {} if tag is None else {"revenue": px.Fact(tag, "USD", 1.0, start, end, end, "10-K", f"k{end.year}", None, None)}
+    return f10.FinancialYear(end, {}, src, revenue_method=method)
+
+
+def _fy(year, *, tag=CONTRACT, method="chain"):
+    return _row(date(year, 12, 31), method=method, tag=tag, start=date(year, 1, 1))
+
+
+def test_history_gaps_reports_consecutive_year_ends_more_than_400_days_apart():
+    assert pipeline.GAP_DAYS == 400
+    ends = [date(2010, 12, 31), date(2011, 12, 31), date(2012, 12, 31), date(2018, 12, 31), date(2019, 12, 31)]
+    assert pipeline.history_gaps([_row(d) for d in ends]) == [(date(2012, 12, 31), date(2018, 12, 31))]
+    assert pipeline.history_gaps([]) == [] and pipeline.history_gaps([_row(ends[0])]) == []
+
+
+def test_history_gaps_flags_a_change_of_year_end_that_scores_and_trends_still_compare():
+    a, b = date(2016, 12, 31), date(2018, 3, 31)                                  # 455 jours : periode de transition
+    assert pipeline.history_gaps([_row(a), _row(b)]) == [(a, b)]
+    assert bm.fiscal_years_between(a, b) == 1
+
+
+def test_history_gaps_ignores_52_53_week_years_and_bounds_at_400_days():
+    ends = [date(2021, 1, 3), date(2022, 1, 9), date(2023, 1, 1)]               # 371 et 357 jours
+    assert (ends[1] - ends[0]).days == 371 and pipeline.history_gaps([_row(d) for d in ends]) == []
+    a = date(2020, 12, 31)
+    assert pipeline.history_gaps([_row(a), _row(date.fromordinal(a.toordinal() + 400))]) == []
+    b = date.fromordinal(a.toordinal() + 401)
+    assert pipeline.history_gaps([_row(a), _row(b)]) == [(a, b)]
+
+
+def test_quarterly_or_none_reads_the_proven_tag_when_the_last_row_is_proven_total():
+    cf = _cf(_issuer_facts([("2019-01-01", "2019-12-31")], proven=True))
+    t = date(2020, 6, 30)
+    proven = pipeline.quarterly_or_none(cf, [_fy(2019, tag="Revenues", method="proven_total")], t=t, ticker="X")
+    assert [x.values["revenue"].value for x in proven.quarters] == [27, 28, 27, 28]     # T4 = 110 - 82
+    assert proven.ttm.values["revenue"].value == 110
+    chain = pipeline.quarterly_or_none(cf, [_fy(2019, method="chain")], t=t, ticker="X")
+    assert [x.values["revenue"].value for x in chain.quarters] == [24, 26, 26, 24]      # T4 = 100 - 76
+    off = pipeline.quarterly_or_none(cf, [_fy(2019, tag="Revenues", method=None)], t=t, ticker="X")
+    assert off == chain
+
+
+def test_quarterly_or_none_uses_the_last_row_only():
+    cf = _cf(_issuer_facts([("2019-01-01", "2019-12-31")], proven=True))
+    t = date(2020, 6, 30)
+    older_proven = [_fy(2018, tag="Revenues", method="proven_total"), _fy(2019, method="chain")]
+    assert pipeline.quarterly_or_none(cf, older_proven, t=t, ticker="X").ttm.values["revenue"].value == 100
+    last_proven = [_fy(2018), _fy(2019, tag="Revenues", method="proven_total")]
+    assert pipeline.quarterly_or_none(cf, last_proven, t=t, ticker="X").ttm.values["revenue"].value == 110
+
+
+def test_quarterly_or_none_proven_tag_without_quarterly_facts_gives_null_revenue():
+    cf = _cf(_issuer_facts([("2019-01-01", "2019-12-31")], proven=True))
+    row = _fy(2019, tag="RegulatedAndUnregulatedOperatingRevenue", method="proven_total")
+    b = pipeline.quarterly_or_none(cf, [row], t=date(2020, 6, 30), ticker="X")
+    assert [x.values["revenue"].value for x in b.quarters] == [None] * 4      # jamais la balise de contrats
+    assert b.ttm.values["revenue"].value is None
+
+
+@pytest.mark.parametrize("fmt", ["concise", "detailed"])
+async def test_financials_shows_methods_gap_and_proven_quarters(issuer, fmt):
+    issuer(NEE_LIKE, proven=True)
+    r = await call("vm_financials", {"ticker": "X", "years": 5, "as_of": "2020-06-30", "response_format": fmt})
+    assert not r.is_error
+    s = r.structured_content
+    assert s["history_gaps"] == [{"after": "2012-12-31", "before": "2018-12-31"}]
+    assert s["warnings"] == ["fiscal_year_gap"]                       # SIC 7370 : aucun avertissement de secteur
+    assert s["scores"]["reason"] is None                              # l'avertissement n'allume pas la logique financiere
+    assert [x["revenue_method"] for x in s["rows"]] == ["chain"] * 4 + ["proven_total"]
+    last = s["rows"][-1]
+    assert (last["revenue"] if fmt == "concise" else last["values"]["revenue"]) == 110
+    assert all("excess_cash_reason" in x for x in s["rows"])
+    assert all(("cash_method" in x) == (fmt == "detailed") for x in s["rows"])
+    if fmt == "detailed":                                             # la balise lue : revenue et cash seulement
+        src = last["sources"]
+        assert src["revenue"]["tag"] == "Revenues" and src["cash"]["tag"] == "CashAndCashEquivalentsAtCarryingValue"
+        assert src["revenue"]["accession"] == "k2019"
+        assert "tag" not in src["ebit"]
+    q = s["quarterly"]
+    assert [x["revenue"] for x in q["quarters"]] == [27, 28, 27, 28]
+    assert q["quarters"][-1]["revenue_method"] == "fy_minus_9m" and q["ttm"]["revenue"] == 110
+
+
+@pytest.mark.parametrize("fmt", ["concise", "detailed"])
+async def test_financials_gap_warning_comes_after_the_sector_warning(issuer, monkeypatch, fmt):
+    issuer(NEE_LIKE)
+    _with_sic(monkeypatch, "6022")
+    s = (await call("vm_financials", {"ticker": "X", "years": 5, "response_format": fmt})).structured_content
+    assert s["warnings"] == ["financial_sector_out_of_model", "fiscal_year_gap"]
+    assert s["scores"]["reason"] == "financial_issuer"
+
+
+@pytest.mark.parametrize("fmt", ["concise", "detailed"])
+async def test_financials_52_53_week_issuer_has_no_gap(issuer, fmt):
+    issuer(WEEKS_52_53)
+    s = (await call("vm_financials", {"ticker": "X", "years": 3, "response_format": fmt})).structured_content
+    assert s["history_gaps"] == [] and s["warnings"] == [] and len(s["rows"]) == 3
+
+
+async def test_financials_docstring_describes_the_new_fields(googl_offline):
+    from mcp import Client
+
+    from value_machine.mcp.server import build_server
+    async with Client(build_server()) as c:
+        doc = next(t.description for t in (await c.list_tools()).tools if t.name == "vm_financials")
+    for word in ("notes_payable_checked", "the usual revenue tags", "transition period", "incomplete_quarters", "total_minus_restricted", "proven_total", "goods_net_proven",
+                 "unclassified_securities", "history_gaps", "fiscal_year_gap", "revenue_method"):
+        assert word in doc, word

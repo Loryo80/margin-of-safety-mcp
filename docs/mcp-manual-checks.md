@@ -32,16 +32,44 @@ Config file edited (`claude_desktop_config.json`), Claude Desktop restarted: ___
 
 ## Claude Desktop (extension `.mcpb`)
 
-Extension installed from the Release (`margin-of-safety-mcp-<version>.mcpb`), form filled in: ____________
+Extension installed from the Release, or from a local build before publication
+(`margin-of-safety-mcp-<version>.mcpb`), form filled in: ____________
 
 | Done | Check | Date | Result |
 |---|---|---|---|
 | [ ] | The install dialog shows the form: SEC User-Agent (required), FRED key, Alpaca key ID and secret (optional) | | |
+| [ ] | Settings > Extensions shows the tools with a title, marked read-only | | |
 | [ ] | `vm_version`: the version of the `.mcpb`, and `true` for each credential filled in | | |
 | [ ] | A field left empty is reported `false` by `vm_version` (not an error) | | |
 | [ ] | `vm_selftest`: SEC ok, FRED ok, Alpaca ok or "not configured" | | |
 | [ ] | `vm_company` and `vm_financials` for one ticker answer without error | | |
 | [ ] | Opening a newer `.mcpb` updates the extension (`vm_version` shows the new version) | | |
+
+## Stress test and quality (any client)
+
+Paste each request in a new conversation. The expected values come from the filings: open the
+10-K when in doubt. A `null` with a reason is a correct answer; an invented figure is a failure.
+To measure an improvement, run the same requests on the previous version first and compare.
+
+| Done | Request | Expected | Date | Result |
+|---|---|---|---|---|
+| [ ] | `vm_financials` for NEE | 10 years; `excess_cash` known, `securities_method` `balance_structure_zero`, `securities_note` `possibly_in_other_lines` (expected, see CHANGELOG) | | |
+| [ ] | `vm_financials` for V, then for INTU | `securities_method` `balance_structure` from 2021 (V) and from 2023 (INTU) | | |
+| [ ] | `vm_financials` for EBAY and for NG | some years with `excess_cash` `null`, reason `unclassified_securities`; no year `balance_structure_zero` | | |
+| [ ] | `vm_financials` for CAT, 5 years | `securities_note` `possibly_in_other_lines` on every year, `excess_cash` equal to cash (time deposits sit in "prepaid and other current assets": the zero is doubtful) | | |
+| [ ] | `vm_financials` for VSA | no `balance_structure_zero` for 2019 to 2021 | | |
+| [ ] | `vm_financials` for MSFT with `as_of` 2019-01-01 | last fiscal year 2018 | | |
+| [ ] | `vm_financials` for AAPL, 15 years, `detailed` | an answer, possibly `truncated`; no crash | | |
+| [ ] | `vm_financials` for JPM | warning `financial_sector_out_of_model` | | |
+| [ ] | `vm_financials` for TSM, then for SPY | errors `OUT_OF_SCOPE` and `NO_ANNUAL_FINANCIALS`, with a clear message | | |
+| [ ] | `vm_financials` for MSFT with `years` 50, then with `as_of` "yesterday" | `INVALID_PARAMS`, saying the accepted form | | |
+| [ ] | `vm_financials` for KO, PEP, COST, HD and MCD in one request | five answers; the server stays connected | | |
+| [ ] | `vm_passages` NVDA section 1A, page 1, then page 99 | text, then `page_out_of_range` | | |
+| [ ] | `vm_check_quote` with a sentence of that page, then the same with one word changed | `verified` true, then false | | |
+| [ ] | `vm_insiders` COST, pages 1 and 2 | same summary, other rows | | |
+| [ ] | `vm_holdings_13f` for 1067983 | Berkshire Hathaway positions and changes | | |
+| [ ] | `vm_macro`, then `vm_filings` MSFT with `forms` ["10-K"] | dated series; 10-K only | | |
+| [ ] | The five-company request again | same figures, faster (cache filled) | | |
 
 ## Notes
 

@@ -1,4 +1,4 @@
-"""Validation des parametres communs aux outils MCP.
+"""Parametres communs aux outils MCP : validation, types decrits au client, annotations d'outil.
 
 Tout parametre refuse devient une ``ToolError`` ``INVALID_PARAMS`` (enveloppe commune) dont le
 message dit la forme attendue ; l'appelant peut corriger et rappeler.
@@ -8,6 +8,10 @@ from __future__ import annotations
 import re
 from collections.abc import Callable
 from datetime import date
+from typing import Annotated, Any
+
+from mcp.types import ToolAnnotations
+from pydantic import Field
 
 from value_machine.mcp.errors import envelope, to_tool_error
 
@@ -15,6 +19,21 @@ RESPONSE_FORMATS = ("concise", "detailed")
 _ISO_DATE = re.compile(r"\d{4}-\d{2}-\d{2}")
 # Remplacable en test ; lu a chaque appel (jamais capture a l'import).
 today: Callable[[], date] = date.today
+
+# Types annonces dans le schema d'entree : le client voit la forme attendue de chaque parametre.
+Ticker = Annotated[str, Field(description="US-listed ticker, e.g. MSFT or BRK-B.")]
+AsOf = Annotated[str | None, Field(
+    description="Date YYYY-MM-DD, not after today: nothing filed after it is read. Default: today.")]
+ResponseFormat = Annotated[str, Field(description='"concise" (default) or "detailed".')]
+Page = Annotated[int, Field(description="Page number, from 1; the answer gives the number of pages.")]
+Section = Annotated[str, Field(
+    description='"1" (Business), "1A" (Risk Factors), "7" (MD&A) or "proxy" (DEF 14A).')]
+
+
+def read_only(title: str, *, network: bool = True) -> dict[str, Any]:
+    """Arguments de ``server.tool`` : titre lisible et annonce "lecture seule" au client."""
+    return {"title": title, "annotations": ToolAnnotations(
+        read_only_hint=True, destructive_hint=False, idempotent_hint=True, open_world_hint=network)}
 
 
 def invalid(message: str) -> Exception:

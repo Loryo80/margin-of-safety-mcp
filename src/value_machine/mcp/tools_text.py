@@ -12,12 +12,22 @@ lock) : une citation presente ailleurs dans le depot n'est pas verifiee.
 from __future__ import annotations
 
 from datetime import date
-from typing import Any
+from typing import Annotated, Any
 
 from mcp.server import MCPServer
+from pydantic import Field
 
 from value_machine.mcp.errors import tool_errors
-from value_machine.mcp.params import as_of_date, invalid, page_number
+from value_machine.mcp.params import (
+    AsOf,
+    Page,
+    Section,
+    Ticker,
+    as_of_date,
+    invalid,
+    page_number,
+    read_only,
+)
 from value_machine.mcp.serialize import compact_json, fit, to_jsonable
 from value_machine.providers.sec_edgar import report_text
 from value_machine.qual import quotes
@@ -105,11 +115,10 @@ async def _read(ticker: str, section: str, as_of: str | None
 def register_text(server: MCPServer) -> None:
     """Outils texte : vm_passages, vm_check_quote."""
 
-    @server.tool()
+    @server.tool(**read_only("Read a 10-K section or proxy"))
     @tool_errors
     @compact_json
-    async def vm_passages(ticker: str, section: str, page: int = 1,
-                          as_of: str | None = None) -> dict[str, Any]:
+    async def vm_passages(ticker: Ticker, section: Section, page: Page = 1, as_of: AsOf = None) -> dict[str, Any]:
         """Text of one section of the latest 10-K filed on or before as_of (YYYY-MM-DD,
         default today), or of the first DEF 14A proxy filed after that 10-K and on or before as_of.
         section: "1" (Business),
@@ -131,11 +140,16 @@ def register_text(server: MCPServer) -> None:
         out["text"] = text[a:b]
         return fit(out, hint=HINT_PASSAGES)
 
-    @server.tool()
+    @server.tool(**read_only("Check a quote against the filing"))
     @tool_errors
     @compact_json
-    async def vm_check_quote(ticker: str, section: str, quote: str,
-                             as_of: str | None = None) -> dict[str, Any]:
+    async def vm_check_quote(
+            ticker: Ticker,
+            section: Section,
+            quote: Annotated[str, Field(
+                description="Exact text to look for: at least 40 characters and 6 words, no ellipsis.")],
+            as_of: AsOf = None,
+    ) -> dict[str, Any]:
         """Checks that a quote appears verbatim in ONE section of the filing (same section
         choices and as_of as vm_passages). Comparison after Unicode normalization (NFKC,
         typographic quotes and dashes, whitespace, case). A quote must have >= 40 characters

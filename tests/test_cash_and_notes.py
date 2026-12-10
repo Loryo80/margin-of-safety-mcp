@@ -11,7 +11,7 @@ import pytest
 from test_financials_10y import _cf
 
 from value_machine import pipeline
-from value_machine.providers.sec_edgar import instance
+from value_machine.providers.sec_edgar import calculation, instance
 from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
 from value_machine.quant import financials_10y as f10
 from value_machine.quant import normalizer as nz
@@ -240,7 +240,11 @@ def test_nothing_later_in_the_pipeline_overwrites_or_adds_to_the_notes_debt(monk
             ("LongTermDebtNoncurrent", 777.0), ("FinanceLeaseLiability", 2_934.0),
             ("FinanceLeaseLiabilityCurrent", 257.0), ("FinanceLeaseLiabilityNoncurrent", 2_677.0))]
 
+    async def no_structure(cik, accession):
+        return None
+
     monkeypatch.setattr(instance, "fetch_instance", fetch)
+    monkeypatch.setattr(calculation, "fetch_calculation", no_structure)
     asyncio.run(pipeline.zero_when_absent_in_instance(cf, 1, row))
     asyncio.run(pipeline.cash_from_total(cf, 1, row))
     assert reads == []                                     # ni dette ni titres ni tresorerie a prouver
@@ -545,7 +549,11 @@ def _run_zero(monkeypatch, cf, row, facts):
             raise facts
         return facts
 
+    async def no_structure(cik, accession):
+        return None
+
     monkeypatch.setattr(instance, "fetch_instance", fetch)
+    monkeypatch.setattr(calculation, "fetch_calculation", no_structure)
     asyncio.run(pipeline.zero_when_absent_in_instance(cf, 1, row))
 
 
@@ -645,3 +653,119 @@ def test_company_report_rules_off_keeps_the_restricted_cash_securities_blocked(c
     cr(tags, [_inst("RestrictedCashAndInvestmentsCurrent", 55)])
     assert asyncio.run(pipeline.company_report("x", years=1)).rows[-1]["excess_cash"] == 1_000
     assert asyncio.run(pipeline.company_report("x", years=1, proven_tags=False)).rows[-1]["excess_cash"] is None
+
+
+# ------------------------------------------------------------------ titres lus dans la structure du bilan (0.1.15)
+
+CASH_TAG = "CashAndCashEquivalentsAtCarryingValue"
+NOTE = ("AvailableForSaleDebtSecuritiesAmortizedCostBasis", 4_181)           # la note qui bloque NEE
+
+
+def _structure(*children):
+    arcs = tuple(calculation.Arc("us-gaap:AssetsCurrent", f"us-gaap:{c}", 1.0, False) for c in (CASH_TAG, "InventoryNet", *children))
+    return [calculation.Role("http://x/role/BS", arcs)]
+
+
+def _run_structure(monkeypatch, row_cf, facts, roles, *, structure=True):
+    cf, row = row_cf
+    calls = []
+
+    async def fetch(cik, accession):
+        return facts
+
+    async def fetch_calc(cik, accession):
+        calls.append((cik, accession))
+        if isinstance(roles, Exception):
+            raise roles
+        return roles
+
+    monkeypatch.setattr(instance, "fetch_instance", fetch)
+    monkeypatch.setattr(calculation, "fetch_calculation", fetch_calc)
+    asyncio.run(pipeline.zero_when_absent_in_instance(cf, 1, row, structure=structure))
+    return row, calls
+
+
+def test_nee_balance_structure_without_securities_line_proves_zero(monkeypatch):
+    facts = [_inst(*NOTE), _inst("AssetsCurrent", 1_500), _inst(CASH_TAG, 1_000), _inst("InventoryNet", 500)]
+    row, calls = _run_structure(monkeypatch, _sec_row(), facts, _structure())
+    assert row["excess_cash"] == 1_000 and row["short_term_securities"] == 0.0 and row.excess_cash_reason is None
+    assert row.securities_method == "balance_structure_zero" and row.securities_lines == ()
+    assert calls == [(1, ACC)] and "short_term_securities" not in row.zero_from_instance
+
+
+def test_balance_structure_reads_the_securities_line(monkeypatch):
+    facts = [_inst(*NOTE), _inst("AssetsCurrent", 1_800), _inst(CASH_TAG, 1_000), _inst("InventoryNet", 500),
+             _inst("HeldToMaturitySecurities", 300)]
+    row, _ = _run_structure(monkeypatch, _sec_row(), facts, _structure("HeldToMaturitySecurities"))
+    assert row["short_term_securities"] == 300 and row["excess_cash"] == 1_300 and row.excess_cash_reason is None
+    assert row.securities_method == "balance_structure"
+    assert row.securities_lines == (("us-gaap:HeldToMaturitySecurities", 300),)
+
+
+def test_balance_structure_that_fails_a_check_keeps_the_unknown_and_its_reason(monkeypatch):
+    facts = [_inst(*NOTE), _inst("AssetsCurrent", 1_900), _inst(CASH_TAG, 1_000), _inst("InventoryNet", 500)]
+    row, calls = _run_structure(monkeypatch, _sec_row(), facts, _structure())
+    assert row["excess_cash"] is None and row["short_term_securities"] is None
+    assert row.excess_cash_reason == "unclassified_securities" and row.securities_method is None
+    assert row.structure_unknown == "sum_mismatch" and len(calls) == 1
+    row, _ = _run_structure(monkeypatch, _sec_row(), facts, None)
+    assert row["excess_cash"] is None and row.structure_unknown == "no_structure"
+
+
+def test_balance_structure_is_not_read_when_switched_off_or_with_the_0113_rules_off(monkeypatch):
+    facts = [_inst(*NOTE), _inst("AssetsCurrent", 1_500), _inst(CASH_TAG, 1_000), _inst("InventoryNet", 500)]
+    row, calls = _run_structure(monkeypatch, _sec_row(), facts, _structure(), structure=False)
+    assert calls == [] and row["excess_cash"] is None and row.excess_cash_reason == "unclassified_securities"
+    row, calls = _run_structure(monkeypatch, _sec_row(proven_tags=False), facts, _structure())
+    assert calls == [] and row["excess_cash"] is None
+
+
+def test_balance_structure_is_not_read_when_the_instance_already_proves_zero_or_the_value_is_known(monkeypatch):
+    row, calls = _run_structure(monkeypatch, _sec_row(), [_inst("InventoryNet", 500)], _structure())
+    assert calls == [] and row["excess_cash"] == 1_000 and row.securities_method == "none_reported_instance"
+    known = _cash_row({CASH_TAG: 1_000, "ShortTermInvestments": 200})
+    row, calls = _run_structure(monkeypatch, known, [_inst(*NOTE)], _structure())
+    assert calls == [] and row["excess_cash"] == 1_200 and row.securities_method == "tagged"
+
+
+def test_network_error_on_the_structure_is_a_tool_error(monkeypatch):
+    facts = [_inst(*NOTE), _inst("AssetsCurrent", 1_500), _inst(CASH_TAG, 1_000), _inst("InventoryNet", 500)]
+    with pytest.raises(EdgarError):
+        _run_structure(monkeypatch, _sec_row(), facts, EdgarError(ErrorCode.UPSTREAM_ERROR, "down"))
+
+
+def test_securities_method_names_the_published_subtotal_and_is_none_when_unknown():
+    _, row = _cash_row({"CashCashEquivalentsAndShortTermInvestments": 900})
+    assert row["excess_cash"] == 900 and row.securities_method == "cash_and_short_term"
+    _, row = _cash_row({CASH_TAG: 1_000})
+    assert row["excess_cash"] is None and row.securities_method is None
+
+
+def test_cash_without_a_known_tag_is_unknown_and_nothing_is_fetched(monkeypatch):
+    cf, row = _sec_row()
+    row.sources.pop("cash")
+    row, calls = _run_structure(monkeypatch, (cf, row), [_inst(*NOTE)], _structure())
+    assert calls == [] and row["excess_cash"] is None and row.structure_unknown == "cash_line_missing"
+
+
+@pytest.mark.parametrize("kw, seen", [({}, True), ({"balance_structure": False}, False)])
+def test_company_report_passes_the_switch_down(monkeypatch, googl_offline, kw, seen):
+    flags = set()
+
+    async def zero(cf, cik, row, *, structure=True):
+        flags.add(structure)
+    monkeypatch.setattr(pipeline, "zero_when_absent_in_instance", zero)
+    asyncio.run(pipeline.company_report("GOOGL", years=3, **kw))
+    assert flags == {seen}
+
+
+def test_balance_structure_zero_carries_the_note_into_the_row_and_a_read_line_does_not(monkeypatch):
+    """0.1.16 (S18) : l'avertissement du zero arrive sur la ligne ; aucune valeur ne change."""
+    facts = [_inst(*NOTE), _inst("AssetsCurrent", 3_000), _inst(CASH_TAG, 1_000), _inst("InventoryNet", 500),
+             _inst("PrepaidExpenseAndOtherAssetsCurrent", 1_500), _inst("AvailableForSaleSecuritiesDebtSecurities", 400)]
+    row, _ = _run_structure(monkeypatch, _sec_row(), facts, _structure("PrepaidExpenseAndOtherAssetsCurrent"))
+    assert row["excess_cash"] == 1_000 and row.securities_method == "balance_structure_zero"
+    assert row.securities_note == "possibly_in_other_lines"
+    row, _ = _run_structure(monkeypatch, _sec_row(), [_inst(*NOTE), _inst("AssetsCurrent", 1_500), _inst(CASH_TAG, 1_000),
+                                                      _inst("InventoryNet", 500)], _structure())
+    assert row.securities_method == "balance_structure_zero" and row.securities_note is None

@@ -54,6 +54,26 @@ async def test_every_tool_has_structured_output_and_description():
         assert t.output_schema is not None, t.name
 
 
+async def test_every_tool_says_it_is_read_only_and_has_a_title():
+    async with Client(build_server()) as c:
+        tools = (await c.list_tools()).tools
+    for t in tools:
+        hints = t.annotations
+        assert hints is not None and hints.read_only_hint is True and hints.destructive_hint is False, t.name
+        assert hints.idempotent_hint is True, t.name
+        assert hints.open_world_hint is (t.name != "vm_version"), t.name
+    titles = [t.title for t in tools]
+    assert all(titles) and len(set(titles)) == len(tools)
+
+
+async def test_every_parameter_is_described():
+    async with Client(build_server()) as c:
+        tools = (await c.list_tools()).tools
+    missing = [f"{t.name}.{k}" for t in tools for k, v in t.input_schema.get("properties", {}).items()
+               if not v.get("description")]
+    assert missing == []
+
+
 # ------------------------------------------------------------------ anti-fuite
 
 async def test_secret_never_in_error(monkeypatch):

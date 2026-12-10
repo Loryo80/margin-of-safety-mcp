@@ -5,6 +5,39 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.16] - 2026-12-10
+
+Version 0.1.15 was never published: a check against printed balance sheets found a false zero.
+
+### Added
+- `excess_cash` is now known for many companies where it was `null` with `unclassified_securities`,
+  NextEra among them. When the filing's notes mention securities, the server reads the calculation
+  structure of the balance sheet published in the same filing: the lines that add up to current
+  assets. Their sum must match the total (0.01 %) and include the cash already read, and every
+  nonzero line must be recognized: a securities line is added to cash; if all nonzero lines are
+  recognized as something else (receivables, inventory, taxes...), securities are zero. A failed check, or a
+  line that is doubtful (deposits, bonds, funds...) or not recognized, leaves the value `null`.
+- `vm_financials` rows: `securities_method`; detailed rows add `securities_lines` (tag and value).
+- `securities_note` on a zero read from the balance sheet structure: `possibly_in_other_lines` when a line such as
+  "prepaid and other current assets" is not empty and the filing holds placements of at least 3 % of current
+  assets. The zero stays, the note says it is doubtful. Caterpillar: time deposits sit inside that line, so its
+  zero is wrong and noted. NextEra is noted on all its years too (its fund is a decommissioning fund outside
+  current assets, which the filing's data cannot tell apart), so treat its `0` securities as probable, not proven.
+- Every tool announces a title and that it is read-only, and every parameter carries a description, so
+  clients can show them and ask for fewer confirmations.
+
+### Changed
+- Yearly figures that were already known do not change. Figures built on several years do, when years
+  that were unknown now count: the median ROIC excluding cash of Visa covers 7 years instead of 1.
+  Figures that depend on excess cash (equity EPV, margin of safety) may become available.
+
+### Known limits
+- Lines are recognized by their tag name. Securities reported inside "other current assets" are not
+  seen, even when that line is large; `securities_note` flags many of these zeros but a missing note proves nothing.
+  A securities amount read (`balance_structure`) may be partial for the same reason. On that path, term deposits and investments labelled
+  "restricted" leave the value `null`. The older check that comes first (`none_reported_instance`) does
+  not know every tag: a deposit under an unusual tag can still be missed. Balance sheets without a current assets total (banks, Berkshire Hathaway) stay `null`.
+
 ## [0.1.14] - 2026-12-10
 
 **The default answer of `vm_financials` changes in this version.** Its `scores` block is now a

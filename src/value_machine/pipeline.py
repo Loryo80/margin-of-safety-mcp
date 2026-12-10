@@ -16,8 +16,15 @@ from datetime import date, timedelta
 from itertools import pairwise
 from typing import Any
 
-from value_machine.providers.sec_edgar import history, instance, provider, service
+from value_machine.providers.sec_edgar import (
+    calculation,
+    history,
+    instance,
+    provider,
+    service,
+)
 from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
+from value_machine.quant import balance_structure as bs
 from value_machine.quant import buffett_metrics as bm
 from value_machine.quant import financials_10y as f10
 from value_machine.quant import normalizer as nz
@@ -145,9 +152,30 @@ async def cash_from_total(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear)
         row.excess_cash_reason = None
 
 
-async def zero_when_absent_in_instance(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear) -> None:
+async def securities_from_balance_structure(cik: int, row: f10.FinancialYear, facts) -> None:
+    """REGISTER 0.1.15 (S1 a S6) : la preuve d'absence a echoue ; lire les lignes de l'actif courant dans la
+    structure de calcul du depot d'origine. Un controle rate -> rien ne change (cause dans ``structure_unknown``).
+    Erreur de reseau : erreur d'outil, comme pour l'instance."""
+    cash = row.sources.get("cash")
+    if cash is None:
+        row.structure_unknown = "cash_line_missing"
+        return
+    roles = await calculation.fetch_calculation(cik, row.original.accession)
+    out = bs.current_securities(roles, facts, row.fiscal_year_end, cash.tag, row["cash"])
+    if out.value is None:
+        row.structure_unknown = out.unknown
+        return
+    row.values["short_term_securities"] = out.value
+    row.values["excess_cash"] = nz.excess_cash(row["cash"], out.value)
+    row.excess_cash_reason, row.securities_method, row.securities_lines = None, out.method, out.lines
+    row.securities_note = out.note
+
+
+async def zero_when_absent_in_instance(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear, *,
+                                       structure: bool = True) -> None:
     """Dette ou titres courants inconnus : lire l'instance du depot d'origine. Aucun fait
-    non nul de ce type (extensions comprises) -> 0, note dans ``zero_from_instance``."""
+    non nul de ce type (extensions comprises) -> 0, note dans ``zero_from_instance``.
+    ``structure`` (0.1.15) : preuve d'absence des titres en echec -> structure du bilan."""
     need_debt = row.debt is not None and row.debt.method == "unavailable" and row.debt.accession
     need_sec = row["excess_cash"] is None and row["cash"] is not None and row.original
     if not (need_debt or need_sec):
@@ -188,10 +216,12 @@ async def zero_when_absent_in_instance(cf: px.CompanyFacts, cik: int, row: f10.F
         if nz.no_securities_reported(facts, end, proven_tags=row.revenue_method is not None):
             row.values["short_term_securities"] = 0.0
             row.values["excess_cash"] = nz.excess_cash(row["cash"], 0.0)
-            row.excess_cash_reason = None
+            row.excess_cash_reason, row.securities_method = None, "none_reported_instance"
             zeroed.append("short_term_securities")
         else:
             row.excess_cash_reason = "unclassified_securities"
+            if structure and row.revenue_method is not None:        # regles 0.1.13 coupees : pas de structure
+                await securities_from_balance_structure(cik, row, facts)
     row.zero_from_instance = tuple(zeroed)
 
 
@@ -320,7 +350,8 @@ def quarterly_or_none(cf: px.CompanyFacts, rows: Sequence[f10.FinancialYear], *,
 
 
 async def company_report(ticker: str, *, years: int = 10, as_of: date | None = None,
-                         amendment5: bool = True, proven_tags: bool = True) -> CompanyReport:
+                         amendment5: bool = True, proven_tags: bool = True,
+                         balance_structure: bool = True) -> CompanyReport:
     ident = await service.resolve_ticker(ticker)
     cik = ident["cik_padded"]
     cf = await company_facts(cik)
@@ -343,7 +374,7 @@ async def company_report(ticker: str, *, years: int = 10, as_of: date | None = N
     for row in rows_ext:
         if proven_tags:
             await cash_from_total(cf, ident["cik"], row)
-        await zero_when_absent_in_instance(cf, ident["cik"], row)
+        await zero_when_absent_in_instance(cf, ident["cik"], row, structure=balance_structure)
         if amendment5:
             await amendment5_from_instance(cf, ident["cik"], row)
     await complete_last_year_from_instance(ident["cik"], rows[-1])

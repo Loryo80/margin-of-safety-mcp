@@ -8,12 +8,14 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 from datetime import date
-from typing import Any
+from typing import Annotated, Any
 
 from mcp.server import MCPServer
+from pydantic import Field
 
 from value_machine import pipeline
 from value_machine.mcp.errors import log, mask, tool_errors
+from value_machine.mcp.params import AsOf, ResponseFormat, Ticker, read_only
 from value_machine.mcp.params import as_of_date as _as_of
 from value_machine.mcp.params import invalid as _invalid
 from value_machine.mcp.params import response_format as _response_format
@@ -424,7 +426,9 @@ def _concise_report(report: pipeline.CompanyReport, gaps: Sequence[tuple[date, d
              "debt_components": _debt_components(r.debt), "debt_method": r.debt.method if r.debt else None,
              # methode du CA et raison d'un excess_cash inconnu (REGISTER 0.1.13, B7) ; cash_method : detaille seulement
              "revenue_method": r.revenue_method, "excess_cash_reason": r.excess_cash_reason,
-             "revenue_doubtful": r.revenue_doubtful}
+             "revenue_doubtful": r.revenue_doubtful,
+             # voie des titres courants (REGISTER 0.1.15, S7) ; lignes lues : detaille seulement
+             "securities_method": r.securities_method, "securities_note": r.securities_note}
             for r in report.rows]
     return {
         "ticker": report.ticker, "name": report.name, "cik": int(report.cik_padded),
@@ -446,21 +450,27 @@ def _concise_report(report: pipeline.CompanyReport, gaps: Sequence[tuple[date, d
 def register_numbers(server: MCPServer) -> None:
     """Outils chiffres : vm_company, vm_financials, vm_valuation."""
 
-    @server.tool()
+    @server.tool(**read_only("Company identity"))
     @tool_errors
     @compact_json
-    async def vm_company(ticker: str) -> dict[str, Any]:
+    async def vm_company(ticker: Ticker) -> dict[str, Any]:
         """Identity of a US-listed issuer from SEC: CIK, name, SIC industry code, exchanges,
         fiscal year end (MMDD) and its most recent 10-K (None with a reason if there is none,
         e.g. a foreign issuer filing 20-F)."""
         return fit(await service.company_profile(ticker))
 
-    @server.tool()
+    @server.tool(**read_only("10-year financials, metrics and scores"))
     @tool_errors
     @compact_json
-    async def vm_financials(ticker: str, years: int = 10, as_of: str | None = None,
-                            response_format: str = "concise",
-                            sections: list[str] | None = None) -> dict[str, Any]:
+    async def vm_financials(
+            ticker: Ticker,
+            years: Annotated[int, Field(description="Number of fiscal years, 3 to 15.")] = 10,
+            as_of: AsOf = None,
+            response_format: ResponseFormat = "concise",
+            sections: Annotated[list[str] | None, Field(
+                description="Blocks to return, among rows, buffett, flags, quarterly, capital_allocation, trends, "
+                            "scores. Default: all, with scores summarized.")] = None,
+    ) -> dict[str, Any]:
         """SEC XBRL financials with Buffett metrics and red flags: 10 fiscal years by default
         (the audited depth). One more year is read for the opening balance of the first ROIC,
         and up to 10 earlier fiscal years (SEC company facts only) for the CapEx median and
@@ -507,9 +517,18 @@ def register_numbers(server: MCPServer) -> None:
         years of its CapEx/revenue median are mixed). Revenue and single-year ratios stay. Limit:
         a contract revenue that is the only amount published is not flagged, even if partial, and
         doubtful years beside older totals with no proven_total year are still compared. excess_cash_reason explains an unknown
-        excess_cash: "unclassified_securities" (cash is known, but a current securities item
-        is not classified, so zero cannot be shown) or "not_reported" (the filing does not report
-        it, or its XBRL instance could not be read). Detailed rows add
+        excess_cash: "unclassified_securities" (cash is known, but a securities item of the
+        filing is not classified and the balance sheet structure does not settle it) or
+        "not_reported" (the filing does not report it, or its XBRL instance could not be read).
+        securities_method says where current securities come from: "tagged",
+        "cash_and_short_term" (published subtotal), "none_reported_instance" (zero: no tag
+        known to this server as a security; a deposit under an unusual tag can be missed), "balance_structure" (line of the filing's own current assets sum),
+        "balance_structure_zero" (that sum matches the total and every nonzero line is recognized, by
+        its tag name, as something else), or null (unknown; e.g. term deposits). securities_note is
+        "possibly_in_other_lines" on such a zero when a line like "prepaid and other current assets" is not
+        empty and the filing holds placements of at least 3 % of current assets (Caterpillar: time deposits
+        inside that line; NextEra: a decommissioning fund outside current assets): the zero is kept, treat it as
+        doubtful. Limit: securities inside "other current assets" are not seen, even if large. Detailed rows add securities_lines (tag and value of the lines read) and
         cash_method: "tagged", or "total_minus_restricted" (total cash including restricted
         cash less the restricted parts, when cash itself is not tagged).
         warnings: ["financial_sector_out_of_model"] for banks, insurers and real estate
@@ -646,6 +665,8 @@ def register_numbers(server: MCPServer) -> None:
                 row["values"].pop(name, None)
                 row["sources"].pop(name, None)
             row["conflicts"] = [c for c in row["conflicts"] if c not in _f10.SERVICE_FIELDS]
+            row.pop("structure_unknown", None)             # cause interne (mesure S8)
+            row["securities_lines"] = [{"tag": tag, "value": to_jsonable(v)} for tag, v in r.securities_lines]
             row.update(capital_reasons(r))
             for name in ("revenue", "cash"):               # balise lue : ces deux sources seulement (B7)
                 if name in r.sources:
@@ -669,11 +690,18 @@ def register_numbers(server: MCPServer) -> None:
             return None
         return dgs10[0] / 100 < _valuation.RF_FLOOR
 
-    @server.tool()
+    @server.tool(**read_only("Valuation figures"))
     @tool_errors
     @compact_json
-    async def vm_valuation(ticker: str, as_of: str | None = None, market_cap: float | None = None,
-                           price: float | None = None) -> dict[str, Any]:
+    async def vm_valuation(
+            ticker: Ticker,
+            as_of: AsOf = None,
+            market_cap: Annotated[float | None, Field(
+                description="Market cap in USD, used as is. Not with price.")] = None,
+            price: Annotated[float | None, Field(
+                description="Share price in USD actually traded at as_of, not adjusted for later splits. "
+                            "Not with market_cap.")] = None,
+    ) -> dict[str, Any]:
         """Point-in-time valuation figures at as_of (YYYY-MM-DD, default today): market cap,
         risk-free rate rf = max(DGS10, 4%) (rf_rule; rf_floor_applied is true when DGS10 is below
         the floor, false when DGS10 is at or above it, null if DGS10 is unknown), earnings power value (EPV), owner earnings, their yield, the

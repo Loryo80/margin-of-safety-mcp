@@ -18,6 +18,7 @@ from mcp.server import MCPServer
 from value_machine import __version__, credentials
 from value_machine.mcp import cachedir
 from value_machine.mcp.errors import mask, tool_errors
+from value_machine.mcp.params import read_only
 from value_machine.mcp.prompts import register_prompts
 from value_machine.mcp.serialize import compact_json
 from value_machine.mcp.tools_numbers import register_numbers
@@ -77,14 +78,14 @@ async def _alpaca_probe() -> str:
 def register_core(server: MCPServer) -> None:
     """Outils du serveur lui-meme : version et auto-test des sources."""
 
-    @server.tool()
+    @server.tool(**read_only("Server version and setup", network=False))
     @tool_errors
     @compact_json
     async def vm_version() -> dict[str, Any]:
         """Server version, which credentials are configured (yes/no, never a value), cache directory."""
         return {"version": __version__, "sources": credentials.configured(), "cache_dir": str(cache_dir())}
 
-    @server.tool()
+    @server.tool(**read_only("Test the data sources"))
     @tool_errors
     @compact_json
     async def vm_selftest() -> dict[str, Any]:

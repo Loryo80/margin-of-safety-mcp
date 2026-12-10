@@ -13,6 +13,7 @@ from datetime import date
 import pytest
 from mcp_helpers import call
 
+from value_machine import pipeline
 from value_machine.mcp.serialize import MAX_RESPONSE_CHARS
 from value_machine.mcp.tools_numbers import BLOCKS
 from value_machine.providers.fred import service as fred
@@ -53,7 +54,8 @@ DETAILED_ROW_KEYS = {"fiscal_year_end", "values", "sources", "shares", "split_fa
                      "depreciation_method", "sga_method", "receivables_method", "receivables_reason", "ppe_net_reason",
                      "depreciation_reason", "sga_reason",
                      # 0.1.13 : methodes du CA et de la tresorerie, raison de excess_cash, ajout seul
-                     "revenue_method", "cash_method", "excess_cash_reason", "revenue_doubtful"}
+                     "revenue_method", "cash_method", "excess_cash_reason", "revenue_doubtful",
+                     "securities_method", "securities_lines", "securities_note"}                 # 0.1.15
 SCORE_REASON_KEYS = ("total_assets_reason", "retained_earnings_reason", "gross_profit_reason")
 FINANCIALS_TOP_KEYS = {"ticker", "name", "cik", "buffett", "flags", "rows", "source", "history_note",
                        "latest_10q", "latest_10q_reason", "quarterly", "capital_allocation",
@@ -324,7 +326,8 @@ async def test_blocks_and_row_keys(issuer_offline):
     assert c["scores"] == d["scores"]
     for r in c["rows"]:
         assert set(r) == OLD_CONCISE_ROW_KEYS | SCORE_ROW_KEYS | {"revenue_method", "excess_cash_reason",
-                                                                         "revenue_doubtful"}   # 0.1.13
+                                                                         "revenue_doubtful",   # 0.1.13
+                                                                         "securities_method", "securities_note"}  # 0.1.15
     for r in d["rows"]:
         assert set(r) == DETAILED_ROW_KEYS
         assert {"total_assets", "retained_earnings", "gross_profit", "cost_of_revenue"} <= set(r["values"])
@@ -358,3 +361,43 @@ async def test_fifteen_years_fit_with_scores(fmt, issuer_offline):
     s = await _tool("vm_financials", {"ticker": "MSFT", "years": 15, "response_format": fmt})
     assert "truncated" not in s and len(json.dumps(s)) < MAX_RESPONSE_CHARS
     assert len(s["scores"]["years"]) == len(s["rows"]) == 15
+
+
+async def test_securities_method_in_both_forms_and_lines_in_the_detailed_one_only(issuer_offline, monkeypatch):
+    """0.1.15 (S7) : methode des titres courants partout ; lignes lues en detaille ; la cause d'un echec de la
+    structure sert a la mesure et n'est jamais rendue."""
+    issuer_offline("MSFT")
+    real = pipeline.company_report
+
+    async def with_lines(*a, **kw):
+        rep = await real(*a, **kw)
+        last = rep.rows[-1]
+        last.securities_method, last.structure_unknown = "balance_structure", "x"
+        last.securities_lines = (("us-gaap:HeldToMaturitySecurities", 300.0), ("us-gaap:TradingSecurities", 2.0))
+        return rep
+    monkeypatch.setattr(pipeline, "company_report", with_lines)
+    c = await _tool("vm_financials", {"ticker": "MSFT"})
+    d = await _tool("vm_financials", {"ticker": "MSFT", "response_format": "detailed"})
+    assert [r["securities_method"] for r in c["rows"]][-2:] == ["tagged", "balance_structure"]
+    assert [r["securities_method"] for r in d["rows"]] == [r["securities_method"] for r in c["rows"]]
+    assert all("securities_lines" not in r for r in c["rows"])
+    assert d["rows"][-1]["securities_lines"] == [{"tag": "us-gaap:HeldToMaturitySecurities", "value": 300.0},
+                                                 {"tag": "us-gaap:TradingSecurities", "value": 2.0}]
+    assert d["rows"][0]["securities_lines"] == []
+    assert all("structure_unknown" not in r for r in (*c["rows"], *d["rows"]))
+
+
+async def test_securities_note_in_both_forms_and_null_by_default(issuer_offline, monkeypatch):
+    """0.1.16 (S18) : le zero de la structure peut porter un avertissement, rendu tel quel dans les deux formes."""
+    issuer_offline("MSFT")
+    real = pipeline.company_report
+
+    async def with_note(*a, **kw):
+        rep = await real(*a, **kw)
+        rep.rows[-1].securities_method, rep.rows[-1].securities_note = "balance_structure_zero", "possibly_in_other_lines"
+        return rep
+    monkeypatch.setattr(pipeline, "company_report", with_note)
+    c = await _tool("vm_financials", {"ticker": "MSFT"})
+    d = await _tool("vm_financials", {"ticker": "MSFT", "response_format": "detailed"})
+    assert [r["securities_note"] for r in c["rows"]][-2:] == [None, "possibly_in_other_lines"]
+    assert [r["securities_note"] for r in d["rows"]] == [r["securities_note"] for r in c["rows"]]

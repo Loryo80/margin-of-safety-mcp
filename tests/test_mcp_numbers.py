@@ -131,7 +131,7 @@ async def test_financials_concise_is_small(googl_offline):
     s = r.structured_content
     assert len(s["rows"]) == 10 and set(s["rows"][0]) <= {"fiscal_year_end", "original_filing_date", "debt_components", "debt_method",
                                                       "dividends_paid_reason", "buybacks_reason",
-                                                      "revenue_method", "excess_cash_reason", "revenue_doubtful",
+                                                      "revenue_method", "excess_cash_reason", "revenue_doubtful", "securities_method", "securities_note",
                                                       "total_assets_reason", "retained_earnings_reason",
                                                       "gross_profit_reason", *CONCISE_FIELDS}
     assert set(s["rows"][0]) >= {"fiscal_year_end", "original_filing_date", "revenue"}

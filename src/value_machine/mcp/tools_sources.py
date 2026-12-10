@@ -12,13 +12,20 @@ sous licence de leur editeur ; elles ne sont servies que si l'operateur pose
 from __future__ import annotations
 
 import os
-from typing import Any
+from typing import Annotated, Any
 
 from mcp.server import MCPServer
+from pydantic import Field
 
 from value_machine.mcp.errors import envelope, to_tool_error, tool_errors
+from value_machine.mcp.params import (
+    Page,
+    ResponseFormat,
+    Ticker,
+    page_number,
+    read_only,
+)
 from value_machine.mcp.params import invalid as _invalid
-from value_machine.mcp.params import page_number
 from value_machine.mcp.params import response_format as _response_format
 from value_machine.mcp.serialize import compact_json, fit, to_jsonable
 from value_machine.providers.fred import service as fred
@@ -96,11 +103,17 @@ def _drop_licensed_series(snapshot: dict[str, Any]) -> dict[str, Any]:
 def register_sources(server: MCPServer) -> None:
     """Outils sources : vm_filings, vm_insiders, vm_holdings_13f, vm_macro."""
 
-    @server.tool()
+    @server.tool(**read_only("Recent SEC filings"))
     @tool_errors
     @compact_json
-    async def vm_filings(ticker: str, forms: list[str] | None = None, months: float = 12,
-                         response_format: str = "concise", page: int = 1) -> dict[str, Any]:
+    async def vm_filings(
+            ticker: Ticker,
+            forms: Annotated[list[str] | None, Field(
+                description='Exact SEC form names, e.g. ["10-K", "8-K"]. Default: all.')] = None,
+            months: Annotated[float, Field(description="Months back from today, 1 to 60.")] = 12,
+            response_format: ResponseFormat = "concise",
+            page: Page = 1,
+    ) -> dict[str, Any]:
         """Recent SEC filings of one issuer (newest first, 40 per page), with 8-K item codes
         and document URLs. forms: exact SEC form strings, e.g. ["10-K", "8-K"] (all if omitted).
         months: 1..60. concise drops descriptions; detailed keeps them. page: >= 1,
@@ -113,11 +126,17 @@ def register_sources(server: MCPServer) -> None:
         return fit(to_jsonable(await service.filings(
             ticker, forms, m, limit=FILINGS_LIMIT, response_format=fmt, page=p)), hint=HINT_FILINGS)
 
-    @server.tool()
+    @server.tool(**read_only("Insider transactions (Form 4)"))
     @tool_errors
     @compact_json
-    async def vm_insiders(ticker: str, months: float = 12, open_market_only: bool = False,
-                          response_format: str = "concise", page: int = 1) -> dict[str, Any]:
+    async def vm_insiders(
+            ticker: Ticker,
+            months: Annotated[float, Field(description="Months back from today, 1 to 24.")] = 12,
+            open_market_only: Annotated[bool, Field(
+                description="Show only open-market buys and sells; the summary still covers every row read.")] = False,
+            response_format: ResponseFormat = "concise",
+            page: Page = 1,
+    ) -> dict[str, Any]:
         """Form 4 insider transactions of one issuer, as filed, with a summary computed over
         every row read (open-market buys and sells, distinct buyers, dollar totals).
         months: 1..24. open_market_only filters the rows shown, not the summary.
@@ -140,11 +159,16 @@ def register_sources(server: MCPServer) -> None:
             ticker, months=m, open_market_only=open_market_only, response_format=fmt, page=p)),
             hint=HINT_INSIDERS)
 
-    @server.tool()
+    @server.tool(**read_only("Manager holdings (13F)"))
     @tool_errors
     @compact_json
-    async def vm_holdings_13f(cik: str, quarters: int = 2, min_value_usd: float = 0,
-                              response_format: str = "concise") -> dict[str, Any]:
+    async def vm_holdings_13f(
+            cik: Annotated[str, Field(
+                description="SEC CIK of the manager, not a ticker, e.g. 1067983 (Berkshire Hathaway).")],
+            quarters: Annotated[int, Field(description="Number of quarters, 1 to 8.")] = 2,
+            min_value_usd: Annotated[float, Field(description="Hide positions below this value in USD.")] = 0,
+            response_format: ResponseFormat = "concise",
+    ) -> dict[str, Any]:
         """Holdings reported on Form 13F-HR by one institutional manager (by its CIK, e.g.
         1067983), one row per security, and what changed versus the prior quarter.
         quarters: 1..8. min_value_usd >= 0 filters the rows shown, including the lists of changes
@@ -163,10 +187,13 @@ def register_sources(server: MCPServer) -> None:
             cik, quarters=q, min_value_usd=min_value_usd, response_format=fmt)),
             hint=HINT_HOLDINGS)
 
-    @server.tool()
+    @server.tool(**read_only("Macro dashboard (FRED)"))
     @tool_errors
     @compact_json
-    async def vm_macro(groups: list[str] | None = None) -> dict[str, Any]:
+    async def vm_macro(
+            groups: Annotated[list[str] | None, Field(
+                description="Any of rates, inflation, employment. Default: all three.")] = None,
+    ) -> dict[str, Any]:
         """FRED macro dashboard: for each series, latest level, changes over 1w/1m/3m/1y with
         the dates actually compared, and its percentile over 5 years. groups: any of
         rates, inflation, employment; groups empty or omitted = the three public groups

@@ -73,6 +73,24 @@ instead of only quoting it. The same call with `as_of: "2019-01-01"` stops at fi
 | `vm_passages` | Text of one 10-K section (Business, Risk Factors, MD&A) or of the next DEF 14A proxy, in pages. |
 | `vm_check_quote` | Checks that a quote appears verbatim in a filing section (at least 40 characters and 6 words). |
 
+All tools are read-only and say so to the client. Their parameters:
+
+| Tool | Required | Optional (default) |
+| --- | --- | --- |
+| `vm_version`, `vm_selftest` | none | none |
+| `vm_company` | `ticker` | none |
+| `vm_financials` | `ticker` | `years` 3 to 15 (10), `as_of` (today), `response_format` (`concise`), `sections` (all blocks) |
+| `vm_valuation` | `ticker` | `as_of` (today), `market_cap` or `price` in USD (Alpaca price) |
+| `vm_filings` | `ticker` | `forms` (all), `months` 1 to 60 (12), `response_format` (`concise`), `page` (1) |
+| `vm_insiders` | `ticker` | `months` 1 to 24 (12), `open_market_only` (false), `response_format` (`concise`), `page` (1) |
+| `vm_holdings_13f` | `cik` of the manager | `quarters` 1 to 8 (2), `min_value_usd` (0), `response_format` (`concise`) |
+| `vm_macro` | none | `groups` among `rates`, `inflation`, `employment` (all three) |
+| `vm_passages` | `ticker`, `section`: `1`, `1A`, `7` or `proxy` | `page` (1), `as_of` (today) |
+| `vm_check_quote` | `ticker`, `section`, `quote` | `as_of` (today) |
+
+Where to start: `vm_financials` for the business, `vm_valuation` for the price, then `vm_passages` and
+`vm_check_quote` to back a conclusion with the filing's own words.
+
 ### `vm_financials`
 
 Nothing filed after `as_of` is read. Besides the yearly rows (income statement, balance sheet,
@@ -108,6 +126,8 @@ Each year also says how its figures were read:
 | `revenue_doubtful` | `true` when the revenue shown is not confirmed and the same filing publishes another total. |
 | `debt_method` | How debt was built; `borrowings_only_by_dimension` means debt is tagged only by segment or entity, so it is `null`. |
 | `excess_cash_reason` | Why `excess_cash` is `null`: `unclassified_securities` or `not_reported`. |
+| `securities_method` | Where current securities come from: `tagged`, `cash_and_short_term`, `none_reported_instance`, `balance_structure` (a line of the filing's own current assets sum), `balance_structure_zero` (every nonzero line of that sum is recognized as something else), or `null` (unknown). `detailed` adds `securities_lines`, the lines read. |
+| `securities_note` | `possibly_in_other_lines` on a `balance_structure_zero` when a line such as "prepaid and other current assets" is not empty and the filing holds placements of at least 3 % of current assets (the zero is kept and doubtful), otherwise `null`. |
 
 `history_gaps` lists the places where fiscal years are missing or the year end moved (warning
 `fiscal_year_gap`).
@@ -185,7 +205,7 @@ Run from PyPI (the server speaks MCP over stdio; an MCP client starts it for you
 uvx margin-of-safety-mcp
 ```
 
-To pin a release: `uvx margin-of-safety-mcp@0.1.14`. From the latest commit on GitHub instead:
+To pin a release: `uvx margin-of-safety-mcp@0.1.16`. From the latest commit on GitHub instead:
 `uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp`.
 
 First start: `uvx` downloads and installs the package, which can take longer than the time
@@ -322,6 +342,12 @@ The codes you are most likely to meet:
   result is `null` with `mixed_revenue_definitions`.
 - Debt tagged only by segment or entity (e.g. GM, Berkshire Hathaway) is `null`, so the EPV equity
   and the margin of safety are `null` too.
+- Excess cash is `null` when a line of current assets is doubtful (term deposits, "restricted"
+  investments, an unrecognized name) or when the balance sheet has no current assets total (banks).
+  Lines are recognized by the tag the company chose: securities inside "other current assets" are not seen
+  (a zero then carries `securities_note: possibly_in_other_lines` when the filing holds large placements, Caterpillar and
+  NextEra among them; a missing note proves nothing),
+  and `none_reported_instance` can miss a deposit under an unusual tag.
 - A 13F is up to about 4.5 months old when filed; Form 4 and 13F rows are shown as filed.
 - Banks, insurers and real estate (SIC 6000-6799) are outside the valuation model: figures
   are returned with `warnings: ["financial_sector_out_of_model"]` in `vm_financials` and
@@ -362,7 +388,8 @@ uv run margin-of-safety-mcp --version
 uv run --no-sync pytest
 ```
 
-Other files: `CHANGELOG.md` (versions), `NOTICE` (data sources and their terms),
+Other files: `CHANGELOG.md` (versions), `docs/mcp-manual-checks.md` (checks and stress test to run in a
+real client), `NOTICE` (data sources and their terms),
 `server.json` (MCP registry entry), `.mcp.json.example` (project-level Claude Code setup).
 
 ## License

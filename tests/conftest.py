@@ -6,6 +6,11 @@ import socket
 import pytest
 
 
+async def no_structure(cik, accession):
+    """Structure du bilan absente (0.1.15) : aucun test hors reseau ne la telecharge."""
+    return None
+
+
 @pytest.fixture(autouse=True)
 def _no_disk_http_cache(monkeypatch, tmp_path):
     monkeypatch.setenv("VALUE_MACHINE_DISK_CACHE", "0")
@@ -60,7 +65,12 @@ def googl_offline(monkeypatch):
     import json
 
     from value_machine import pipeline
-    from value_machine.providers.sec_edgar import history, instance, service
+    from value_machine.providers.sec_edgar import (
+        calculation,
+        history,
+        instance,
+        service,
+    )
     from value_machine.quant import parser_xbrl as px
 
     monkeypatch.setenv("SEC_USER_AGENT", "ValueMachineTests research (tests@value-machine.invalid)")
@@ -90,6 +100,7 @@ def googl_offline(monkeypatch):
     monkeypatch.setattr(pipeline, "company_facts", facts)
     monkeypatch.setattr(history, "filing_history", hist)
     monkeypatch.setattr(instance, "fetch_instance", no_instance)
+    monkeypatch.setattr(calculation, "fetch_calculation", no_structure)
     return seen
 
 
@@ -105,7 +116,12 @@ def issuer_offline(monkeypatch):
     import json
 
     from value_machine import pipeline
-    from value_machine.providers.sec_edgar import history, instance, service
+    from value_machine.providers.sec_edgar import (
+        calculation,
+        history,
+        instance,
+        service,
+    )
     from value_machine.quant import parser_xbrl as px
 
     monkeypatch.setenv("SEC_USER_AGENT", "ValueMachineTests research (tests@value-machine.invalid)")
@@ -140,6 +156,7 @@ def issuer_offline(monkeypatch):
         monkeypatch.setattr(pipeline, "company_facts", facts)
         monkeypatch.setattr(history, "filing_history", hist)
         monkeypatch.setattr(instance, "fetch_instance", no_instance)
+        monkeypatch.setattr(calculation, "fetch_calculation", no_structure)
         return meta
 
     return install

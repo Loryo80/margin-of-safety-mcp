@@ -135,6 +135,12 @@ class FinancialYear:
     # None si excess_cash connu ; "unclassified_securities" (tresorerie connue, un fait de titres bloque la
     # preuve d'absence) ; sinon "not_reported" (0.1.13)
     excess_cash_reason: str | None = None
+    # voie des titres courants (0.1.15, S7) : "tagged" | "cash_and_short_term" | "none_reported_instance" |
+    # "balance_structure" | "balance_structure_zero" ; None = inconnus
+    securities_method: str | None = None
+    securities_lines: tuple[tuple[str, float], ...] = ()   # lignes du bilan lues (nom qualifie, valeur)
+    securities_note: str | None = None      # "possibly_in_other_lines" sur un zero de la structure (0.1.16, S18)
+    structure_unknown: str | None = None    # cause d'un echec de la structure (mesure S8 ; non affichee)
     # CA de contrats garde sans preuve alors que le meme depot publie un autre total (0.1.13)
     revenue_doubtful: bool = False
 
@@ -344,8 +350,11 @@ def build_financials(
         values["tax_rate_normalized"] = tax_rate
         values["nopat"] = nz.nopat(values["ebit"], tax_rate)
         values["excess_cash"] = nz.excess_cash(values["cash"], values["short_term_securities"])
+        securities_method = "tagged" if values["short_term_securities"] is not None else None
         if values["excess_cash"] is None:
             values["excess_cash"] = values["cash_and_short_term"]
+            if securities_method is None and values["excess_cash"] is not None:
+                securities_method = "cash_and_short_term"
         cash_method = "tagged" if proven_tags and values["cash"] is not None else None
         excess_cash_reason = None if values["excess_cash"] is not None else "not_reported"
         values["debt"] = debts[end].value
@@ -370,6 +379,6 @@ def build_financials(
                                  depreciation_method=depreciation_method, sga_method=sga_method,
                                  receivables_method=receivables_method,
                                  revenue_method=revenue_methods.get(end), cash_method=cash_method,
-                                 excess_cash_reason=excess_cash_reason,
+                                 excess_cash_reason=excess_cash_reason, securities_method=securities_method,
                                  revenue_doubtful=end in doubtful))
     return rows

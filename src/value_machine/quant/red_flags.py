@@ -145,11 +145,14 @@ def rd_intensive(rows: Sequence[f10.FinancialYear]) -> Flag:
 
 
 def ebit_discontinuity(rows: Sequence[f10.FinancialYear]) -> Flag:
-    """REGISTER : EBIT <= 0 OU inconnu leve le drapeau (pas de statut unknown)."""
+    """REGISTER F1.8 : EBIT <= 0 OU inconnu leve le drapeau ; amendement 0.1.20 (S28.3) : ``unknown`` seulement
+    quand AUCUN exercice n'a un EBIT connu."""
     c = gm.ebit_continuity(rows)
     bad = c.negative_or_zero + c.missing
-    return Flag("ebit_discontinuity", "raised" if bad else "clear", float(bad), 0.0,
-                f"{c.positive} positive, {c.negative_or_zero} <= 0, {c.missing} unknown")
+    detail = f"{c.positive} positive, {c.negative_or_zero} <= 0, {c.missing} unknown"
+    if c.positive + c.negative_or_zero == 0:
+        return Flag("ebit_discontinuity", "unknown", None, 0.0, detail)
+    return Flag("ebit_discontinuity", "raised" if bad else "clear", float(bad), 0.0, detail)
 
 
 def low_current_ratio(rows: Sequence[f10.FinancialYear]) -> Flag:

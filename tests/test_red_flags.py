@@ -139,6 +139,12 @@ def test_ebit_discontinuity_raises_on_unknown_years_too():
     assert rf.ebit_discontinuity([row(2023, ebit=1), row(2024)]).status == "raised"
 
 
+def test_ebit_discontinuity_unknown_when_no_year_is_known():       # REGISTER 0.1.20, S28.3 (Nike)
+    flag = rf.ebit_discontinuity([row(2023), row(2024)])
+    assert flag.status == "unknown" and flag.value is None and "2 unknown" in flag.detail
+    assert rf.ebit_discontinuity([row(2023, ebit=-1), row(2024)]).status == "raised"       # une annee connue : regle gelee
+
+
 @pytest.mark.parametrize("ca,cl,status", [(200, 100, "clear"), (199, 100, "raised"), (1, 0, "unknown"),
                                           (None, 1, "unknown")])
 def test_low_current_ratio(ca, cl, status):
@@ -193,8 +199,8 @@ def test_8k_window_bounds_are_inclusive():
 
 def test_report_unknown_is_never_clear():
     rep = rf.red_flags([row(2024)])
-    assert "ebit_discontinuity" in rep.raised
-    assert {"net_dilution", "debt_payback", "capex_surge", "rd_intensive", "low_current_ratio",
+    assert "ebit_discontinuity" not in rep.raised                      # S28.3 : aucune annee connue -> unknown
+    assert {"ebit_discontinuity", "net_dilution", "debt_payback", "capex_surge", "rd_intensive", "low_current_ratio",
             "debt_exceeds_ncav", "auditor_change", "non_reliance", "operating_lease_commitments"} == set(rep.unknown)
 
 

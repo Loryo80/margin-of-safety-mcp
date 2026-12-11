@@ -5,6 +5,23 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.20] - 2026-12-11
+
+**Two defects found by trying 0.1.19 in Claude Desktop.** Nothing else changes.
+
+### Added
+- Warning `cover_shares_gap` in `vm_valuation`, in both price modes (with `price` and with Alpaca prices; Alpaca mode used to read no
+  cover page at all): the cover-page share count is 10% or more above the last 10-K's diluted count (below the 1.2 refusal with `price`; no upper limit with Alpaca prices, where the 10-K count is split-adjusted first). The
+  market cap is kept; it may be too low (Intel: 4.53 billion shares in the 10-K, 5.315 billion on the cover, market cap
+  241 billion dollars instead of about 283). `cover_shares` and `cover_shares_filed` are now shown in Alpaca mode too.
+
+### Fixed
+- `ebit_discontinuity` is `unknown` (not `raised`) when no fiscal year has a known EBIT (Nike: 10 unknown years). One known year
+  keeps the old rule: a missing or non-positive EBIT raises the flag.
+
+### Known limits
+- A cover count smaller than the 10-K's (buybacks) is not flagged. Banks and insurers still show the out-of-model warning only.
+
 ## [0.1.19] - 2026-12-11
 
 **No gap is silent any more, and four fixes to `capex`.** Everything below only adds fields or corrects a `capex` the

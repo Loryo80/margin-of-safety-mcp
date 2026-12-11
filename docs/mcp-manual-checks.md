@@ -76,6 +76,7 @@ To measure an improvement, run the same requests on the previous version first a
 | [ ] | `vm_financials` for V, then INTU (0.1.18) | `debt` still `null` for 2017-2018 (V) and 2017 (INTU), `debt_reason` `unclassified_borrowings` | | |
 | [ ] | `vm_financials` for HELE, 10 years (0.1.19) | `capex` known for all 10 years (about 39.2 million in 2026), `capex_reason` null | | |
 | [ ] | `vm_financials` for MSFT, `quarterly` (0.1.19) | `fcf` and `sbc` per quarter and in `ttm`; `vm_valuation` MSFT `graham.net_cash_excl_finance_leases` about +36.5 billion | | |
+| [ ] | `vm_valuation` INTC without price and `vm_financials` NKE (0.1.20) | INTC: warning `cover_shares_gap`, market cap unchanged, `cover_shares` shown; NKE: `ebit_discontinuity` `unknown` | | |
 | [ ] | `vm_financials` for PDD (0.1.17) | 2024: share count `null`, reason `shares_scale_suspect` (one proof only) | | |
 
 ## Notes

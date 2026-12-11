@@ -480,3 +480,122 @@ async def test_price_mode_shares_filed_unknown_is_unchecked(bars, monkeypatch):
 def test_split_constants_frozen():
     assert pipeline.SPLIT_SINCE_LAST_10K == "split_since_last_10k"
     assert pipeline.SPLIT_UNCHECKED == "split_unchecked"
+
+
+# ------------------------------------------------------------------ ecart de page de garde (0.1.20, S28)
+
+def test_cover_gap_ratio_frozen():
+    assert pipeline.COVER_GAP_RATIO == 1.10 and pipeline.COVER_SHARES_GAP == "cover_shares_gap"
+
+
+async def test_valuation_user_price_cover_gap_warns(bars, monkeypatch):
+    s = await _with_dei(monkeypatch, lambda s: [_dei(s * 1.15, date(2025, 4, 25))])
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.market_cap == pytest.approx(170.0 * s) and r.market_cap_reason is None     # jamais annulee
+    assert "cover_shares_gap" in r.warnings
+
+
+@pytest.mark.parametrize("factor,warns", [(1.10, True), (1.099, False), (1.0, False), (0.85, False)])
+async def test_valuation_user_price_cover_gap_boundary(bars, monkeypatch, factor, warns):
+    await _with_dei(monkeypatch, lambda s: [_dei(s * factor, date(2025, 4, 25))])
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.market_cap is not None and ("cover_shares_gap" in r.warnings) is warns
+
+
+async def test_valuation_user_price_refusal_has_no_gap_warning(bars, monkeypatch):
+    await _with_dei(monkeypatch, lambda s: [_dei(s * 1.2, date(2025, 4, 25))])
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.market_cap is None and r.market_cap_reason == "possible_split_use_market_cap"
+    assert "cover_shares_gap" not in r.warnings
+
+
+async def test_cover_gap_ignores_a_stale_cover(bars, monkeypatch):
+    k = await _tenk_filed()
+    await _with_dei(monkeypatch, lambda s: [_dei(s * 1.15, k - timedelta(days=1))])
+    r = await pipeline.valuation_report("GOOGL", as_of=k + timedelta(days=30), price=170.0)
+    assert r.market_cap_reason == "stale_shares" and "cover_shares_gap" not in r.warnings
+
+
+# ------------------------------------------------------------------ meme controle en mode Alpaca (0.1.20, S28.2)
+
+async def test_alpaca_mode_cover_gap_warns(bars, monkeypatch):
+    s = await _with_dei(monkeypatch, lambda s: [_dei(s * 1.173, date(2025, 4, 25))])      # cas Intel
+    r = await pipeline.valuation_report("GOOGL", as_of=T)
+    assert r.market_cap_source == "alpaca" and r.market_cap == pytest.approx(100.0 * s)    # valeur inchangee
+    assert r.cover_shares == pytest.approx(s * 1.173) and r.cover_shares_filed == date(2025, 4, 25)
+    assert "cover_shares_gap" in r.warnings
+
+
+async def test_alpaca_mode_small_gap_is_silent_but_cover_is_shown(bars, monkeypatch):
+    await _with_dei(monkeypatch, lambda s: [_dei(s * 1.02, date(2025, 4, 25))])
+    r = await pipeline.valuation_report("GOOGL", as_of=T)
+    assert r.cover_shares is not None and "cover_shares_gap" not in r.warnings
+
+
+async def test_alpaca_mode_without_usable_cover_has_no_warning(bars):
+    r = await pipeline.valuation_report("GOOGL", as_of=T)           # GOOGL : une valeur par classe, pas de page de garde
+    assert r.market_cap_source == "alpaca" and r.market_cap is not None
+    assert r.cover_shares is None and r.warnings == ()
+
+
+async def test_alpaca_mode_cover_read_error_never_fails(bars, monkeypatch):
+    def boom(*a, **k):
+        raise px.XbrlError("boom")
+    monkeypatch.setattr(px, "latest_cover_shares", boom)
+    r = await pipeline.valuation_report("GOOGL", as_of=T)
+    assert r.market_cap is not None and r.cover_shares is None and "cover_shares_gap" not in r.warnings
+
+
+async def test_alpaca_mode_stale_cover_gives_no_warning_and_keeps_the_value(bars, monkeypatch):
+    k = await _tenk_filed()
+    await _with_dei(monkeypatch, lambda s: [_dei(s * 1.15, k - timedelta(days=1))])
+    r = await pipeline.valuation_report("GOOGL", as_of=k + timedelta(days=30))
+    assert r.market_cap is not None and r.market_cap_reason is None and "cover_shares_gap" not in r.warnings
+
+
+# ------------------------------------------------------------------ corrections de la revue finale 0.1.20
+
+async def test_alpaca_mode_no_gap_warning_after_a_split_since_the_10k(bars, monkeypatch):
+    k = await _tenk_filed()
+    s = await _with_dei(monkeypatch, lambda s: [_dei(s * 4.0, k + timedelta(days=30))])     # page de garde deja apres le split 4:1
+    bars([pit.Bar(k - timedelta(days=3), 100.0), pit.Bar(k + timedelta(days=10), 25.0, split_ratio=4.0),
+          pit.Bar(k + timedelta(days=60), 25.0)])
+    r = await pipeline.valuation_report("GOOGL", as_of=k + timedelta(days=60))
+    assert r.split_factor == 4.0 and r.market_cap == pytest.approx(25.0 * s * 4.0)
+    assert "cover_shares_gap" not in r.warnings
+
+
+@pytest.mark.parametrize("factor", [1.2, 1.5, 4.0])
+async def test_alpaca_mode_has_no_upper_limit_for_the_gap_warning(bars, monkeypatch, factor):
+    s = await _with_dei(monkeypatch, lambda s: [_dei(s * factor, date(2025, 4, 25))])
+    r = await pipeline.valuation_report("GOOGL", as_of=T)
+    assert r.market_cap == pytest.approx(100.0 * s) and "cover_shares_gap" in r.warnings
+
+
+async def test_alpaca_mode_cover_read_edgar_error_never_fails(bars, monkeypatch):
+    from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
+
+    real = pipeline.company_facts
+    calls = {"n": 0}
+
+    async def flaky(cik):
+        calls["n"] += 1
+        if calls["n"] > 1 and getattr(flaky, "armed", False):
+            raise EdgarError(next(iter(ErrorCode)), "down")
+        return await real(cik)
+    await pipeline.company_report("GOOGL", as_of=T)                  # chauffe le cache
+    flaky.armed = False
+    monkeypatch.setattr(pipeline, "company_facts", flaky)
+    monkeypatch.setattr(pipeline, "company_report", _wrap_report_then_arm(flaky))
+    r = await pipeline.valuation_report("GOOGL", as_of=T)
+    assert r.market_cap is not None and r.cover_shares is None and "cover_shares_gap" not in r.warnings
+
+
+def _wrap_report_then_arm(flaky):
+    real_report = pipeline.company_report
+
+    async def wrapped(*a, **k):
+        out = await real_report(*a, **k)
+        flaky.armed = True                                           # la lecture suivante des faits echoue
+        return out
+    return wrapped

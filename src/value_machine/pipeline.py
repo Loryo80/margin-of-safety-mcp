@@ -551,6 +551,23 @@ SPLIT_GUARD_RATIO = 1.2
 # ET au plus COVER_MAX_AGE_DAYS avant T. companyfacts perd les faits par classe : le dernier
 # fait sans dimension peut dater de plusieurs annees (UPS 2010 contre un 10-K de 2026).
 COVER_MAX_AGE_DAYS = 120
+# REGISTER 0.1.20, S28.1 : page de garde >= 1,10 x les actions du 10-K (et sous le refus de 1,2) -> avertissement,
+# la capitalisation reste calculee.
+COVER_GAP_RATIO = 1.10
+COVER_SHARES_GAP = "cover_shares_gap"
+
+
+def _cover_is_fresh(cover: px.Fact, last_10k_filed: date, t: date) -> bool:
+    """Page de garde deposee au plus tot le jour du 10-K du dernier exercice et au plus ``COVER_MAX_AGE_DAYS`` avant T."""
+    return not (cover.filed < last_10k_filed or cover.filed < t - timedelta(days=COVER_MAX_AGE_DAYS))
+
+
+def cover_gap(cover: px.Fact | None, report_shares: float | None, *, last_10k_filed: date, t: date) -> bool:
+    """REGISTER 0.1.20, S28.1 : page de garde utilisable et ``cover / actions du 10-K >= COVER_GAP_RATIO``
+    (page de garde plus grande seulement). Ne decide pas du refus."""
+    if cover is None or report_shares is None or report_shares <= 0 or cover.value <= 0:
+        return False
+    return _cover_is_fresh(cover, last_10k_filed, t) and cover.value / report_shares >= COVER_GAP_RATIO
 
 
 def check_user_value(market_cap: float | None, price: float | None) -> None:
@@ -600,7 +617,7 @@ def market_cap_from_price(price: float, cover: px.Fact | None, report_shares: fl
         return price * report_shares, SHARE_COUNT_UNCHECKED
     if cover.value <= 0:
         return None, "missing_shares"
-    if cover.filed < last_10k_filed or cover.filed < t - timedelta(days=COVER_MAX_AGE_DAYS):
+    if not _cover_is_fresh(cover, last_10k_filed, t):
         return None, "stale_shares"
     if max(cover.value, report_shares) / min(cover.value, report_shares) >= SPLIT_GUARD_RATIO:
         return None, "possible_split_use_market_cap"
@@ -710,6 +727,8 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
                 cap = pit.MarketCap(None, split_factor=factor, reason=SPLIT_SINCE_LAST_10K)
             else:
                 cap = pit.MarketCap(value, split_factor=factor, reason=cap.reason)
+            if cap.value is not None and cover_gap(cover, shares, last_10k_filed=last.original_filing_date, t=t):
+                calc_warnings = (*calc_warnings, COVER_SHARES_GAP)
     elif shares is not None and shares_filed is not None:
         try:
             bars = await alpaca.fetch_bars(company.ticker, shares_filed - timedelta(days=10), t)
@@ -721,6 +740,19 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
             cap = pit.market_cap_at(bars, t, shares, shares_filed)
             bar = pit.bar_at(bars, t)
             source = "alpaca"
+            if cap.value is not None:
+                # REGISTER 0.1.20, S28.2 : meme controle de la page de garde, en lecture seule ; une erreur ne fait
+                # jamais echouer le mode Alpaca (valeur par classe, fichier illisible : pas de page de garde).
+                try:
+                    cover = px.latest_cover_shares(await company_facts(company.cik_padded), as_of=t)
+                except (px.XbrlError, EdgarError) as exc:
+                    log.warning("cover read skipped for %s: %s", company.ticker, type(exc).__name__)
+                    cover = None
+                cover_shares = cover.value if cover is not None else None
+                cover_shares_filed = cover.filed if cover is not None else None
+                # la capitalisation Alpaca est sur la base de split de T : comparer a la meme base
+                if cover_gap(cover, shares * (cap.split_factor or 1.0), last_10k_filed=last.original_filing_date, t=t):
+                    calc_warnings = (*calc_warnings, COVER_SHARES_GAP)
     # REGISTER 0.1.17, S19.3 : une capitalisation calculee sous 1 M$ pour un emetteur a plus de 1 M$ de CA
     # est une echelle fausse (actions ou cours) ; seul un market_cap donne par l'utilisateur passe tel quel.
     cap = guard_implausible_cap(name_suspect_shares(cap, sh), source, last["revenue"])

@@ -791,7 +791,7 @@ def register_numbers(server: MCPServer) -> None:
         warnings, in this order: "financial_sector_out_of_model" for SIC 6000-6799 (epv is then
         null with that reason, since operating income of banks and insurers includes interest,
         so margin_of_safety is null too); "share_count_unchecked" then "split_unchecked" (both
-        above); "capex_surge" when the latest fiscal year's CapEx/revenue is well above its median
+        above); "cover_shares_gap" (the cover page of the latest 10-K or 10-Q, filed after the last 10-K and within 120 days, counts 10% or more shares than the last 10-K's diluted count (split-adjusted in Alpaca mode): the market cap is kept but may be too low, check it; with price it applies below the 1.2 refusal, with Alpaca prices there is no upper limit; a smaller cover count is not flagged; cover_shares and cover_shares_filed show it); "capex_surge" when the latest fiscal year's CapEx/revenue is well above its median
         (owner earnings then count much less CapEx as maintenance than was spent); the listing
         warning above; "mixed_revenue_definitions" when the fiscal years read, including the earlier
         ones behind the CapEx median, include both a corrected and a doubtful revenue (epv or oe0

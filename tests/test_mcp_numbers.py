@@ -1125,3 +1125,41 @@ async def test_valuation_graham_block_has_net_cash_without_finance_leases(issuer
     assert g["net_cash_excl_finance_leases_reason"] is None
     assert g["net_cash"] == pytest.approx(-30_045e6, abs=2e6)
     assert g["net_cash_excl_finance_leases"] == pytest.approx(36_549e6, abs=2e6)
+
+
+# ------------------------------------------------------------------ ecart de page de garde (0.1.20, S28)
+
+async def test_valuation_docstring_names_the_cover_gap_warning(googl_offline):
+    from mcp import Client
+
+    from value_machine.mcp.server import build_server
+    async with Client(build_server()) as c:
+        doc = next(t.description for t in (await c.list_tools()).tools if t.name == "vm_valuation")
+    assert "cover_shares_gap" in doc and len(doc) <= 16_384
+    assert doc.index("split_unchecked") < doc.index("cover_shares_gap") < doc.index("capex_surge")
+
+
+async def test_valuation_payload_carries_the_cover_gap_warning(googl_offline, dgs10, monkeypatch):
+    import dataclasses
+    from datetime import timedelta
+
+    from value_machine import pipeline
+    from value_machine.providers.prices import alpaca, pit
+    from value_machine.quant import parser_xbrl as px
+
+    async def bars(symbol, start, end):
+        return [pit.Bar(date(2025, 6, 27), 175.0)]
+    monkeypatch.setattr(alpaca, "fetch_bars", bars)
+    base = await pipeline.company_facts("0001652044")
+    s = (await pipeline.company_report("GOOGL", as_of=date(2025, 6, 30))).rows[-1].shares.value
+    cover = px.Fact(tag="EntityCommonStockSharesOutstanding", unit="shares", value=s * 1.173, start=None,
+                    end=date(2025, 4, 20), filed=date(2025, 4, 25), form="10-Q", accession="acc-cover",
+                    fiscal_year=None, fiscal_period=None)
+    cf = dataclasses.replace(base, facts={**base.facts, ("dei", "EntityCommonStockSharesOutstanding"): {"shares": (cover,)}})
+
+    async def patched(cik):
+        return cf
+    monkeypatch.setattr(pipeline, "company_facts", patched)
+    out = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30"})).structured_content
+    assert "cover_shares_gap" in out["warnings"] and out["market_cap"] is not None
+    assert out["cover_shares"] == pytest.approx(s * 1.173)

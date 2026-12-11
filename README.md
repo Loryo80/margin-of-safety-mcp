@@ -214,7 +214,7 @@ Run from PyPI (the server speaks MCP over stdio; an MCP client starts it for you
 uvx margin-of-safety-mcp
 ```
 
-To pin a release: `uvx margin-of-safety-mcp@0.1.19`. From the latest commit on GitHub instead:
+To pin a release: `uvx margin-of-safety-mcp@0.1.20`. From the latest commit on GitHub instead:
 `uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp`.
 
 First start: `uvx` downloads and installs the package, which can take longer than the time
@@ -380,6 +380,7 @@ The codes you are most likely to meet:
     when its prices do not cover the period. The market cap is then still computed, with the
     warning `split_unchecked`: check for a split yourself.
   - `split_factor` 1.0 means no split found by Alpaca, not that the share basis was verified.
+  - With `price` and with Alpaca prices, the cover-page share count is also compared with the last 10-K's: 10% or more above it adds the warning `cover_shares_gap`; the market cap is kept but may be too low (with `price`, a ratio of 1.2 or more is still refused; with Alpaca prices there is no upper limit, and the 10-K count is first split-adjusted). A cover count smaller than the 10-K's (buybacks) is not flagged.
 - Not seen, with `price` or with Alpaca prices; pass `market_cap` in these cases:
   - a split effective today when `as_of` is today (closed sessions only);
   - an ADS price when one ADS is several ordinary shares, or the reverse;

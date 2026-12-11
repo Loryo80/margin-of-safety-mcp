@@ -127,3 +127,24 @@ async def test_descriptions_name_the_0121_additions():
         assert word in tools["vm_financials"], word
     for word in ("sector_unknown", "assumptions", "inputs"):
         assert word in tools["vm_valuation"], word
+
+
+@pytest.mark.asyncio
+async def test_descriptions_name_the_0122_additions():
+    async with Client(build_server()) as c:
+        tools = {t.name: t.description for t in (await c.list_tools()).tools}
+    for word in ("non_operating_gap", "ttm_check"):
+        assert word in tools["vm_financials"], word
+    for word in ("cover_shares_basis", "sum_of_classes", "ttm_check", "ttm_differs_from_fiscal_year", "BRK-B"):
+        assert word in tools["vm_valuation"], word
+    # ordre documente : capex_surge, puis ttm_differs_from_fiscal_year, puis l'avertissement de cotation
+    doc = tools["vm_valuation"]
+    assert doc.index('"capex_surge"') < doc.index('"ttm_differs_from_fiscal_year"') < doc.index("the listing")
+
+
+@pytest.mark.asyncio
+async def test_valuation_description_says_what_a_non_confirming_sum_changes():
+    """Revue finale 0.1.22 : une somme qui ne confirme pas leve quand meme le refus stale_shares de la 0.1.20 ; un document illisible le garde."""
+    async with Client(build_server()) as c:
+        doc = next(t.description for t in (await c.list_tools()).tools if t.name == "vm_valuation")
+    assert "0.1.20 refused it" in doc and "over 20 s" in doc and "Up-C" in doc

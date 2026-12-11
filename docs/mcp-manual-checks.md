@@ -76,6 +76,7 @@ To measure an improvement, run the same requests on the previous version first a
 | [ ] | `vm_financials` for V, then INTU (0.1.18) | `debt` still `null` for 2017-2018 (V) and 2017 (INTU), `debt_reason` `unclassified_borrowings` | | |
 | [ ] | `vm_financials` for HELE, 10 years (0.1.19) | `capex` known for all 10 years (about 39.2 million in 2026), `capex_reason` null | | |
 | [ ] | `vm_financials` for MSFT, `quarterly` (0.1.19) | `fcf` and `sbc` per quarter and in `ttm`; `vm_valuation` MSFT `graham.net_cash_excl_finance_leases` about +36.5 billion | | |
+| [ ] | `vm_valuation` NKE and F with `price`, GOOGL without price, BRK-B, AMZN (0.1.22) | NKE, F, GOOGL: `cover_shares_basis` `sum_of_classes`, no `share_count_unchecked`; BRK-B: `missing_shares` as in 0.1.20 (no diluted count), no sum; AMZN: `ttm_check` present, `ttm_differs_from_fiscal_year` | | |
 | [ ] | `vm_financials` PEP, DELL, BA (debt), COST (`quarterly`), `vm_valuation` MSFT (0.1.21) | debt equals the printed balance sheet (PEP 49,182 million for FY2025); COST four quarters and a `ttm`; MSFT `assumptions` and `inputs` present | | |
 | [x] | `vm_valuation` INTC without price and `vm_financials` NKE (0.1.20) | INTC: warning `cover_shares_gap`, market cap unchanged, `cover_shares` shown; NKE: `ebit_discontinuity` `unknown` | 2026-12-11 | both as expected (Claude Code and Claude Desktop) |
 | [ ] | `vm_financials` for PDD (0.1.17) | 2024: share count `null`, reason `shares_scale_suspect` (one proof only) | | |

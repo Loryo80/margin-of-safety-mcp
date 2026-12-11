@@ -439,6 +439,43 @@ async def test_valuation_shows_its_assumptions_and_inputs(googl_offline, dgs10, 
     assert i["accession"] and i["debt_accession"]
 
 
+async def test_valuation_ttm_check_compares_the_ttm_with_the_fiscal_year(googl_offline, dgs10):
+    base = {"ticker": "GOOGL", "as_of": "2025-06-30"}
+    s = (await call("vm_valuation", {**base, "market_cap": 2.0e12})).structured_content
+    f = (await call("vm_financials", {**base, "years": 3})).structured_content
+    row, ttm = f["rows"][-1], f["quarterly"]["ttm"]
+    c = s["ttm_check"]
+    assert list(c) == ["fcf_ttm", "fcf_fiscal_year", "period_end", "differs", "reason"]
+    assert c["fcf_ttm"] == ttm["fcf"] and c["period_end"] == ttm["period_end"] == "2025-03-31"
+    assert c["fcf_fiscal_year"] == row["ocf"] - row["capex"]
+    assert (c["differs"], c["reason"]) == (False, None) and "ttm_differs_from_fiscal_year" not in s["warnings"]
+
+
+async def test_valuation_ttm_warning_comes_after_capex_surge(googl_offline, dgs10, monkeypatch):
+    from value_machine.mcp import tools_numbers as tn
+    monkeypatch.setattr(tn, "capex_warnings", lambda flags: ["capex_surge"])
+    monkeypatch.setattr(tn, "ttm_check_payload", lambda *a: {"differs": True})
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30", "market_cap": 2.0e12})).structured_content
+    assert s["warnings"] == ["capex_surge", "ttm_differs_from_fiscal_year"]
+
+
+async def test_valuation_shows_the_basis_of_the_cover_shares(googl_offline, dgs10, monkeypatch):
+    from value_machine.providers.prices import alpaca
+    from value_machine.quant import parser_xbrl as px
+
+    async def no_keys(*a, **k):
+        raise alpaca.PriceAuthError("no keys")
+    monkeypatch.setattr(alpaca, "fetch_bars", no_keys)
+    args = {"ticker": "GOOGL", "as_of": "2025-06-30", "price": 170.0}
+    s = (await call("vm_valuation", args)).structured_content
+    assert s["cover_shares_basis"] is None and s["cover_shares"] is None
+    fact = px.Fact("EntityCommonStockSharesOutstanding", "shares", s["shares"], None, date(2025, 4, 20), date(2025, 4, 25),
+                   "10-Q", "acc", None, None)
+    monkeypatch.setattr(px, "latest_cover_shares", lambda cf, as_of: fact)
+    s = (await call("vm_valuation", args)).structured_content
+    assert s["cover_shares_basis"] == "cover_page" and s["cover_shares"] == s["shares"]
+
+
 def test_financial_sic_range():
     from value_machine.mcp.tools_numbers import FINANCIAL_SIC
     assert FINANCIAL_SIC == range(6000, 6800)

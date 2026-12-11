@@ -34,6 +34,7 @@ from value_machine.quant import parser_xbrl as px
 from value_machine.quant import quarterly as qt
 from value_machine.quant import red_flags as rf
 from value_machine.quant import revenue as rv
+from value_machine.quant import share_check
 
 # Journal (stderr) : le serveur MCP masque toute valeur d'identifiant dans ses handlers.
 log = logging.getLogger("value_machine.pipeline")
@@ -570,6 +571,7 @@ class ValuationReport:
     shares_basis: str = "diluted_last_10k"
     cover_shares: float | None = None
     cover_shares_filed: date | None = None
+    cover_shares_basis: str | None = None          # S30.2 : cover_page ou sum_of_classes
     # Avertissements du calcul lui-meme (ex. share_count_unchecked) ; l'outil MCP y ajoute les siens.
     warnings: tuple[str, ...] = ()
 
@@ -586,33 +588,52 @@ SPLIT_UNCHECKED = "split_unchecked"
 SPLIT_CHECK_TIMEOUT_SECONDS = 20
 
 
-# Gardes du mode ``price`` (capitalisation = cours fourni x actions diluees du dernier 10-K).
-# Ecart : actions de la page de garde contre actions diluees moyennes du dernier 10-K. Un
-# rapport >= 1,2 dit que le nombre a bouge depuis ce 10-K (split, meme 6:5, 5:4 ou 4:3 ;
-# emission ou rachat massif ; ou valeur de garde fausse) ; la capitalisation n'est alors pas
-# calculee. REGISTER "Serveur MCP 0.1.2 - garde de split du mode price (1,2)".
-SPLIT_GUARD_RATIO = 1.2
-# Fraicheur : page de garde deposee au plus tot le jour du 10-K d'origine du dernier exercice
-# ET au plus COVER_MAX_AGE_DAYS avant T. companyfacts perd les faits par classe : le dernier
-# fait sans dimension peut dater de plusieurs annees (UPS 2010 contre un 10-K de 2026).
-COVER_MAX_AGE_DAYS = 120
-# REGISTER 0.1.20, S28.1 : page de garde >= 1,10 x les actions du 10-K (et sous le refus de 1,2) -> avertissement,
-# la capitalisation reste calculee.
-COVER_GAP_RATIO = 1.10
+# Gardes du mode ``price`` et controle de la page de garde du mode Alpaca : une seule definition, dans
+# ``quant/share_check`` (REGISTER 0.1.22, S30). Noms gardes ici pour les appelants existants.
+SPLIT_GUARD_RATIO = share_check.SPLIT_GUARD_RATIO
+COVER_MAX_AGE_DAYS = share_check.COVER_MAX_AGE_DAYS
+COVER_GAP_RATIO = share_check.COVER_GAP_RATIO
 COVER_SHARES_GAP = "cover_shares_gap"
+# Duree totale laissee a la lecture du document XBRL des classes (S30.9.2) ; au-dela : reponse de la 0.1.20.
+CLASS_READ_TIMEOUT_SECONDS = 20
 
 
-def _cover_is_fresh(cover: px.Fact, last_10k_filed: date, t: date) -> bool:
-    """Page de garde deposee au plus tot le jour du 10-K du dernier exercice et au plus ``COVER_MAX_AGE_DAYS`` avant T."""
-    return not (cover.filed < last_10k_filed or cover.filed < t - timedelta(days=COVER_MAX_AGE_DAYS))
+async def read_class_sum(ticker: str, cik: int, accession: str) -> share_check.ClassSum | None:
+    """Somme des classes du document XBRL du depot ``accession`` (S30.1), ou ``None``. Toute erreur ou lenteur
+    donne ``None`` (journal : ticker et type, sans message) : jamais un echec de l'outil (S30.9.2)."""
+    try:
+        facts = await asyncio.wait_for(instance.fetch_instance(cik, accession), timeout=CLASS_READ_TIMEOUT_SECONDS)
+    except Exception as exc:  # noqa: BLE001 - la lecture du document ne fait jamais echouer l'outil
+        log.warning("class sum skipped for %s: %s", ticker, type(exc).__name__)
+        return None
+    return share_check.sum_of_classes(facts) if facts else None
 
 
-def cover_gap(cover: px.Fact | None, report_shares: float | None, *, last_10k_filed: date, t: date) -> bool:
-    """REGISTER 0.1.20, S28.1 : page de garde utilisable et ``cover / actions du 10-K >= COVER_GAP_RATIO``
-    (page de garde plus grande seulement). Ne decide pas du refus."""
-    if cover is None or report_shares is None or report_shares <= 0 or cover.value <= 0:
-        return False
-    return _cover_is_fresh(cover, last_10k_filed, t) and cover.value / report_shares >= COVER_GAP_RATIO
+async def read_share_check(company: CompanyReport, t: date, report_shares: float | None, *,
+                           strict: bool) -> share_check.ShareCheck:
+    """Un seul controle du nombre d'actions pour les modes ``price`` (``strict`` : une erreur de lecture des faits
+    autre qu'un conflit remonte, comme en 0.1.20) et Alpaca (jamais d'echec). Page de garde simple lue dans
+    companyfacts ; le document XBRL du depot le plus recent connu a ``t`` (10-Q le plus recent, sinon 10-K du dernier
+    exercice) n'est lu que si elle manque, est en conflit ou est perimee (S30.2). ``report_shares`` : base de split voulue."""
+    last = company.rows[-1]
+    try:
+        cover = px.latest_cover_shares(await company_facts(company.cik_padded), as_of=t)
+    except (px.XbrlError, EdgarError) as exc:
+        if strict and not (isinstance(exc, px.XbrlError) and px.is_conflict(exc)):
+            raise
+        if not strict:
+            log.warning("cover read skipped for %s: %s", company.ticker, type(exc).__name__)
+        cover = None
+    if report_shares is None or report_shares <= 0:
+        return share_check.ShareCheck(share_check.UNCHECKED, cover.value, cover.filed, share_check.COVER_PAGE) \
+            if cover is not None else share_check.ShareCheck(share_check.UNCHECKED)
+    k_filed = last.original_filing_date
+    classes, classes_filed = None, None
+    if cover is None or (cover.value > 0 and not share_check.is_fresh(cover.filed, k_filed, t)):
+        q = company.latest_10q
+        accession, classes_filed = (q.accession, q.filed) if q is not None else (last.original.accession, k_filed)
+        classes = await read_class_sum(company.ticker, int(company.cik_padded), accession)
+    return share_check.check_shares(cover, classes, classes_filed, report_shares, last_10k_filed=k_filed, t=t)
 
 
 def check_user_value(market_cap: float | None, price: float | None) -> None:
@@ -649,24 +670,19 @@ def guard_implausible_cap(cap, source: str, revenue: float | None):
     return cap
 
 
-def market_cap_from_price(price: float, cover: px.Fact | None, report_shares: float | None,
-                          *, last_10k_filed: date, t: date) -> tuple[float | None, str | None]:
-    """Cours fourni x actions diluees du dernier 10-K (``report_shares``, definition gelee), sous
-    gardes de fraicheur (``COVER_MAX_AGE_DAYS``, 10-K du dernier exercice) et d'ecart
-    (``SPLIT_GUARD_RATIO``) calculees sur la page de garde ``cover``. Sans page de garde
-    utilisable (``cover`` None) : ``(cours x actions, SHARE_COUNT_UNCHECKED)``, valeur calculee
-    mais gardes non faites (REGISTER 0.1.4) ; actions du 10-K inconnues -> ``missing_shares``."""
+def market_cap_from_price(price: float, check: share_check.ShareCheck, report_shares: float | None) -> tuple[float | None, str | None]:
+    """Cours fourni x actions diluees du dernier 10-K (``report_shares``, definition gelee), sous le verdict de
+    ``share_check.check_shares`` : ``stale`` -> ``stale_shares``, ``mismatch`` -> ``possible_split_use_market_cap``
+    (garde ``SPLIT_GUARD_RATIO``), ``invalid`` -> ``missing_shares``. ``unchecked`` : ``(cours x actions,
+    SHARE_COUNT_UNCHECKED)``, valeur calculee mais gardes non confirmees (REGISTER 0.1.4) ; actions du 10-K inconnues
+    -> ``missing_shares``."""
     if report_shares is None or report_shares <= 0:
         return None, "missing_shares"
-    if cover is None:
-        return price * report_shares, SHARE_COUNT_UNCHECKED
-    if cover.value <= 0:
-        return None, "missing_shares"
-    if not _cover_is_fresh(cover, last_10k_filed, t):
-        return None, "stale_shares"
-    if max(cover.value, report_shares) / min(cover.value, report_shares) >= SPLIT_GUARD_RATIO:
-        return None, "possible_split_use_market_cap"
-    return price * report_shares, None
+    refusals = {share_check.STALE: "stale_shares", share_check.MISMATCH: "possible_split_use_market_cap",
+                share_check.INVALID: "missing_shares"}
+    if check.status in refusals:
+        return None, refusals[check.status]
+    return price * report_shares, SHARE_COUNT_UNCHECKED if check.status == share_check.UNCHECKED else None
 
 
 def price_auth_reason() -> str:
@@ -745,20 +761,14 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
     source = "none"
     cover_shares: float | None = None
     cover_shares_filed: date | None = None
+    cover_basis: str | None = None
     if market_cap is not None:
         cap, source = pit.MarketCap(market_cap), "user_market_cap"
     elif price is not None:
         source = "user_price"
-        try:
-            cover = px.latest_cover_shares(await company_facts(company.cik_padded), as_of=t)
-        except px.XbrlError as exc:
-            if not px.is_conflict(exc):
-                raise
-            cover = None                                  # une valeur par classe : inconnu
-        cover_shares = cover.value if cover is not None else None
-        cover_shares_filed = cover.filed if cover is not None else None
-        value, reason = market_cap_from_price(price, cover, sh.value if sh is not None else None,
-                                              last_10k_filed=last.original_filing_date, t=t)
+        check = await read_share_check(company, t, sh.value if sh is not None else None, strict=True)
+        cover_shares, cover_shares_filed, cover_basis = check.cover_shares, check.cover_filed, check.basis
+        value, reason = market_cap_from_price(price, check, sh.value if sh is not None else None)
         if reason == SHARE_COUNT_UNCHECKED:
             cap, calc_warnings = pit.MarketCap(value), (SHARE_COUNT_UNCHECKED,)
         else:
@@ -772,7 +782,7 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
                 cap = pit.MarketCap(None, split_factor=factor, reason=SPLIT_SINCE_LAST_10K)
             else:
                 cap = pit.MarketCap(value, split_factor=factor, reason=cap.reason)
-            if cap.value is not None and cover_gap(cover, shares, last_10k_filed=last.original_filing_date, t=t):
+            if cap.value is not None and check.status == share_check.GAP:
                 calc_warnings = (*calc_warnings, COVER_SHARES_GAP)
     elif shares is not None and shares_filed is not None:
         try:
@@ -786,17 +796,13 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
             bar = pit.bar_at(bars, t)
             source = "alpaca"
             if cap.value is not None:
-                # REGISTER 0.1.20, S28.2 : meme controle de la page de garde, en lecture seule ; une erreur ne fait
-                # jamais echouer le mode Alpaca (valeur par classe, fichier illisible : pas de page de garde).
-                try:
-                    cover = px.latest_cover_shares(await company_facts(company.cik_padded), as_of=t)
-                except (px.XbrlError, EdgarError) as exc:
-                    log.warning("cover read skipped for %s: %s", company.ticker, type(exc).__name__)
-                    cover = None
-                cover_shares = cover.value if cover is not None else None
-                cover_shares_filed = cover.filed if cover is not None else None
-                # la capitalisation Alpaca est sur la base de split de T : comparer a la meme base
-                if cover_gap(cover, shares * (cap.split_factor or 1.0), last_10k_filed=last.original_filing_date, t=t):
+                # REGISTER 0.1.20, S28.2 et 0.1.22, S30 : meme controle, en lecture seule ; une erreur ne fait jamais
+                # echouer le mode Alpaca. La capitalisation Alpaca est sur la base de split de T : comparer a la meme base.
+                check = await read_share_check(company, t, shares * (cap.split_factor or 1.0), strict=False)
+                cover_shares, cover_shares_filed, cover_basis = check.cover_shares, check.cover_filed, check.basis
+                # pas de borne haute ici : une page de garde simple >= 1,2 x avertit aussi (comme en 0.1.20)
+                if check.status == share_check.GAP or (check.status == share_check.MISMATCH
+                                                       and check.ratio >= COVER_GAP_RATIO):
                     calc_warnings = (*calc_warnings, COVER_SHARES_GAP)
     # REGISTER 0.1.17, S19.3 : une capitalisation calculee sous 1 M$ pour un emetteur a plus de 1 M$ de CA
     # est une echelle fausse (actions ou cours) ; seul un market_cap donne par l'utilisateur passe tel quel.
@@ -810,5 +816,5 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
         v.epv(company.rows, rf) if rf is not None else v.EPV(None, None, "missing_dgs10"),
         oe0, v.owner_earnings_yield(oe0.value, cap.value, rf), v.reverse_dcf(oe0.value, cap.value),
         market_cap_source=source, cover_shares=cover_shares, cover_shares_filed=cover_shares_filed,
-        warnings=calc_warnings,
+        cover_shares_basis=cover_basis, warnings=calc_warnings,
     )

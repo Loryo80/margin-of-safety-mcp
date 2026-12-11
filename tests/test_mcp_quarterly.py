@@ -76,7 +76,7 @@ def test_payload_shape_and_fiscal_year_end():
     assert p["quarters"][1]["diluted_shares_latest_basis"] == 5.0
     assert p["quarters"][1]["diluted_shares_latest_basis_reason"] is None
     assert list(p["ttm"]) == ["period_start", "period_end",
-                              *[f"{f}{s}" for f in FIELDS for s in ("", "_reason", "_method")]]
+                              *[f"{f}{s}" for f in FIELDS for s in ("", "_reason", "_method")], "non_operating_gap"]
     assert json.dumps(p)
 
 
@@ -119,8 +119,10 @@ async def test_msft_four_quarters_to_december(issuer_offline):
     issuer_offline("MSFT")
     # 10-Q du trimestre clos le 2025-12-31 depose le 2026-01-28
     b = (await _fin({"ticker": "MSFT", "as_of": "2026-02-15"}))["quarterly"]
-    assert b["reason"] is None and b["warnings"] == [] and b["basis"] == BASIS
+    # S30.4 : le T2 de l'exercice 2026 a un resultat net (38,458 Md$) au-dessus du resultat operationnel (38,275)
+    assert b["reason"] is None and b["warnings"] == ["non_operating_gap"] and b["basis"] == BASIS
     qs = b["quarters"]
+    assert [x["non_operating_gap"] for x in qs] == [False, False, False, True] and b["ttm"]["non_operating_gap"] is False
     assert [(x["fiscal_quarter"], x["period_start"], x["period_end"]) for x in qs] == [
         ("Q3", "2025-01-01", "2025-03-31"), ("Q4", "2025-04-01", "2025-06-30"),
         ("Q1", "2025-07-01", "2025-09-30"), ("Q2", "2025-10-01", "2025-12-31")]
@@ -295,3 +297,96 @@ async def test_msft_quarterly_fcf_and_sbc_in_the_payload(issuer_offline):
     ok = [x for x in b["quarters"] if x["fcf"] is not None]
     assert ok and all(x["fcf"] == pytest.approx(x["ocf"] - x["capex"]) and x["fcf_method"] == "ocf_minus_capex" for x in ok)
     assert "fcf_sources" in b["quarters"][0] and "sbc_sources" in b["quarters"][0]
+
+
+# ------------------------------------------------------------------ signaux 0.1.22 (REGISTER S30.4 et S30.5)
+
+def _gap_block(quarter_gap, ttm_gap, warnings):
+    """Bloc a un trimestre ; ``*_gap`` = (resultat net, resultat operationnel)."""
+    q = quarterly.QValue
+
+    def vals(ni, oi):
+        v = {f: q(None, "not_reported", None, ()) for f in FIELDS}
+        v["net_income"], v["operating_income"] = q(ni, None, "reported_3m", ()), q(oi, None, "reported_3m", ())
+        return v
+    quarter = quarterly.Quarter(date(2025, 1, 1), 1, date(2025, 1, 1), date(2025, 3, 31), vals(*quarter_gap), None)
+    return quarterly.QuarterlyBlock((quarter,), quarterly.Ttm(date(2024, 4, 1), date(2025, 3, 31), vals(*ttm_gap)),
+                                    None, warnings)
+
+
+def test_payload_shows_non_operating_gap_per_quarter_and_in_the_ttm():
+    p = tools_numbers.quarterly_payload(_gap_block((112.2, 40.8), (30.0, 40.0), ("non_operating_gap",)))
+    assert p["quarters"][0]["non_operating_gap"] is True and p["ttm"]["non_operating_gap"] is False
+    assert p["warnings"] == ["non_operating_gap"]
+    assert list(p["quarters"][0])[-3:] == ["non_operating_gap", "diluted_shares_latest_basis",
+                                           "diluted_shares_latest_basis_reason"]
+    assert list(p["ttm"])[-1] == "non_operating_gap"
+    unknown = tools_numbers.quarterly_payload(_gap_block((None, 40.8), (30.0, None), ()))
+    assert unknown["quarters"][0]["non_operating_gap"] is None and unknown["ttm"]["non_operating_gap"] is None
+
+
+def test_payload_of_a_financial_issuer_never_carries_the_gap():
+    block = _gap_block((112.2, 40.8), (112.2, 40.8), ("share_count_jump", "non_operating_gap"))
+    p = tools_numbers.quarterly_payload(block, financial=True)
+    assert p["quarters"][0]["non_operating_gap"] is None and p["ttm"]["non_operating_gap"] is None
+    assert p["warnings"] == ["share_count_jump"]
+
+
+@pytest.mark.parametrize(("quarters_gap", "ttm_gap", "warns"), [
+    ([False, False], False, False), ([None, None], None, False), ([False, True], False, True),
+    ([False, False], True, True), ([False, None], None, False),
+])
+def test_block_warning_when_any_quarter_or_the_ttm_has_a_gap(quarters_gap, ttm_gap, warns):
+    assert (quarterly.NON_OPERATING_GAP in quarterly.gap_warnings(quarters_gap, ttm_gap)) is warns
+
+
+async def test_googl_first_quarter_2025_has_a_non_operating_gap(googl_offline):
+    b = (await _fin({"ticker": "GOOGL", "as_of": "2025-06-30"}))["quarterly"]
+    assert [q["non_operating_gap"] for q in b["quarters"]] == [False, False, False, True]    # 34,5 contre 30,6 Md$
+    assert b["ttm"]["non_operating_gap"] is False and b["warnings"] == ["non_operating_gap"]
+
+
+# ttm_check (vm_valuation) : fcf des 12 derniers mois contre ocf - capex de l'exercice
+
+def _ttm_block(fcf, reason=None):
+    q = quarterly.QValue
+    vals = {f: q(None, "not_reported", None, ()) for f in FIELDS}
+    vals["fcf"] = q(fcf, reason, "sum_of_4_quarters" if fcf is not None else None, ())
+    return quarterly.QuarterlyBlock((), quarterly.Ttm(date(2025, 4, 1), date(2026, 3, 31), vals), None, ())
+
+
+def test_ttm_check_amazon_case():
+    c = tools_numbers.ttm_check_payload(_ttm_block(-46.9e9), 139.5e9, 131.8e9)
+    assert c == {"fcf_ttm": -46.9e9, "fcf_fiscal_year": pytest.approx(7.7e9), "period_end": "2026-03-31",
+                 "differs": True, "reason": None}
+    assert tools_numbers.ttm_warnings(c) == ["ttm_differs_from_fiscal_year"]
+
+
+def test_ttm_check_close_figures_do_not_warn():
+    c = tools_numbers.ttm_check_payload(_ttm_block(90.0), 120.0, 20.0)
+    assert (c["fcf_fiscal_year"], c["differs"], c["reason"]) == (100.0, False, None)
+    assert tools_numbers.ttm_warnings(c) == []
+
+
+@pytest.mark.parametrize(("block", "ocf", "capex", "reason"), [
+    (None, 100.0, 10.0, "not_computed"),
+    (quarterly.QuarterlyBlock((), None, "no_quarterly_data", ()), 100.0, 10.0, "no_quarterly_data"),
+    (_ttm_block(None, "capex_not_confirmed"), 100.0, 10.0, "capex_not_confirmed"),
+    (_ttm_block(None, None), 100.0, 10.0, "missing_input"),
+    (_ttm_block(50.0), None, 10.0, "missing_input"),
+    (_ttm_block(50.0), 100.0, None, "missing_input"),
+    (_ttm_block(50.0), 0.0, 0.0, "zero_denominator"),
+])
+def test_ttm_check_unknown_gives_a_reason_and_no_warning(block, ocf, capex, reason):
+    c = tools_numbers.ttm_check_payload(block, ocf, capex)
+    assert c["differs"] is None and c["reason"] == reason
+    assert tools_numbers.ttm_warnings(c) == []
+
+
+async def test_financial_issuer_never_warns_on_the_gap_through_vm_financials(googl_offline, monkeypatch):
+    async def financial(ticker):
+        return ["financial_sector_out_of_model"]
+    monkeypatch.setattr(tools_numbers, "_warnings", financial)
+    b = (await _fin({"ticker": "GOOGL", "as_of": "2025-06-30"}))["quarterly"]
+    assert [q["non_operating_gap"] for q in b["quarters"]] == [None] * 4 and b["ttm"]["non_operating_gap"] is None
+    assert b["warnings"] == []

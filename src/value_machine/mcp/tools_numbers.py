@@ -6,7 +6,7 @@ Chaque outil appelle un service existant (``service.company_profile``,
 """
 from __future__ import annotations
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import date
 from typing import Annotated, Any
 
@@ -281,10 +281,11 @@ _QUARTERLY_FIELDS = (*_quarterly.FLOW_FIELDS, _quarterly.FCF_FIELD, _quarterly.S
 
 
 def quarterly_payload(block: _quarterly.QuarterlyBlock | None,
-                      fiscal_years: Sequence[tuple[date, date]] = ()) -> dict[str, Any]:
+                      fiscal_years: Sequence[tuple[date, date]] = (), financial: bool = False) -> dict[str, Any]:
     """Bloc ``quarterly`` de vm_financials, meme dict en concise et detailed. ``fiscal_years``
     (debut, fin) donne la fin de l'exercice d'un trimestre ; exercice en cours -> null.
-    ``block`` None (calcul en echec, point 9) -> aucun trimestre, raison ``not_computed``."""
+    ``block`` None (calcul en echec, point 9) -> aucun trimestre, raison ``not_computed``.
+    ``financial`` (SIC 6000-6799, S30.4) : ``non_operating_gap`` inconnu, jamais d'avertissement."""
     if block is None:
         return {"basis": QUARTERLY_BASIS, "quarters": [], "ttm": None,
                 "reason": QUARTERLY_NOT_COMPUTED, "warnings": []}
@@ -301,6 +302,7 @@ def quarterly_payload(block: _quarterly.QuarterlyBlock | None,
             v = q.values[f]
             out[f], out[f"{f}_reason"], out[f"{f}_method"] = to_jsonable(v.value), v.reason, v.method
             out[f"{f}_sources"] = list(v.sources)
+        out["non_operating_gap"] = None if financial else _quarterly.quarter_gap(q.values)
         out["diluted_shares_latest_basis"] = to_jsonable(q.diluted_shares_latest_basis)
         out["diluted_shares_latest_basis_reason"] = q.diluted_shares_latest_basis_reason
         quarters.append(out)
@@ -311,8 +313,40 @@ def quarterly_payload(block: _quarterly.QuarterlyBlock | None,
         for f in _QUARTERLY_FIELDS:
             v = block.ttm.values[f]
             ttm[f], ttm[f"{f}_reason"], ttm[f"{f}_method"] = to_jsonable(v.value), v.reason, v.method
+        ttm["non_operating_gap"] = None if financial else _quarterly.quarter_gap(block.ttm.values)
+    warnings = [w for w in block.warnings if not (financial and w == _quarterly.NON_OPERATING_GAP)]
     return {"basis": QUARTERLY_BASIS, "quarters": quarters, "ttm": ttm, "reason": block.reason,
-            "warnings": list(block.warnings)}
+            "warnings": warnings}
+
+
+# ------------------------------------------------------------------ 12 derniers mois contre exercice (REGISTER 0.1.22, S30.5)
+
+def ttm_check_payload(block: _quarterly.QuarterlyBlock | None, ocf: float | None, capex: float | None) -> dict[str, Any]:
+    """Bloc ``ttm_check`` de vm_valuation : flux libre des 12 derniers mois (bloc trimestriel) contre ``ocf - capex`` du
+    dernier exercice. ``differs`` : voir ``quarterly.ttm_differs`` ; inconnu -> ``None`` avec une raison."""
+    ttm = block.ttm if block is not None else None
+    fcf = ttm.values.get(_quarterly.FCF_FIELD) if ttm is not None else None
+    fcf_ttm = fcf.value if fcf is not None else None
+    fcf_year = ocf - capex if ocf is not None and capex is not None else None
+    differs = _quarterly.ttm_differs(fcf_ttm, fcf_year, ocf)
+    reason = None
+    if differs is None:
+        if ttm is None:
+            reason = (block.reason if block is not None else None) or QUARTERLY_NOT_COMPUTED
+        elif fcf_ttm is None:
+            reason = fcf.reason or _quarterly.MISSING_INPUT
+        elif fcf_year is None:
+            reason = _quarterly.MISSING_INPUT
+        else:
+            reason = "zero_denominator"
+    return {"fcf_ttm": to_jsonable(fcf_ttm), "fcf_fiscal_year": to_jsonable(fcf_year),
+            "period_end": to_jsonable(ttm.period_end) if ttm is not None else None,
+            "differs": differs, "reason": reason}
+
+
+def ttm_warnings(check: Mapping[str, Any]) -> list[str]:
+    """``[ttm_differs_from_fiscal_year]`` quand le controle est vrai."""
+    return [_quarterly.TTM_DIFFERS] if check.get("differs") is True else []
 
 
 # ------------------------------------------------------------------ allocation du capital, tendances
@@ -455,7 +489,8 @@ def row_reasons(r: _f10.FinancialYear) -> dict[str, str | None]:
             **{f"{k}_reason": _f10.field_reason(r, k) for k in ROW_REASON_FIELDS}}
 
 
-def _concise_report(report: pipeline.CompanyReport, gaps: Sequence[tuple[date, date]]) -> dict[str, Any]:
+def _concise_report(report: pipeline.CompanyReport, gaps: Sequence[tuple[date, date]],
+                    financial: bool = False) -> dict[str, Any]:
     rows = [{"fiscal_year_end": r.fiscal_year_end.isoformat(),
              "original_filing_date": r.original_filing_date.isoformat(),
              **{k: to_jsonable(r.values.get(k)) for k in CONCISE_FIELDS},
@@ -486,7 +521,7 @@ def _concise_report(report: pipeline.CompanyReport, gaps: Sequence[tuple[date, d
                          for a, b in gaps],
         "latest_10q": to_jsonable(report.latest_10q), "latest_10q_reason": report.latest_10q_reason,
         "quarterly": quarterly_payload(report.quarterly,
-                                       pipeline.fiscal_years((*report.history, *report.rows))),
+                                       pipeline.fiscal_years((*report.history, *report.rows)), financial),
         "capital_allocation": capital_allocation_payload(report.rows),
         "trends": trends_payload(report.rows, report.buffett),
     }
@@ -551,8 +586,8 @@ def register_numbers(server: MCPServer) -> None:
         disposals; also given to a year the usual tags lack, filled from the regulated-revenue total
         on the same proof) or "goods_net_proven" (a year the usual tags lack, taken from the
         goods-net-sales tag after gross profit plus cost of sales matched it). Detailed rows give
-        the tag read in sources.revenue.tag and sources.cash.tag. Revenue's definition can change
-        between years: read revenue_method before comparing them. revenue_doubtful is
+        sources.revenue.tag and sources.cash.tag. Revenue's definition can change
+        between years: read revenue_method. revenue_doubtful is
         true when the revenue kept comes from a revenue-from-contracts tag the check above does not
         prove, while the same filing publishes another total (more than 0.5 % apart, or
         conflicting). A figure whose own years include both a proven_total and a doubtful year is
@@ -560,9 +595,8 @@ def register_numbers(server: MCPServer) -> None:
         revenue_cagr are null, capex_surge and rd_intensive unknown; gross_margin_up,
         asset_turnover_up, dsri, gmi, sgi and sgai are null with mixed_methods;
         owner_earnings_maint_est is null without a reason field (an input is missing, or the years
-        of its CapEx/revenue median are mixed). Revenue and single-year ratios stay. Limit: a
-        contract revenue that is the only amount published is not flagged, even if partial, and
-        doubtful years beside older totals with no proven_total year are still compared. excess_cash_reason explains an unknown
+        of its CapEx/revenue median are mixed). Limit: a sole published
+        contract revenue is not flagged, even if partial; doubtful years beside older totals with no proven_total year are still compared. excess_cash_reason explains an unknown
         excess_cash: "unclassified_securities" (cash is known, but a securities item of the
         filing is not classified and the balance sheet structure does not settle it) or
         "not_reported" (the filing does not report it, or its XBRL instance could not be read).
@@ -571,8 +605,8 @@ def register_numbers(server: MCPServer) -> None:
         deposit tag can be missed), "balance_structure" (a line of the filing's own current assets
         sum), "balance_structure_zero" (that sum matches its total and every nonzero line is
         recognized as something else) or null (unknown). securities_note "possibly_in_other_lines"
-        marks such a zero when a line like "prepaid and other current assets" is not empty and the
-        filing holds placements of at least 3 % of current assets: treat it as doubtful. Limit:
+        marks such a zero when a line like "prepaid and other current assets" is not empty and
+        placements reach 3 % of current assets: doubtful. Limit:
         securities inside "other current assets" are not seen. Detailed rows add securities_lines
         and cash_method: "tagged" or "total_minus_restricted" (total cash less restricted parts,
         when cash itself is not tagged).
@@ -581,7 +615,7 @@ def register_numbers(server: MCPServer) -> None:
         its own net income / diluted EPS and its cover page give that factor; "implied_ni_over_eps";
         "_later_filing" when read in a later 10-K; "shares_scale_suspect" (null: contradicted, no
         factor proven). diluted_shares_latest_basis_reason says why it is null. Limit: a wrong count
-        in a filing with neither proof is not seen. Quarters use "reported_3m_rescaled_1e6", same
+        with neither proof is not seen. Quarters use "reported_3m_rescaled_1e6", same
         proofs.
         capex_method: how capex was read (tagged, or summed from the cash-flow statement with acquisitions on their own line
         left out); capex_note: includes_investments, unconfirmed_line (doubtful printed label, value kept) or intangibles_only (software or intangibles on the only investing line, value kept); capex_reason and
@@ -594,18 +628,18 @@ def register_numbers(server: MCPServer) -> None:
         returned end more than 400 days apart; "mixed_revenue_definitions" (last) when the years
         read, returned or earlier, include both a proven_total and a doubtful year; else []. history_gaps lists such pairs as
         {after, before} year-end dates, [] if none: either at least one fiscal year is missing
-        between them or the fiscal year end changed (a transition period). Scores and the declines
-        count skip the pair when the two year ends are more than about a year and a half apart,
-        and compare it otherwise; the half medians and revenue_cagr use the years available.
-        history_note: null, or a sentence when an early filing has conflicting XBRL values and
-        only the opening year (not up to 10 earlier years) fed the CapEx median and capex_surge.
+        between them or the fiscal year end changed (a transition period). Scores and declines
+        skip such a pair when the year ends are over about 18 months apart, else compare it;
+        the half medians and revenue_cagr use the years available.
+        history_note: null, or a sentence when conflicting XBRL values in an early filing
+        limited the CapEx median and capex_surge to the opening year.
         latest_10q: the most recent 10-Q filed on or before as_of and after the annual
         filing of the latest fiscal year returned, for a period ending after that fiscal year: {form, filed, period_end,
-        accession}. It only signals that fresher unaudited figures exist; every figure here still
+        accession}. It only signals fresher unaudited figures; every figure here
         comes from annual filings. null with latest_10q_reason "foreign_annual_filer" (20-F
-        issuers file no 10-Q) or "none_filed_after_last_annual". 10-Q/A amendments are ignored.
-        quarterly: a block SEPARATE from the audited years (nothing here feeds the metrics, flags or
-        vm_valuation): the last 4 fiscal quarters known at as_of and their trailing-twelve-month sum
+        issuers file no 10-Q) or "none_filed_after_last_annual". 10-Q/A are ignored.
+        quarterly: a block SEPARATE from the audited years (nothing here feeds the metrics or flags; vm_valuation only compares its fcf ttm in ttm_check):
+        the last 4 fiscal quarters known at as_of and their trailing-twelve-month sum
         (ttm) for revenue, operating_income, net_income, ocf, capex, sbc, fcf and diluted_shares. fcf = ocf - capex of the same quarter (SBC not deducted; method ocf_minus_capex; missing_input if one is null; capex_not_confirmed when the latest year's capex is not method tagged without a note, because quarterly capex is not checked against its printed label). 10-Q figures
         are unaudited. Each value states its method and source filings: reported_3m (published
         three-month figure), ytd_difference (two year-to-date figures with the same XBRL tag) or
@@ -620,7 +654,9 @@ def register_numbers(server: MCPServer) -> None:
         diluted_shares_latest_basis is null with split_basis_unknown (a 10-Q filed between a split and the annual filing that first shows
         it); split_factor_unknown. Shares are as reported, on the latest split basis; warning
         share_count_jump when two consecutive quarters differ 1.2x or more (a split after the last
-        10-K is not adjusted; Q4 cannot be compared, a split in the 10-K is already adjusted). If
+        10-K is not adjusted; Q4 is not compared: a split in the 10-K is already adjusted).
+        Quarters and ttm carry non_operating_gap (operating_income > 0 and net_income above it; null if unknown or
+        SIC 6000-6799), also a warning (a tax gain or sale triggers it too). If
         quarterly ends before latest_10q, the newer quarters could not be dated. quarterly is empty
         with reason not_computed if the block failed, foreign_annual_filer (20-F issuers file no
         10-Q) or no_quarterly_data.
@@ -692,7 +728,7 @@ def register_numbers(server: MCPServer) -> None:
         warnings = [*sector, *(["fiscal_year_gap"] if gaps else []),
                     *mixed_revenue_warnings(report)]
         scores = scores_payload(report.rows, report.history, FINANCIAL_WARNING in sector)
-        concise = {**_concise_report(report, gaps),
+        concise = {**_concise_report(report, gaps, FINANCIAL_WARNING in sector),
                    "scores": scores_summary(scores) if chosen is None else scores,
                    "warnings": warnings, "years_requested": n,
                    "years_returned": len(report.rows)}
@@ -776,7 +812,8 @@ def register_numbers(server: MCPServer) -> None:
         With market_cap, the value is used as is and Alpaca is never called. With price, market
         cap = price x diluted shares of the last 10-K; the latest cover-page count (dei
         EntityCommonStockSharesOutstanding, 10-K or 10-Q, filed on or before as_of) is only a
-        freshness and split check, shown as cover_shares and cover_shares_filed. shares and
+        freshness and split check, shown as cover_shares, cover_shares_filed and cover_shares_basis
+        (cover_page or sum_of_classes). shares and
         shares_filed are always the diluted shares of the last 10-K and its filing date
         (shares_basis). Market cap is null (with a reason) if the cover count was filed before
         the last 10-K or more than 120 days before as_of (stale_shares), or if it moved 1.2x or
@@ -785,10 +822,14 @@ def register_numbers(server: MCPServer) -> None:
         It is also null with shares_scale_suspect (the last 10-K's share count looks 1,000x or 1,000,000x off,
         see shares_method in vm_financials) or implausible_market_cap (computed market cap under 1,000,000 USD
         with more revenue than that); pass market_cap then.
-        These cover checks run first and do not call Alpaca. With no usable cover count (none
-        filed, or one value per share class, e.g. GOOGL/GOOG), the market cap is still price x
-        diluted shares of the last 10-K, with warning share_count_unchecked (cover checks not
-        run). Whenever a market cap is still computed in price mode, and only then, Alpaca is
+        These cover checks run first and do not call Alpaca. When the cover count is missing, in conflict
+        (one value per share class, e.g. GOOGL/GOOG) or stale, the XBRL document of the latest filing is read:
+        share classes (two or more, one value each) summing within 1.2x of the diluted count confirm it
+        (cover_shares_basis sum_of_classes, the same 1.10 gap warning, and a stale cover no longer refuses). Classes
+        that do not match (a class worth several shares, as in BRK-B) confirm nothing: the market cap is price x diluted
+        shares of the last 10-K with share_count_unchecked, even if the simple cover count was stale (0.1.20 refused it).
+        A document unreadable or over 20 s gives the 0.1.20 answer, stale_shares included. A small
+        non-economic class (Up-C) can push the sum past 1.10 and raise the gap warning. Whenever a market cap is still computed in price mode, and only then, Alpaca is
         read for splits alone (when its keys are set): the split factor between the filing date
         of the last 10-K's share count (shares_filed) and as_of is returned as split_factor. A
         factor other than 1 (a split or reverse split) makes the market cap null with reason
@@ -820,12 +861,16 @@ def register_numbers(server: MCPServer) -> None:
         still raise it (implied_price stays on the 10-K share basis).
         A null oe0 for an issuer in SIC 6000-6799 carries the reason financial_sector_out_of_model.
         assumptions (hurdle, terminal growth, horizon, EPV premium and discount rate, rf floor) and inputs
-        (fiscal year, filing and accession behind excess_cash and debt) are shown as used.
+        (fiscal year, filing and accession behind excess_cash and debt) are shown as used. ttm_check compares
+        fcf_ttm (the four last quarters of vm_financials) with fcf_fiscal_year (ocf - capex of the last fiscal
+        year): differs when signs are opposite or the gap is 25% or more of that year's |ocf|; null with a reason
+        if unknown. No figure here changes.
         warnings, in this order: "sector_unknown" when the SIC code cannot be read; "financial_sector_out_of_model" for SIC 6000-6799 (epv is then
         null with that reason, since operating income of banks and insurers includes interest,
         so margin_of_safety is null too); "share_count_unchecked" then "split_unchecked" (both
         above); "cover_shares_gap" (the cover page of the latest 10-K or 10-Q, filed after the last 10-K and within 120 days, counts 10% or more shares than the last 10-K's diluted count (split-adjusted in Alpaca mode): the market cap is kept but may be too low, check it; with price it applies below the 1.2 refusal, with Alpaca prices there is no upper limit; a smaller cover count is not flagged; cover_shares and cover_shares_filed show it); "capex_surge" when the latest fiscal year's CapEx/revenue is well above its median
-        (owner earnings then count much less CapEx as maintenance than was spent); the listing
+        (owner earnings then count much less CapEx as maintenance than was spent); "ttm_differs_from_fiscal_year"
+        when ttm_check.differs is true; the listing
         warning above; "mixed_revenue_definitions" when the fiscal years read, including the earlier
         ones behind the CapEx median, include both a corrected and a doubtful revenue (epv or oe0
         can still be computed if its own years do not mix). history_note: same as vm_financials (null, or why fewer earlier years fed the CapEx median behind owner earnings).
@@ -843,7 +888,7 @@ def register_numbers(server: MCPServer) -> None:
         returned for SIC 6000-6799, where epv is null.
         latest_10q: the most recent 10-Q filed on or before as_of and after the annual
         filing of the latest fiscal year returned, for a period ending after that fiscal year: {form, filed, period_end,
-        accession}. It only signals that fresher unaudited figures exist; every figure here still
+        accession}. It only signals fresher unaudited figures; every figure here
         comes from annual filings. null with latest_10q_reason "foreign_annual_filer" (20-F
         issuers file no 10-Q) or "none_filed_after_last_annual". 10-Q/A amendments are ignored.
         capital_return: dividend_yield, buyback_yield and shareholder_yield (their sum) = last
@@ -869,7 +914,9 @@ def register_numbers(server: MCPServer) -> None:
                                             market_cap=market_cap, price=price)
         sector, exchanges = await _profile_warnings(r.company.ticker)
         price_implied = implied_price(r.market_cap, r.shares)
-        warnings = [*sector, *r.warnings, *capex_warnings(r.company.flags),
+        last_row = r.company.rows[-1]
+        ttm_check = ttm_check_payload(r.company.quarterly, last_row["ocf"], last_row["capex"])
+        warnings = [*sector, *r.warnings, *capex_warnings(r.company.flags), *ttm_warnings(ttm_check),
                     *listing_warnings(price_implied, exchanges, r.market_cap_source),
                     *mixed_revenue_warnings(r.company)]
         epv = financial_epv() if FINANCIAL_WARNING in sector else to_jsonable(r.epv)
@@ -884,6 +931,7 @@ def register_numbers(server: MCPServer) -> None:
             "shares_filed": to_jsonable(r.shares_filed), "shares_basis": r.shares_basis,
             "cover_shares": to_jsonable(r.cover_shares),
             "cover_shares_filed": to_jsonable(r.cover_shares_filed),
+            "cover_shares_basis": r.cover_shares_basis,
             "split_factor": to_jsonable(r.split_factor),
             "implied_price": to_jsonable(price_implied),
             "market_cap": to_jsonable(r.market_cap), "market_cap_reason": r.market_cap_reason,
@@ -895,6 +943,7 @@ def register_numbers(server: MCPServer) -> None:
                       if r.dgs10 else None),
             "epv": epv, "oe0": oe0,
             "assumptions": valuation_assumptions(r.rf), "inputs": valuation_inputs(r.company.rows),
+            "ttm_check": ttm_check,
             "history_note": r.company.history_note,
             "latest_10q": to_jsonable(r.company.latest_10q),
             "latest_10q_reason": r.company.latest_10q_reason,

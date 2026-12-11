@@ -5,6 +5,34 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.22] - 2026-12-11
+
+**One share-count check, now able to read issuers with several share classes, and two signals that say "look".** Before 0.1.22, an
+issuer whose cover page prints one count per class (Alphabet, Nike, Ford, Meta) got `share_count_unchecked` or a refusal, and the
+check lived in two places. Nothing else changes: no figure is recomputed.
+
+### Changed
+- `vm_valuation` (modes `price` and Alpaca): when the simple cover-page count is missing, in conflict or stale, the XBRL document of the
+  latest 10-K or 10-Q is read; the facts `dei:EntityCommonStockSharesOutstanding` carried by the class axis, summed over two or more
+  classes, confirm the share count if the sum is within 1.2x of the last 10-K's diluted count. `cover_shares` then shows the sum and the new
+  field `cover_shares_basis` says `sum_of_classes` (or `cover_page`); the 1.10 `cover_shares_gap` warning applies to it. A stale simple cover count
+  no longer refuses when the latest filing carries class facts. A sum that does not match (a class worth several shares, as at Berkshire)
+  or an unreadable document changes nothing: market cap as before, `share_count_unchecked`.
+
+### Added
+- `non_operating_gap` on each quarter and on the `ttm` of `vm_financials` (operating income above zero and net income above it), and the
+  warning of the same name; not for banks, insurers and real estate (SIC 6000-6799). A tax gain or a sold business triggers it too.
+- `vm_valuation`: `ttm_check` compares the free cash flow of the last four quarters with `ocf - capex` of the last fiscal year, and the
+  warning `ttm_differs_from_fiscal_year` (opposite signs, or a gap of 25% or more of that year's operating cash flow). No figure changes.
+
+### Known limits
+- The class sum adds every share class on the class axis: USA Rare Earth's 1.22 million preferred shares are counted with its common
+  shares; New England Realty's units are not shares. Validated on 10 newly drawn multi-class issuers (REGISTER S30.11): the sum equals the printed
+  cover page for 10 of 10.
+- A non-confirming sum (classes not equivalent) lifts the 0.1.20 `stale_shares` refusal when a stale simple cover count existed: the market cap is computed with
+  `share_count_unchecked`. A small non-economic class (Up-C) can raise `cover_shares_gap`. The validation of the sum was not blind (REGISTER S30.13).
+- On the 30 reference issuers the two signals fire for 7 (`ttm_differs_from_fiscal_year`) and 10 (`non_operating_gap`).
+
 ## [0.1.21] - 2026-12-11
 
 **The debt was too low for issuers whose balance sheet shows one current-debt line, and finance leases were sometimes counted

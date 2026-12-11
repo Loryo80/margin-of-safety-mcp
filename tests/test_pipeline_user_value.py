@@ -215,9 +215,10 @@ async def test_valuation_user_price_checked_cover_has_no_warning(bars, monkeypat
 
 def test_market_cap_from_price_without_cover_or_shares():
     from value_machine.pipeline import market_cap_from_price as f
-    kw = {"last_10k_filed": date(2025, 2, 4), "t": T}
-    assert f(10.0, None, 100.0, **kw) == (1000.0, "share_count_unchecked")
-    assert f(10.0, None, None, **kw) == (None, "missing_shares")
+    from value_machine.quant import share_check as sc
+    unchecked = sc.check_shares(None, None, None, 100.0, last_10k_filed=date(2025, 2, 4), t=T)
+    assert f(10.0, unchecked, 100.0) == (1000.0, "share_count_unchecked")
+    assert f(10.0, unchecked, None) == (None, "missing_shares")
 
 
 @pytest.mark.parametrize("kwargs", [
@@ -271,8 +272,9 @@ async def test_market_cap_mode_reports_diluted_shares(no_alpaca):
     (5.0e9, 4.0e9, True),            # 1,25 (5:4) : refuse
 ])
 def test_market_cap_from_price_split_guard_at_1_2(cover, report, refused):
-    fact = _dei(cover, date(2025, 4, 25))
-    value, reason = pipeline.market_cap_from_price(10.0, fact, report, last_10k_filed=date(2025, 2, 5), t=T)
+    from value_machine.quant import share_check as sc
+    check = sc.check_shares(_dei(cover, date(2025, 4, 25)), None, None, report, last_10k_filed=date(2025, 2, 5), t=T)
+    value, reason = pipeline.market_cap_from_price(10.0, check, report)
     if refused:
         assert value is None and reason == "possible_split_use_market_cap"
     else:
@@ -599,3 +601,315 @@ def _wrap_report_then_arm(flaky):
         flaky.armed = True                                           # la lecture suivante des faits echoue
         return out
     return wrapped
+
+
+# ------------------------------------------------------------------ non-regression du controle du nombre d'actions (0.1.22, S30)
+# Comportement de la 0.1.20 fige AVANT le refactoring : memes sorties apres. Table explicite, pas de mime de la regle.
+
+RATIOS = (0.85, 1.0, 1.099, 1.10, 1.2, 1.5)
+OK, GAP, REFUSED = "ok", "gap", "refused"
+# page de garde fraiche, mode price : rapport -> issue
+PRICE_FRESH = {0.85: OK, 1.0: OK, 1.099: OK, 1.10: GAP, 1.2: REFUSED, 1.5: REFUSED}
+# page de garde fraiche, mode Alpaca : jamais de refus, avertissement des 1,10
+ALPACA_FRESH = {0.85: OK, 1.0: OK, 1.099: OK, 1.10: GAP, 1.2: GAP, 1.5: GAP}
+
+
+async def _cover_case(monkeypatch, kind: str, ratio: float):
+    """Pose la page de garde de GOOGL (fraiche, perimee, absente, en conflit) ; rend (as_of, actions du rapport)."""
+    if kind == "fresh":
+        return T, await _with_dei(monkeypatch, lambda s: [_dei(s * ratio, date(2025, 4, 25))])
+    if kind == "stale":
+        k = await _tenk_filed()
+        return k + timedelta(days=30), await _with_dei(monkeypatch, lambda s: [_dei(s * ratio, k - timedelta(days=1))])
+    if kind == "absent":
+        return T, await _with_dei(monkeypatch, lambda s: [])
+    return T, await _with_dei(monkeypatch, lambda s: [_dei(s * ratio, date(2025, 4, 25), accession="acc-x"),
+                                                      _dei(s * ratio * 2, date(2025, 4, 25), accession="acc-x")])
+
+
+@pytest.mark.parametrize("ratio", RATIOS)
+@pytest.mark.parametrize("kind", ["fresh", "stale", "absent", "conflict"])
+async def test_share_check_price_mode_matches_0_1_20(bars, monkeypatch, kind, ratio):
+    as_of, s = await _cover_case(monkeypatch, kind, ratio)
+    r = await pipeline.valuation_report("GOOGL", as_of=as_of, price=170.0)
+    if kind == "stale":
+        assert (r.market_cap, r.market_cap_reason, r.warnings) == (None, "stale_shares", ())
+        assert r.cover_shares == pytest.approx(s * ratio)
+    elif kind in ("absent", "conflict"):
+        assert r.market_cap == pytest.approx(170.0 * s) and r.market_cap_reason is None
+        assert r.warnings == ("share_count_unchecked",) and r.cover_shares is None
+    else:
+        outcome = PRICE_FRESH[ratio]
+        if outcome == REFUSED:
+            assert (r.market_cap, r.market_cap_reason) == (None, "possible_split_use_market_cap")
+            assert r.warnings == ()
+        else:
+            assert r.market_cap == pytest.approx(170.0 * s) and r.market_cap_reason is None
+            assert r.warnings == (("cover_shares_gap",) if outcome == GAP else ())
+        assert r.cover_shares == pytest.approx(s * ratio)
+
+
+@pytest.mark.parametrize("ratio", RATIOS)
+@pytest.mark.parametrize("kind", ["fresh", "stale", "absent", "conflict"])
+async def test_share_check_alpaca_mode_matches_0_1_20(bars, monkeypatch, kind, ratio):
+    as_of, s = await _cover_case(monkeypatch, kind, ratio)
+    r = await pipeline.valuation_report("GOOGL", as_of=as_of)
+    assert r.market_cap_source == "alpaca" and r.market_cap == pytest.approx(100.0 * s) and r.market_cap_reason is None
+    if kind == "fresh":
+        assert r.warnings == (("cover_shares_gap",) if ALPACA_FRESH[ratio] == GAP else ())
+        assert r.cover_shares == pytest.approx(s * ratio)
+    elif kind == "stale":
+        assert r.warnings == () and r.cover_shares == pytest.approx(s * ratio)
+    else:
+        assert r.warnings == () and r.cover_shares is None
+
+
+# ------------------------------------------------------------------ somme des classes dans le controle (0.1.22, S30.1 a S30.3, S30.9)
+
+import types
+
+from value_machine.providers.sec_edgar import instance as xbrl_instance
+from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
+
+CLASS_AXIS = "us-gaap:StatementClassOfStockAxis"
+
+
+def _class_facts(total: float, end: date = date(2025, 4, 20)) -> list:
+    return [xbrl_instance.InstanceFact("EntityCommonStockSharesOutstanding", "dei", total * share, "shares", None, end,
+                                       ((CLASS_AXIS, member),))
+            for member, share in (("us-gaap:CommonClassAMember", 0.4), ("us-gaap:CommonClassBMember", 0.6))]
+
+
+async def _target(as_of: date) -> tuple[str, date]:
+    """Depot que le controle doit lire a ``as_of`` : le 10-Q le plus recent, sinon le 10-K du dernier exercice."""
+    rep = await pipeline.company_report("GOOGL", as_of=as_of)
+    if rep.latest_10q is not None:
+        return rep.latest_10q.accession, rep.latest_10q.filed
+    return rep.rows[-1].original.accession, rep.rows[-1].original_filing_date
+
+
+Q1_10Q = {"form": "10-Q", "filing_date": "2025-04-25", "report_date": "2025-03-31", "accession": "0001652044-25-000043"}
+Q2_10Q = {"form": "10-Q", "filing_date": "2025-07-24", "report_date": "2025-06-30", "accession": "0001652044-25-000062"}
+
+
+@pytest.fixture
+def share_doc(monkeypatch, bars):
+    """Document XBRL des classes. Les depots de GOOGL hors reseau recoivent deux 10-Q (T1 le 25 avril 2025, T2 le 24 juillet).
+    ``doc.accession`` designe le depot servi, UNIQUEMENT pendant la lecture du controle (les autres lectures du rapport gardent
+    le bouchon hors reseau). ``doc.facts`` / ``doc.exc`` / ``doc.delay`` : reponse, erreur, lenteur ; ``doc.calls`` : lectures."""
+    from value_machine.providers.sec_edgar import history
+
+    doc = types.SimpleNamespace(accession=None, facts=None, exc=None, delay=0.0, calls=[], armed=False)
+    other, real_history, real_read = xbrl_instance.fetch_instance, history.filing_history, pipeline.read_share_check
+
+    async def fetch(cik, accession):
+        if not (doc.armed and accession == doc.accession):
+            return await other(cik, accession)
+        doc.calls.append(accession)
+        if doc.delay:
+            await asyncio.sleep(doc.delay)
+        if doc.exc is not None:
+            raise doc.exc
+        return doc.facts
+
+    async def with_10q(cik, since):
+        h = await real_history(cik, since)
+        return dataclasses.replace(h, filings=(*h.filings, Q1_10Q, Q2_10Q))
+
+    async def armed_read(*a, **k):
+        doc.armed = True
+        try:
+            return await real_read(*a, **k)
+        finally:
+            doc.armed = False
+
+    monkeypatch.setattr(xbrl_instance, "fetch_instance", fetch)
+    monkeypatch.setattr(history, "filing_history", with_10q)
+    monkeypatch.setattr(pipeline, "read_share_check", armed_read)
+    return doc
+
+
+async def _aimed(doc, as_of=T):
+    doc.accession, filed = await _target(as_of)
+    return filed
+
+
+async def test_price_mode_class_sum_confirms_and_clears_the_unchecked_warning(share_doc, monkeypatch):
+    s = await _with_dei(monkeypatch, lambda s: [])                       # page de garde simple absente (cas GOOGL, META)
+    filed = await _aimed(share_doc)
+    share_doc.facts = _class_facts(s * 1.002)
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.market_cap == pytest.approx(170.0 * s) and r.market_cap_reason is None and r.warnings == ()
+    assert r.cover_shares == pytest.approx(s * 1.002) and r.cover_shares_filed == filed
+    assert r.cover_shares_basis == "sum_of_classes"
+    assert share_doc.calls == [share_doc.accession]
+
+
+async def test_price_mode_nke_case_stale_simple_cover_and_a_class_sum(share_doc, monkeypatch):
+    k = await _tenk_filed()
+    s = await _with_dei(monkeypatch, lambda s: [_dei(s * 0.3, k - timedelta(days=3000))])      # page de garde de 2015
+    await _aimed(share_doc)
+    share_doc.facts = _class_facts(s * 1.0017)                           # 1 483,5 M contre 1 481 M diluees
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=100.0)
+    assert r.market_cap == pytest.approx(100.0 * s) and r.market_cap_reason is None and r.warnings == ()
+    assert r.cover_shares_basis == "sum_of_classes" and r.cover_shares == pytest.approx(s * 1.0017)
+
+
+async def test_price_mode_class_sum_gap_warns_but_keeps_the_value(share_doc, monkeypatch):
+    s = await _with_dei(monkeypatch, lambda s: [])
+    await _aimed(share_doc)
+    share_doc.facts = _class_facts(s * 1.15)
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.market_cap == pytest.approx(170.0 * s) and r.warnings == ("cover_shares_gap",)
+    assert r.cover_shares_basis == "sum_of_classes"
+
+
+@pytest.mark.parametrize("factor", [1.2, 3.0, 1 / 3.0])
+async def test_price_mode_non_equivalent_classes_stay_unchecked_never_refused(share_doc, monkeypatch, factor):
+    s = await _with_dei(monkeypatch, lambda s: [])                       # cas BRK-B : classes non equivalentes
+    await _aimed(share_doc)
+    share_doc.facts = _class_facts(s * factor)
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.market_cap == pytest.approx(170.0 * s) and r.market_cap_reason is None
+    assert r.warnings == ("share_count_unchecked",) and r.cover_shares is None and r.cover_shares_basis is None
+
+
+async def test_price_mode_non_confirming_sum_replaces_the_stale_refusal_by_unchecked(share_doc, monkeypatch):
+    k = await _tenk_filed()
+    s = await _with_dei(monkeypatch, lambda s: [_dei(s, k - timedelta(days=1))])
+    await _aimed(share_doc)
+    share_doc.facts = _class_facts(s * 3.0)
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.market_cap == pytest.approx(170.0 * s) and r.warnings == ("share_count_unchecked",)
+    assert r.cover_shares is None
+
+
+@pytest.mark.parametrize("failure", ["edgar", "other", "slow", "no_document", "no_classes"])
+async def test_unreadable_document_gives_the_0_1_20_answer(share_doc, monkeypatch, failure):
+    monkeypatch.setattr(pipeline, "CLASS_READ_TIMEOUT_SECONDS", 0.05)
+    k = await _tenk_filed()
+    s = await _with_dei(monkeypatch, lambda s: [])
+    await _aimed(share_doc)
+    if failure == "edgar":
+        share_doc.exc = EdgarError(next(iter(ErrorCode)), "down")
+    elif failure == "other":
+        share_doc.exc = ValueError("boom")
+    elif failure == "slow":
+        share_doc.delay, share_doc.facts = 5.0, _class_facts(s)
+    elif failure == "no_classes":
+        share_doc.facts = [f for f in _class_facts(s)[:1]]               # une seule classe : pas de somme
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)    # absente : comme en 0.1.20
+    assert r.market_cap == pytest.approx(170.0 * s) and r.warnings == ("share_count_unchecked",)
+    assert r.cover_shares is None and r.cover_shares_basis is None
+    await _with_dei(monkeypatch, lambda s: [_dei(s, k - timedelta(days=1))])
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)    # perimee : le refus de la 0.1.20 reste
+    assert r.market_cap is None and r.market_cap_reason == "stale_shares" and r.warnings == ()
+    assert r.cover_shares == pytest.approx(s) and r.cover_shares_basis == "cover_page"
+
+
+async def test_fresh_simple_cover_never_reads_the_document(share_doc, monkeypatch):
+    s = await _with_dei(monkeypatch, lambda s: [_dei(s, date(2025, 4, 25))])
+    await _aimed(share_doc)
+    share_doc.facts = _class_facts(s * 5)
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert share_doc.calls == [] and r.cover_shares_basis == "cover_page" and r.warnings == ()
+
+
+async def test_market_cap_mode_never_reads_the_document(share_doc, monkeypatch, no_alpaca):
+    s = await _with_dei(monkeypatch, lambda s: [])
+    await _aimed(share_doc)
+    share_doc.facts = _class_facts(s * 1.5)
+    r = await pipeline.valuation_report("GOOGL", as_of=T, market_cap=2.0e12)
+    assert share_doc.calls == [] and r.warnings == () and r.cover_shares is None and r.cover_shares_basis is None
+
+
+async def test_as_of_in_the_past_reads_the_filing_known_at_that_date(share_doc, monkeypatch):
+    s = await _with_dei(monkeypatch, lambda s: [])
+    # as_of du 1er aout 2025 : le T2 (24 juillet) est le depot le plus recent ; a T (30 juin) c'est le T1 ; avant le T1 : le 10-K
+    share_doc.facts = _class_facts(s)
+    seen = {}
+    for as_of, expected in ((date(2025, 8, 1), Q2_10Q["accession"]), (T, Q1_10Q["accession"]),
+                            (date(2025, 3, 1), "0001652044-25-000014")):
+        share_doc.accession, share_doc.calls = expected, []
+        r = await pipeline.valuation_report("GOOGL", as_of=as_of, price=170.0)
+        seen[as_of] = (share_doc.calls, r.cover_shares_filed)
+    assert seen[date(2025, 8, 1)] == ([Q2_10Q["accession"]], date(2025, 7, 24))
+    assert seen[T] == ([Q1_10Q["accession"]], date(2025, 4, 25))
+    assert seen[date(2025, 3, 1)][0] == ["0001652044-25-000014"]          # le 10-K : jamais un depot posterieur
+
+
+async def test_alpaca_mode_class_sum_is_shown_and_warns_on_a_gap(share_doc, monkeypatch):
+    s = await _with_dei(monkeypatch, lambda s: [])
+    filed = await _aimed(share_doc)
+    share_doc.facts = _class_facts(s * 1.002)
+    r = await pipeline.valuation_report("GOOGL", as_of=T)
+    assert r.market_cap == pytest.approx(100.0 * s) and r.warnings == ()
+    assert r.cover_shares == pytest.approx(s * 1.002) and r.cover_shares_filed == filed
+    assert r.cover_shares_basis == "sum_of_classes"
+    share_doc.facts = _class_facts(s * 1.15)
+    r = await pipeline.valuation_report("GOOGL", as_of=T)
+    assert r.market_cap == pytest.approx(100.0 * s) and r.warnings == ("cover_shares_gap",)
+
+
+async def test_alpaca_mode_non_equivalent_classes_give_no_warning_and_no_refusal(share_doc, monkeypatch):
+    s = await _with_dei(monkeypatch, lambda s: [])
+    await _aimed(share_doc)
+    share_doc.facts = _class_facts(s * 3.0)
+    r = await pipeline.valuation_report("GOOGL", as_of=T)
+    assert r.market_cap == pytest.approx(100.0 * s) and r.warnings == ()
+    assert r.cover_shares is None and r.cover_shares_basis is None
+
+
+async def test_alpaca_mode_unreadable_document_never_fails(share_doc, monkeypatch):
+    s = await _with_dei(monkeypatch, lambda s: [])
+    await _aimed(share_doc)
+    share_doc.exc = EdgarError(next(iter(ErrorCode)), "down")
+    r = await pipeline.valuation_report("GOOGL", as_of=T)
+    assert r.market_cap == pytest.approx(100.0 * s) and r.warnings == () and r.cover_shares is None
+
+
+# ------------------------------------------------------------------ gardes du controle unique (0.1.22, S30)
+
+async def test_price_mode_cover_read_error_other_than_a_conflict_still_raises(bars, monkeypatch):
+    def boom(*a, **k):
+        raise px.XbrlError("boom")
+    monkeypatch.setattr(px, "latest_cover_shares", boom)
+    with pytest.raises(px.XbrlError):
+        await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)               # comme en 0.1.20
+
+
+async def test_price_mode_conflict_is_silent_in_the_journal(bars, monkeypatch, caplog):
+    await _cover_case(monkeypatch, "conflict", 1.0)
+    with caplog.at_level("WARNING", logger="value_machine.pipeline"):
+        r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert r.warnings == ("share_count_unchecked",) and "cover read skipped" not in caplog.text
+
+
+async def test_price_mode_no_gap_warning_when_a_split_refuses_the_value(bars, monkeypatch):
+    k = await _tenk_filed()
+    await _with_dei(monkeypatch, lambda s: [_dei(s * 1.15, k + timedelta(days=30))])
+    bars([pit.Bar(k - timedelta(days=3), 100.0), pit.Bar(k + timedelta(days=10), 25.0, split_ratio=4.0),
+          pit.Bar(k + timedelta(days=60), 25.0)])
+    r = await pipeline.valuation_report("GOOGL", as_of=k + timedelta(days=60), price=25.0)
+    assert r.market_cap is None and r.market_cap_reason == "split_since_last_10k"
+    assert "cover_shares_gap" not in r.warnings
+
+
+async def test_non_positive_cover_page_is_missing_shares_in_price_mode_and_silent_in_alpaca_mode(bars, monkeypatch):
+    await _with_dei(monkeypatch, lambda s: [_dei(0.0, date(2025, 4, 25))])
+    r = await pipeline.valuation_report("GOOGL", as_of=T, price=170.0)
+    assert (r.market_cap, r.market_cap_reason, r.warnings) == (None, "missing_shares", ())
+    r = await pipeline.valuation_report("GOOGL", as_of=T)
+    assert r.market_cap is not None and r.warnings == ()
+
+
+async def test_read_share_check_without_report_shares_keeps_the_cover_and_reads_no_document(share_doc, monkeypatch):
+    from value_machine.quant import share_check as sc
+    await _with_dei(monkeypatch, lambda s: [_dei(1_000.0, date(2025, 4, 25))])
+    company = await pipeline.company_report("GOOGL", as_of=T)
+    share_doc.accession = (await _target(T))[0]
+    share_doc.facts = _class_facts(1_000.0)
+    for missing in (None, 0.0):
+        c = await pipeline.read_share_check(company, T, missing, strict=True)
+        assert (c.status, c.cover_shares, c.basis) == (sc.UNCHECKED, 1_000.0, sc.COVER_PAGE)
+    assert share_doc.calls == []

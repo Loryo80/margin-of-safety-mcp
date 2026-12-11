@@ -378,6 +378,41 @@ def quarters(cf: px.CompanyFacts, *, fiscal_years: Sequence[tuple[date, date]],
     return out
 
 
+# ------------------------------------------------------------------ signaux (REGISTER 0.1.22, S30.4 et S30.5)
+NON_OPERATING_GAP = "non_operating_gap"
+TTM_DIFFERS = "ttm_differs_from_fiscal_year"
+TTM_DIFFERS_RATIO = 0.25          # S30.5, choisi avant toute mesure : ecart >= 25 % de |ocf| de l'exercice
+
+
+def non_operating_gap(net_income: float | None, operating_income: float | None) -> bool | None:
+    """S30.4 : resultat operationnel > 0 et resultat net au-dessus. Aucun seuil libre ; une perte ne declenche rien.
+    ``None`` si un terme est inconnu. Signal "regarder" : un gain d'impot exceptionnel ou une activite cedee le declenche aussi."""
+    if net_income is None or operating_income is None:
+        return None
+    return operating_income > 0 and net_income > operating_income
+
+
+def ttm_differs(fcf_ttm: float | None, fcf_year: float | None, ocf_year: float | None) -> bool | None:
+    """S30.5 : flux libre des 12 derniers mois contre ``ocf - capex`` du dernier exercice : signes opposes, ou ecart
+    >= ``TTM_DIFFERS_RATIO`` x |ocf| de l'exercice. ``None`` si un terme manque ou si ``ocf`` de l'exercice est nul."""
+    if fcf_ttm is None or fcf_year is None or ocf_year is None or ocf_year == 0:
+        return None
+    if fcf_ttm * fcf_year < 0:
+        return True
+    return abs(fcf_ttm - fcf_year) >= TTM_DIFFERS_RATIO * abs(ocf_year)
+
+
+def quarter_gap(values: Mapping[str, QValue]) -> bool | None:
+    """``non_operating_gap`` d'un trimestre ou du TTM, depuis ses valeurs ``net_income`` et ``operating_income``."""
+    ni, oi = values.get("net_income"), values.get("operating_income")
+    return non_operating_gap(ni.value if ni is not None else None, oi.value if oi is not None else None)
+
+
+def gap_warnings(quarters_gap: Sequence[bool | None], ttm_gap: bool | None) -> tuple[str, ...]:
+    """S30.4 : avertissement ``non_operating_gap`` quand un trimestre ou le TTM le declenche."""
+    return (NON_OPERATING_GAP,) if any(g is True for g in (*quarters_gap, ttm_gap)) else ()
+
+
 @dataclass(frozen=True)
 class Ttm:
     period_start: date
@@ -390,7 +425,7 @@ class QuarterlyBlock:
     quarters: tuple[Quarter, ...]
     ttm: Ttm | None
     reason: str | None
-    warnings: tuple[str, ...]          # ("share_count_jump",) ou ()
+    warnings: tuple[str, ...]          # share_count_jump, non_operating_gap, ou ()
 
 
 def _fcf_value(q: Quarter, *, capex_confirmed: bool, capex_tag: str | None = None) -> QValue:
@@ -442,6 +477,12 @@ def _share_jump(qs: Sequence[Quarter]) -> bool:
     return False
 
 
+def block_warnings(qs: Sequence[Quarter], ttm_values: Mapping[str, QValue]) -> tuple[str, ...]:
+    """Avertissements du bloc : ``share_count_jump`` puis ``non_operating_gap`` (un trimestre ou le TTM)."""
+    return ((SHARE_JUMP,) if _share_jump(qs) else ()) + gap_warnings([quarter_gap(x.values) for x in qs],
+                                                                     quarter_gap(ttm_values))
+
+
 def quarterly_block(cf: px.CompanyFacts, *, fiscal_years: Sequence[tuple[date, date]], t: date,
                     last_annual_form: str, annual_shares_latest_basis: Mapping[date, float | None],
                     revenue_tag: str | None = None, capex_confirmed: bool = True,
@@ -461,4 +502,4 @@ def quarterly_block(cf: px.CompanyFacts, *, fiscal_years: Sequence[tuple[date, d
         values[FCF_FIELD] = _null(CAPEX_UNCONFIRMED)
     values[SHARES_FIELD] = _ttm_shares(qs[-1], annual_shares_latest_basis)
     ttm = Ttm(period_start=qs[0].period_start, period_end=qs[-1].period_end, values=values)
-    return QuarterlyBlock(tuple(qs), ttm, None, (SHARE_JUMP,) if _share_jump(qs) else ())
+    return QuarterlyBlock(tuple(qs), ttm, None, block_warnings(qs, values))

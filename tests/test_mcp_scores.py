@@ -63,10 +63,11 @@ FINANCIALS_TOP_KEYS = {"ticker", "name", "cik", "buffett", "flags", "rows", "sou
                        "latest_10q", "latest_10q_reason", "quarterly", "capital_allocation",
                        "trends", "warnings", "years_requested", "years_returned"}
 VALUATION_TOP_KEYS = {"ticker", "name", "cik", "t", "price_day", "raw_close", "shares",
-                      "shares_filed", "shares_basis", "cover_shares", "cover_shares_filed", "split_factor",
+                      "shares_filed", "shares_basis", "cover_shares", "cover_shares_filed", "cover_shares_basis",
+                      "split_factor",
                       "implied_price", "market_cap", "market_cap_reason", "market_cap_hint",
                       "market_cap_source", "rf", "rf_rule", "rf_floor_applied", "dgs10", "epv",
-                      "oe0", "assumptions", "inputs", "history_note", "latest_10q", "latest_10q_reason", "graham",
+                      "oe0", "assumptions", "inputs", "ttm_check", "history_note", "latest_10q", "latest_10q_reason", "graham",
                       "capital_return", "oe_yield", "implied_growth", "margin_of_safety",
                       "margin_of_safety_reason", "warnings", "disclaimer"}
 

@@ -610,3 +610,206 @@ def test_no_preferred_ignores_other_dates_units_and_non_value_names():
 def test_no_minority_interest_ignores_other_units_and_negative_blocks():
     assert nz.no_minority_interest_reported([fact("MinorityInterest", 5, unit="EUR")], D)
     assert not nz.no_minority_interest_reported([fact("MinorityInterest", -5)], D)
+
+
+# ------------------------------------------------------------------ dette courante DebtCurrent (REGISTER 0.1.21, S29.1-S29.3)
+
+NC, LTC, CP, STB, FL, FLC = ("LongTermDebtNoncurrent", "LongTermDebtCurrent", "CommercialPaper", "ShortTermBorrowings",
+                             "FinanceLeaseLiability", "FinanceLeaseLiabilityCurrent")
+INCL = "LongTermDebtAndCapitalLeaseObligations"
+
+
+P = {"current_debt_proven": True}      # preuve S29.11.1 (b) donnee par l'appelant (structure du bilan)
+
+
+@pytest.mark.parametrize("tags, kw, value, note, comps", [
+    ({NC: 100, "DebtCurrent": 30}, P, 130, None, {NC: 100, "DebtCurrent": 30, FL: 0}),
+    ({NC: 100, LTC: 10, "DebtCurrent": 30}, P, 130, None, {NC: 100, "DebtCurrent": 30, FL: 0}),          # Cisco
+    ({NC: 100, LTC: 10, CP: 20, "DebtCurrent": 30}, P, 130, None, {NC: 100, LTC: 10, CP: 20, FL: 0}),     # egale : inchange
+    ({NC: 100, LTC: 20, STB: 85, "DebtCurrent": 85}, P, 205, "current_debt_disagrees",
+     {NC: 100, LTC: 20, STB: 85, FL: 0}),                                                                  # J&J
+    ({NC: 100, LTC: 10, "DebtCurrent": 0}, P, 110, None,
+     {NC: 100, LTC: 10, FL: 0, "ShortTermBorrowings|CommercialPaper": 0}),
+    ({NC: 100, FL: 7, "DebtCurrent": 30}, P, 137, "current_debt_may_include_leases", {NC: 100, "DebtCurrent": 30, FL: 7}),
+    ({INCL: 100, FLC: 2, "DebtCurrent": 30}, P, 130, None, {INCL: 100, "DebtCurrent": 30}),               # Boeing
+    ({"ConvertibleDebtNoncurrent": 100, "DebtCurrent": 30}, P, 130, None,
+     {"ConvertibleDebtNoncurrent": 100, "DebtCurrent": 30, FL: 0}),
+    ({NC: 100}, {}, 100, None, {NC: 100, LTC: 0, FL: 0, "ShortTermBorrowings|CommercialPaper": 0}),
+    # S29.11.1 : sans preuve, rien ne change
+    ({NC: 100, LTC: 10, "DebtCurrent": 30}, {}, 110, "current_debt_unproven",
+     {NC: 100, LTC: 10, FL: 0, "ShortTermBorrowings|CommercialPaper": 0}),
+    # preuve (a) : total publie = c + part non courante
+    ({NC: 100, LTC: 10, "DebtCurrent": 30, "DebtLongtermAndShorttermCombinedAmount": 130}, {}, 130, None,
+     {NC: 100, "DebtCurrent": 30, FL: 0}),
+    ({NC: 100, "DebtCurrent": 30, "DebtAndCapitalLeaseObligations": 130.6}, {}, 130, None, {NC: 100, "DebtCurrent": 30, FL: 0}),
+    ({NC: 100, "DebtCurrent": 30, "LongTermDebt": 131}, {}, 100, "current_debt_unproven",
+     {NC: 100, LTC: 0, FL: 0, "ShortTermBorrowings|CommercialPaper": 0}),                               # 0,8 % : hors tolerance
+    # Chevron : sous-total avant reclassement, aucun total ne concorde
+    ({INCL: 39_781, LTC: 2_345, FLC: 786, STB: 977, "DebtCurrent": 10_918,
+      "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities": 39_781}, {}, 43_889, "current_debt_unproven",
+     {INCL: 39_781, LTC: 2_345, FLC: 786, STB: 977}),
+    ({INCL: 100, "DebtCurrent": 30, "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities": 130}, {}, 130, None,
+     {INCL: 100, "DebtCurrent": 30}),
+    ({"ConvertibleDebtNoncurrent": 100, "DebtCurrent": 30, "DebtLongtermAndShorttermCombinedAmount": 130}, {}, 130, None,
+     {"ConvertibleDebtNoncurrent": 100, "DebtCurrent": 30, FL: 0}),
+])
+def test_current_debt_resolution(tags, kw, value, note, comps):
+    d = _debt(tags, **kw)
+    assert (d.value, d.note) == (value, note)
+    assert dict(d.components) == comps
+    assert sum(v for _, v in d.components) == d.value
+
+
+def test_current_debt_replaced_parts_leave_assumed_zero():
+    d = _debt({NC: 100, "DebtCurrent": 30}, **P)
+    assert d.assumed_zero == (FL,)
+    assert d.method == "excl_finance_leases"
+
+
+def test_current_debt_conflict_changes_nothing_and_says_so():
+    gaap = {NC: [100], "Liabilities": [1], "DebtCurrent": [30, 31]}
+    cf = px.load_company_facts({"facts": {"us-gaap": {
+        tag: {"units": {"USD": [{"val": v, "end": END, "filed": "2025-02-01", "form": "10-K", "accn": "A1",
+                                 "fy": 2024, "fp": "FY"} for v in vals]}} for tag, vals in gaap.items()}}})
+    d = nz.debt_in_filing(cf, date(2024, 12, 31), "A1", date(2025, 2, 1))
+    assert (d.value, d.note) == (100, "current_debt_conflict")
+
+
+def test_debt_without_current_debt_tag_has_no_note():
+    assert _debt({NC: 100}).note is None
+
+
+def test_current_debt_never_read_from_another_filing():
+    cf = _bs({"A1": ("2025-02-01", {NC: 100}), "A2": ("2025-03-01", {NC: 100, "DebtCurrent": 30})})
+    d = nz.debt_in_filing(cf, date(2024, 12, 31), "A1", date(2025, 2, 1))
+    assert d.value == 100
+
+
+@pytest.mark.parametrize("parts, c, out, note", [
+    ((("a", 10.0), ("b", 20.0)), 30.0, (("a", 10.0), ("b", 20.0)), None),
+    ((("a", 10.0),), 30.0, (("DebtCurrent", 30.0),), None),
+    ((("a", 40.0),), 30.0, (("a", 40.0),), "current_debt_disagrees"),
+    ((("a", 10.0),), None, (("a", 10.0),), None),
+    ((("a", 10.0),), 0.0, (("a", 10.0),), None),
+    ((("a", 100.0),), 100.4, (("a", 100.0),), None),      # dans la tolerance de 0,5 %
+    ((("a", 100.0),), 100.6, (("DebtCurrent", 100.6),), None),
+    ((("a", 100.4),), 100.0, (("a", 100.4),), None),
+])
+def test_resolve_current_debt(parts, c, out, note):
+    assert nz.resolve_current_debt(parts, c) == (out, note)
+
+
+def test_net_cash_excl_finance_leases_removes_the_lease_kept_in_components():
+    from value_machine.quant import graham_metrics as gm
+    d = _debt({NC: 100, FL: 7, "DebtCurrent": 30}, **P)
+
+    class R:
+        debt = d
+
+        def __getitem__(self, k):
+            return 500.0
+    assert gm.net_cash_excl_finance_leases(R(), debt_of=lambda r: r.debt.value).value == 500 - (137 - 7)
+
+
+def test_a_conflicting_proof_total_is_not_a_proof():
+    gaap = {NC: [100], "Liabilities": [1], "DebtCurrent": [30], "DebtLongtermAndShorttermCombinedAmount": [130, 140]}
+    cf = px.load_company_facts({"facts": {"us-gaap": {
+        tag: {"units": {"USD": [{"val": v, "end": END, "filed": "2025-02-01", "form": "10-K", "accn": "A1",
+                                 "fy": 2024, "fp": "FY"} for v in vals]}} for tag, vals in gaap.items()}}})
+    d = nz.debt_in_filing(cf, date(2024, 12, 31), "A1", date(2025, 2, 1))
+    assert (d.value, d.note) == (100, "current_debt_unproven")
+
+
+# ------------------------------------------------------------------ preuve par la structure (S29.11.1 b)
+
+def _role(*arcs):
+    from value_machine.providers.sec_edgar.calculation import Arc, Role
+    return Role("r", tuple(Arc(p, c, 1.0, prohibited) for p, c, prohibited in arcs))
+
+
+@pytest.mark.parametrize("arcs, proven", [
+    ((("us-gaap:LiabilitiesCurrent", "us-gaap:DebtCurrent", False),), True),
+    ((("us-gaap:DebtLongtermAndShorttermCombinedAmount", "us-gaap:DebtCurrent", False),), True),
+    ((("us-gaap:DebtAndCapitalLeaseObligations", "us-gaap:DebtCurrent", False),), True),
+    ((("us-gaap:LiabilitiesCurrent", "us-gaap:DebtCurrent", True),), False),          # arc interdit
+    ((("us-gaap:Liabilities", "us-gaap:DebtCurrent", False),), False),
+    ((("us-gaap:LiabilitiesCurrent", "us-gaap:ShortTermBorrowings", False),), False),  # Chevron
+])
+def test_current_debt_in_structure(arcs, proven):
+    assert nz.current_debt_in_structure([_role(*arcs)]) is proven
+
+
+def test_current_debt_in_structure_without_structure():
+    assert nz.current_debt_in_structure(None) is False and nz.current_debt_in_structure([]) is False
+
+
+# ------------------------------------------------------------------ location-financement deja dans la dette (S29.11.2)
+
+FLNC = "FinanceLeaseLiabilityNoncurrent"
+IN = {"current": ("LongTermDebtCurrent",), "noncurrent": ("LongTermDebtNoncurrent",)}
+OUT = {"current": ("OtherLiabilitiesCurrent",), "noncurrent": ("OtherLiabilitiesNoncurrent",)}
+BASE = {NC: 100, LTC: 10, FL: 7, FLC: 2}
+
+
+@pytest.mark.parametrize("tags, loc, value, inside, note, noncurrent", [
+    (BASE, None, 117, None, None, 105),
+    (BASE, IN, 110, 7, None, 100),
+    (BASE, OUT, 117, None, None, 105),
+    (BASE, {"total": ("LongTermDebtNoncurrent", "LongTermDebtCurrent")}, 110, 7, None, 100),
+    (BASE, {"current": ("LongTermDebtCurrent",), "noncurrent": ("OtherLiabilitiesNoncurrent",)}, 115, 2, None, 105),
+    (BASE, {"current": ("OtherLiabilitiesCurrent",), "noncurrent": ("LongTermDebtNoncurrent",)}, 112, 5, None, 100),
+    (BASE, {"current": ("LongTermDebtCurrent", "OtherLiabilitiesCurrent"), "noncurrent": ("LongTermDebtNoncurrent",)},
+     117, None, "finance_lease_location_unclear", 105),
+    (BASE, {"current": None, "noncurrent": ("LongTermDebtNoncurrent",)}, 117, None, "finance_lease_location_unclear", 105),
+    ({NC: 100, LTC: 10, FL: 7}, {"current": ("LongTermDebtCurrent",), "noncurrent": ("OtherLiabilitiesNoncurrent",)},
+     117, None, "finance_lease_location_unclear", None),                       # part courante inconnue
+    ({NC: 100, LTC: 10, FL: 7}, IN, 110, 7, None, 100),                          # les deux parts : le total suffit (revue 0.1.21 : dette LT = emprunts)
+    ({NC: 100, FL: 7, FLC: 2}, IN, 102, 5, None, 100),                           # LongTermDebtCurrent non balise : seule la part non courante est dedans
+    ({NC: 100, LTC: 10, FL: 7, FLC: 2}, {"current": ("LongTermDebtCurrent",)}, 115, 2, None, 105),   # liste absente pour une part
+    ({NC: 100, LTC: 10, FL: 7, FLC: 2}, {"current": ("ext:FinanceLeaseObligationsCurrent",)}, 117, None, None, 105),
+])
+def test_finance_leases_already_inside_debt(tags, loc, value, inside, note, noncurrent):
+    d = _debt(tags, lease_locations=loc)
+    assert (d.value, d.leases_inside, d.note, d.noncurrent) == (value, inside, note, noncurrent)
+    assert sum(v for _, v in d.components) == d.value
+
+
+def test_lease_location_follows_the_replaced_current_debt():
+    # NIQ : part courante DebtCurrent prouvee, location-financement classee dans DebtCurrent et la dette LT
+    d = _debt({NC: 3_502.6, "DebtCurrent": 107.5, FL: 69.7, "DebtLongtermAndShorttermCombinedAmount": 3_610.1},
+              lease_locations={"current": ("DebtCurrent",), "noncurrent": ("LongTermDebtNoncurrent",),
+                               "total": ("LongTermDebtNoncurrent",)})
+    assert d.value == pytest.approx(3_610.1) and d.leases_inside == pytest.approx(69.7)
+
+
+def test_incl_route_ignores_lease_locations():
+    d = _debt({INCL: 100, FLC: 2}, lease_locations=IN)
+    assert (d.value, d.leases_inside) == (102, None)
+
+
+def test_net_cash_excl_finance_leases_also_removes_leases_inside_debt():
+    from value_machine.quant import graham_metrics as gm
+    d = _debt(BASE, lease_locations=IN)
+
+    class R:
+        debt = d
+
+        def __getitem__(self, k):
+            return 500.0
+    assert gm.net_cash_excl_finance_leases(R(), debt_of=lambda r: r.debt.value).value == 500 - (110 - 7)
+
+
+def test_component_order_is_unchanged_from_0120_when_nothing_is_replaced():
+    d = _debt({NC: 100, LTC: 10, FL: 7, CP: 3})
+    assert [n for n, _ in d.components] == [NC, LTC, FL, CP]
+
+
+def test_component_order_when_debt_current_replaces_the_parts():
+    d = _debt({NC: 100, LTC: 10, FL: 7, "DebtCurrent": 30}, **P)
+    assert [n for n, _ in d.components] == [NC, "DebtCurrent", FL]
+
+
+def test_noncurrent_lease_inside_the_debt_is_not_added_when_only_the_total_is_tagged():
+    """Revue finale 0.1.21 : total de location-financement seul balise, les deux parts dedans -> dette LT non courante = emprunts."""
+    d = _debt({NC: 1000, LTC: 100, FL: 50}, lease_locations={"total": ("LongTermDebtNoncurrent", "LongTermDebtCurrent")})
+    assert (d.value, d.leases_inside, d.noncurrent, d.noncurrent_excl_leases) == (1100, 50, 1000, 1000)

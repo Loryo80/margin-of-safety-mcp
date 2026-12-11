@@ -161,7 +161,8 @@ def test_without_long_term_notes_there_is_no_value():
 def test_existing_routes_come_first_and_keep_their_value():
     tags = _orcl(LongTermDebtNoncurrent=80_000)
     d = _by_year(tags)
-    assert (d.value, d.method) == (80_000 + 2_934, "excl_finance_leases")      # DebtCurrent n'est pas lu ici
+    # S29.11.1 (0.1.21) : 80 000 + 7 271 ne concorde avec aucun total publie (92 568) -> DebtCurrent non prouvee
+    assert (d.value, d.method, d.note) == (80_000 + 2_934, "excl_finance_leases", "current_debt_unproven")
 
 
 def test_a_later_filing_comes_before_the_notes_route():

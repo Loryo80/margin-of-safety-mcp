@@ -90,6 +90,9 @@ def googl_offline(monkeypatch):
     async def no_instance(cik, accession):
         seen.setdefault("instances", []).append(accession)
 
+    async def no_lease_locations(cik, accession):
+        seen.setdefault("lease_locations", []).append(accession)   # S29.11.2 (0.1.21) : seam distinct
+
     async def submissions(cik_padded):
         # SIC lu par les outils MCP (avertissement secteur financier) ; 7370 = Alphabet
         return {"cik": 1652044, "name": "Alphabet Inc.", "sic": "7370", "sic_description": None,
@@ -101,6 +104,7 @@ def googl_offline(monkeypatch):
     monkeypatch.setattr(pipeline, "company_facts", facts)
     monkeypatch.setattr(history, "filing_history", hist)
     monkeypatch.setattr(instance, "fetch_instance", no_instance)
+    monkeypatch.setattr(instance, "fetch_lease_locations", no_lease_locations)
     monkeypatch.setattr(calculation, "fetch_calculation", no_structure)
     monkeypatch.setattr(cash_flow_labels, "fetch_labels", no_structure)
     return seen
@@ -159,6 +163,7 @@ def issuer_offline(monkeypatch):
         monkeypatch.setattr(pipeline, "company_facts", facts)
         monkeypatch.setattr(history, "filing_history", hist)
         monkeypatch.setattr(instance, "fetch_instance", no_instance)
+        monkeypatch.setattr(instance, "fetch_lease_locations", no_instance)
         monkeypatch.setattr(calculation, "fetch_calculation", no_structure)
         monkeypatch.setattr(cash_flow_labels, "fetch_labels", no_structure)
         return meta

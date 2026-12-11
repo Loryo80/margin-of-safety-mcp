@@ -110,6 +110,48 @@ def parse_instance(xml: bytes) -> list[InstanceFact]:
     return facts
 
 
+# ------------------------------------------------------------------ emplacement de la location-financement
+
+# REGISTER 0.1.21, S29.11.2 : lignes du bilan qui contiennent la location-financement.
+LEASE_LOCATION_LISTS = {
+    "FinanceLeaseLiabilityCurrentStatementOfFinancialPositionExtensibleList": "current",
+    "FinanceLeaseLiabilityNoncurrentStatementOfFinancialPositionExtensibleList": "noncurrent",
+    "FinanceLeaseLiabilityStatementOfFinancialPositionExtensibleList": "total",
+}
+
+
+def _line_name(token: str, prefixes: dict[str, str]) -> str:
+    """``http://fasb.org/us-gaap/2025#DebtCurrent`` ou ``us-gaap:DebtCurrent`` -> ``DebtCurrent`` ;
+    un element d'extension -> ``ext:<nom>`` (jamais compte comme une ligne us-gaap)."""
+    if "#" in token:
+        uri, _, local = token.rpartition("#")
+    else:
+        prefix, _, local = token.rpartition(":")
+        uri = prefixes.get(prefix, prefix)
+    return local if _taxonomy(uri) == "us-gaap" else f"ext:{local}"
+
+
+def parse_lease_locations(xml: bytes) -> dict[str, tuple[str, ...] | None] | None:
+    """{"current"|"noncurrent"|"total": lignes nommees} ; une liste dont les contextes divergent -> None.
+    XML illisible -> None (aucune correction)."""
+    prefixes: dict[str, str] = {}
+    seen: dict[str, set[tuple[str, ...]]] = {}
+    try:
+        for kind, item in ElementTree.iterparse(io.BytesIO(xml), events=("start-ns", "end")):
+            if kind == "start-ns":
+                prefixes.setdefault(item[0], item[1])
+                continue
+            uri, _, local = item.tag[1:].partition("}")
+            part = LEASE_LOCATION_LISTS.get(local)
+            if part is None or _taxonomy(uri) != "us-gaap" or item.get("contextRef") is None:
+                continue
+            lines = tuple(sorted(_line_name(t, prefixes) for t in (item.text or "").split()))
+            seen.setdefault(part, set()).add(lines)
+    except ElementTree.ParseError:
+        return None
+    return {part: (next(iter(v)) if len(v) == 1 else None) for part, v in seen.items()}
+
+
 # ------------------------------------------------------------------ localisation + cache
 
 _CLASSIC_INSTANCE = re.compile(r"^[a-z0-9][a-z0-9-]*-\d{8}\.xml$", re.IGNORECASE)
@@ -198,3 +240,15 @@ async def fetch_instance(cik: int, accession: str) -> list[InstanceFact] | None:
     disk_cache.write_atomic(path, gzip.compress(raw, mtime=0))
     _dump_facts(fpath, facts)
     return facts
+
+
+async def fetch_lease_locations(cik: int, accession: str) -> dict[str, tuple[str, ...] | None] | None:
+    """S29.11.2 : emplacement de la location-financement lu dans l'instance du depot (cache disque).
+    XML deja en cache : aucune autre lecture. Instance absente ou XML non conserve -> None."""
+    path = _cache_path(cik, accession)
+    xml = _load_xml(path) if path.is_file() else None
+    if xml is None:
+        if await fetch_instance(cik, accession) is None:
+            return None
+        xml = _load_xml(path) if path.is_file() else None
+    return None if xml is None else parse_lease_locations(xml)

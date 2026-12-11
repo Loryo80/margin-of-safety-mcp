@@ -119,6 +119,49 @@ async def complete_last_year_from_instance(cik: int, row: f10.FinancialYear) -> 
     row.values["debt_noncurrent"] = row.debt.noncurrent
 
 
+LATER_FILING = "_later_filing"
+_LEASE_ROUTES = ("excl_finance_leases", "noncurrent_components", "none_reported_instance")
+
+
+async def prove_debt_in_filing(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear) -> None:
+    """REGISTER 0.1.21, S29.11 : relire la dette du MEME depot avec deux preuves lues dans ce depot.
+    (b) DebtCurrent non prouvee par un total : structure de calcul. Location-financement ajoutee
+    (voies 1 et 3) : son emplacement dans le bilan. Toute erreur de lecture laisse la valeur (S29.11.3)."""
+    debt = row.debt
+    if debt is None or debt.value is None or not debt.accession or debt.filed is None:
+        return
+    route = debt.method.removesuffix(LATER_FILING)
+    need_proof = debt.note == nz.CURRENT_DEBT_UNPROVEN
+    need_leases = route in _LEASE_ROUTES and bool(dict(debt.components).get(nz.FINANCE_LEASE_TOTAL))
+    if not (need_proof or need_leases):
+        return
+    proven, locations = False, None
+    if need_proof:
+        try:
+            proven = nz.current_debt_in_structure(await calculation.fetch_calculation(cik, debt.accession))
+        except EdgarError:
+            proven = False
+    if need_leases:
+        try:
+            locations = await instance.fetch_lease_locations(cik, debt.accession)
+        except EdgarError:
+            locations = None
+    if not proven and not locations:
+        return
+    try:
+        new = nz.debt_in_filing(cf, row.fiscal_year_end,
+                                debt.accession, debt.filed, no_borrowings=route == "none_reported_instance",
+                                current_debt_proven=proven, lease_locations=locations)
+    except px.XbrlError:
+        return
+    if new.value is None:
+        return
+    if debt.method.endswith(LATER_FILING):
+        new = dataclasses.replace(new, method=new.method + LATER_FILING)
+    row.debt = new
+    row.values["debt"], row.values["debt_noncurrent"] = new.value, new.noncurrent
+
+
 async def cash_from_total(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear) -> None:
     """Tresorerie inconnue (REGISTER 0.1.13, B5) : total avec tresorerie bloquee - part courante - part
     non courante, lus dans le depot d'origine. Une part non taguee vaut 0 seulement si l'instance du
@@ -479,6 +522,8 @@ async def company_report(ticker: str, *, years: int = 10, as_of: date | None = N
             await capex_from_cash_flow_structure(ident["cik"], row)
         if amendment5:
             await amendment5_from_instance(cf, ident["cik"], row)
+        if proven_tags:
+            await prove_debt_in_filing(cf, ident["cik"], row)          # S29.11 : fenetre affichee seulement
     await complete_last_year_from_instance(ident["cik"], rows[-1])
     hist = await history.filing_history(cik, window_start(rows))
     # fenetre 8-K bornee a la date d'analyse : rien apres as_of n'est lu (Point-in-Time)

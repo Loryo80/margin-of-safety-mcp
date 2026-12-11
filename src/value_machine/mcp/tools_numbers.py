@@ -154,12 +154,16 @@ def mixed_revenue_warnings(report: pipeline.CompanyReport) -> list[str]:
     return [_revenue.MIXED_DEFINITIONS] if _revenue.is_mixed((*report.history, *report.rows)) else []
 
 
+SECTOR_UNKNOWN = "sector_unknown"                 # REGISTER 0.1.21, S29.5
+
+
 def sector_warnings(sic: Any) -> list[str]:
-    """``[FINANCIAL_WARNING]`` si le code SIC est dans ``FINANCIAL_SIC`` ; inconnu -> ``[]``."""
+    """``[FINANCIAL_WARNING]`` si le code SIC est dans ``FINANCIAL_SIC`` ; absent ou non numerique
+    -> ``[SECTOR_UNKNOWN]`` (une financiere sans SIC ne passe plus sans avertissement)."""
     try:
         code = int(str(sic).strip())
     except (TypeError, ValueError):
-        return []
+        return [SECTOR_UNKNOWN]
     return [FINANCIAL_WARNING] if code in FINANCIAL_SIC else []
 
 
@@ -197,6 +201,26 @@ def graham_block(rows: Any, market_cap: float | None, price: float | None, flags
     return out
 
 
+def valuation_assumptions(rf: float | None) -> dict[str, Any]:
+    """Hypotheses gelees de la valorisation, lues dans ``quant.valuation`` (REGISTER 0.1.21, S29 ; jamais recopiees)."""
+    return {"hurdle_rate": _valuation.HURDLE, "terminal_growth": _valuation.TERMINAL_GROWTH,
+            "horizon_years": _valuation.HORIZON_YEARS, "epv_premium": _valuation.EPV_PREMIUM,
+            "epv_discount_rate": None if rf is None else _valuation.wacc_epv(rf), "rf_floor": _valuation.RF_FLOOR}
+
+
+def valuation_inputs(rows: Any) -> dict[str, Any] | None:
+    """Exercice et depot lus pour l'EPV et le cash net : dernier exercice de ``rows``."""
+    if not rows:
+        return None
+    last = max(rows, key=lambda r: r.fiscal_year_end)
+    original = last.original or last.sources.get("revenue")
+    return {"fiscal_year_end": last.fiscal_year_end.isoformat(),
+            "accession": original.accession if original else None,
+            "filed": last.original_filing_date.isoformat(),
+            "excess_cash": to_jsonable(last["excess_cash"]), "debt": to_jsonable(last["debt"]),
+            "debt_accession": last.debt.accession if last.debt else None}
+
+
 def listing_warnings(price: float | None, exchanges: Any, source: str | None) -> list[str]:
     """``[LISTING_WARNING]`` si la capitalisation vient d'une valeur fournie (``source`` dans
     ``USER_VALUE_SOURCES``, amendement 1), ``price < 1 $`` (strict) et un emetteur NYSE ou Nasdaq
@@ -221,13 +245,13 @@ def listing_warnings(price: float | None, exchanges: Any, source: str | None) ->
 async def _profile_warnings(ticker: str) -> tuple[list[str], list[str]]:
     """``(avertissements de secteur, bourses)``, une seule lecture du profil. Les submissions SEC
     ont deja ete lues par le rapport (historique 8-K) : cache du provider. Un echec de lecture
-    ne fait jamais echouer l'outil (simple avis) : ``([], [])``, raison au journal (stderr, masquee)."""
+    ne fait jamais echouer l'outil (simple avis) : ``([SECTOR_UNKNOWN], [])``, raison au journal (stderr, masquee)."""
     try:
         profile = await service.company_profile(ticker)
     except Exception as exc:  # noqa: BLE001 - avis facultatif : on degrade, on journalise
-        log.warning("SIC lookup failed for %s, no sector warning: %s: %s",
+        log.warning("SIC lookup failed for %s, sector unknown: %s: %s",
                     ticker, type(exc).__name__, mask(str(exc)))
-        return [], []
+        return [SECTOR_UNKNOWN], []
     return sector_warnings(profile.get("sic")), list(profile.get("exchanges") or [])
 
 
@@ -439,6 +463,8 @@ def _concise_report(report: pipeline.CompanyReport, gaps: Sequence[tuple[date, d
              **{f"{k}_reason": _f10.field_reason(r, k) for k in CONCISE_SCORE_FIELDS},
              # composantes de la dette (element XBRL -> valeur) et methode ; null si dette inconnue
              "debt_components": _debt_components(r.debt), "debt_method": r.debt.method if r.debt else None,
+             "debt_note": r.debt.note if r.debt else None,
+             "debt_leases_inside": to_jsonable(r.debt.leases_inside) if r.debt else None,
              # methode du CA et raison d'un excess_cash inconnu (REGISTER 0.1.13, B7) ; cash_method : detaille seulement
              "revenue_method": r.revenue_method, "excess_cash_reason": r.excess_cash_reason,
              "revenue_doubtful": r.revenue_doubtful,
@@ -492,8 +518,8 @@ def register_numbers(server: MCPServer) -> None:
                 description="Blocks to return, among rows, buffett, flags, quarterly, capital_allocation, trends, "
                             "scores. Default: all, with scores summarized.")] = None,
     ) -> dict[str, Any]:
-        """SEC XBRL financials with Buffett metrics and red flags: 10 fiscal years by default
-        (the audited depth). One more year is read for the opening balance of the first ROIC,
+        """SEC XBRL financials with Buffett metrics and red flags: 10 fiscal years by default.
+        One more year is read for the opening balance of the first ROIC,
         and up to 10 earlier fiscal years (SEC company facts only) for the CapEx median and
         capex_surge. years: 3..15; years beyond 10
         are not verified against printed 10-Ks. as_of: YYYY-MM-DD, nothing filed after it is read (point in time).
@@ -505,26 +531,28 @@ def register_numbers(server: MCPServer) -> None:
         cause of each gap, mixed_methods included, is in the full scores). For the criteria, ratios and
         indices described below, ask sections=["scores"] or detailed (scores.detail is "full",
         unless the answer is truncated).
-        Missing data is null with a reason, never 0. debt_method says which debt definition
-        the year used: "incl_finance_leases" (built from the tag that already includes them),
-        "excl_finance_leases" (built from the long-term debt tag that excludes finance leases;
-        finance-lease liabilities are then added from their own tag, so the debt value includes
-        them, see debt_components), "noncurrent_components"
-        (debt rebuilt from its tagged parts), "notes_payable_checked" (long-term notes payable
-        plus current debt, which must match the combined debt total the filing publishes, plus
-        total finance-lease liabilities), "none_reported_instance" (the filing shows no
-        borrowings: 0) or "unavailable"; suffix "_later_filing" when a later 10-K supplied the
-        value. debt_components lists the parts that sum to the debt value; operating leases
-        are never debt. "borrowings_only_by_dimension" means the filing tags its borrowings only with a
-        dimension (a segment or an entity): debt is then null, never 0.
+        Missing data is null with a reason, never 0. debt_method, the debt definition
+        used: "incl_finance_leases" (the tag already includes them),
+        "excl_finance_leases" (leases added from their own tag),
+        "noncurrent_components" (rebuilt from tagged parts), "notes_payable_checked" (notes
+        payable plus current debt, matched to the filing's combined total, plus
+        finance leases), "none_reported_instance" (no borrowings: 0) or "unavailable"; suffix
+        "_later_filing" when a later 10-K supplied the value. debt_components lists the parts
+        that sum to the debt; operating leases are never debt. A current debt line
+        (DebtCurrent) above the current parts replaces them if the filing proves it
+        (matching total or calculation). debt_note: null, current_debt_unproven (parts kept),
+        current_debt_disagrees (line smaller), current_debt_conflict, current_debt_may_include_leases
+        (maybe double) or finance_lease_location_unclear. debt_leases_inside: finance leases already
+        in the debt lines. "borrowings_only_by_dimension": borrowings tagged
+        only by a dimension (segment, entity), so debt is null, never 0.
         Each year also carries revenue_method: "chain" (the usual revenue tags), "proven_total" (an
-        income-statement total replaces the usual figure because the filing's own operating income,
-        costs and revenue add up for it, within 0.5 %, or the gap is the gain or loss on asset
+        income-statement total replaces the usual figure: the filing's operating income, costs and
+        revenue add up for it within 0.5 %, or the gap is the gain or loss on asset
         disposals; also given to a year the usual tags lack, filled from the regulated-revenue total
         on the same proof) or "goods_net_proven" (a year the usual tags lack, taken from the
         goods-net-sales tag after gross profit plus cost of sales matched it). Detailed rows give
-        the tag read in sources.revenue.tag and sources.cash.tag. The definition of revenue can
-        change between two years: read revenue_method before comparing them. revenue_doubtful is
+        the tag read in sources.revenue.tag and sources.cash.tag. Revenue's definition can change
+        between years: read revenue_method before comparing them. revenue_doubtful is
         true when the revenue kept comes from a revenue-from-contracts tag the check above does not
         prove, while the same filing publishes another total (more than 0.5 % apart, or
         conflicting). A figure whose own years include both a proven_total and a doubtful year is
@@ -560,7 +588,8 @@ def register_numbers(server: MCPServer) -> None:
         debt_reason
         say why capex or debt is null (values: README); ebit_reason, nopat_reason, net_income_reason, ocf_reason, sbc_reason and
         equity_reason do the same for those fields (no_interest_expense: pre-tax result known, no interest expense to rebuild EBIT); detailed rows add capex_lines.
-        warnings: ["financial_sector_out_of_model"] for banks, insurers and real estate
+        warnings: "sector_unknown" (first) when the SIC code cannot be read, no figure changes;
+        ["financial_sector_out_of_model"] for banks, insurers and real estate
         (SIC 6000-6799); "fiscal_year_gap" (listed after it) when two consecutive fiscal years
         returned end more than 400 days apart; "mixed_revenue_definitions" (last) when the years
         read, returned or earlier, include both a proven_total and a doubtful year; else []. history_gaps lists such pairs as
@@ -688,6 +717,8 @@ def register_numbers(server: MCPServer) -> None:
             row.pop("capex_unknown", None)                 # causes internes, rendues par les deux raisons
             row.pop("borrowings_unclassified", None)
             row["capex_reason"], row["debt_reason"] = _f10.capex_reason(r), _f10.debt_reason(r)
+            row["debt_note"] = r.debt.note if r.debt else None
+            row["debt_leases_inside"] = to_jsonable(r.debt.leases_inside) if r.debt else None
             row.update(capital_reasons(r))
             row.update(row_reasons(r))
             row["diluted_shares_latest_basis_reason"] = _f10.shares_reason(r)
@@ -788,7 +819,9 @@ def register_numbers(server: MCPServer) -> None:
         for Alpaca prices. After a reverse split since the last 10-K, a correct market_cap can
         still raise it (implied_price stays on the 10-K share basis).
         A null oe0 for an issuer in SIC 6000-6799 carries the reason financial_sector_out_of_model.
-        warnings, in this order: "financial_sector_out_of_model" for SIC 6000-6799 (epv is then
+        assumptions (hurdle, terminal growth, horizon, EPV premium and discount rate, rf floor) and inputs
+        (fiscal year, filing and accession behind excess_cash and debt) are shown as used.
+        warnings, in this order: "sector_unknown" when the SIC code cannot be read; "financial_sector_out_of_model" for SIC 6000-6799 (epv is then
         null with that reason, since operating income of banks and insurers includes interest,
         so margin_of_safety is null too); "share_count_unchecked" then "split_unchecked" (both
         above); "cover_shares_gap" (the cover page of the latest 10-K or 10-Q, filed after the last 10-K and within 120 days, counts 10% or more shares than the last 10-K's diluted count (split-adjusted in Alpaca mode): the market cap is kept but may be too low, check it; with price it applies below the 1.2 refusal, with Alpaca prices there is no upper limit; a smaller cover count is not flagged; cover_shares and cover_shares_filed show it); "capex_surge" when the latest fiscal year's CapEx/revenue is well above its median
@@ -861,6 +894,7 @@ def register_numbers(server: MCPServer) -> None:
             "dgs10": ({"value": to_jsonable(r.dgs10[0]), "date": to_jsonable(r.dgs10[1])}
                       if r.dgs10 else None),
             "epv": epv, "oe0": oe0,
+            "assumptions": valuation_assumptions(r.rf), "inputs": valuation_inputs(r.company.rows),
             "history_note": r.company.history_note,
             "latest_10q": to_jsonable(r.company.latest_10q),
             "latest_10q_reason": r.company.latest_10q_reason,

@@ -64,6 +64,19 @@ DEBT_NONCURRENT_INCL_FINANCE_LEASES = "LongTermDebtAndCapitalLeaseObligations"
 DEBT_NONCURRENT_EXCL_FINANCE_LEASES = "LongTermDebtNoncurrent"
 DEBT_CURRENT_INCL_FINANCE_LEASES = "LongTermDebtAndCapitalLeaseObligationsCurrent"
 DEBT_CURRENT = "LongTermDebtCurrent"
+CURRENT_DEBT_TOTAL = "DebtCurrent"       # ligne "dette courante" du bilan (REGISTER 0.1.21, S29.1)
+# S29.11.1 (a) : totaux publies dont l'egalite avec DebtCurrent + part non courante prouve DebtCurrent.
+CURRENT_DEBT_PROOF_TOTALS = (
+    "DebtLongtermAndShorttermCombinedAmount", "DebtAndCapitalLeaseObligations", "LongTermDebt",
+    "LongTermDebtAndCapitalLeaseObligationsIncludingCurrentMaturities",
+)
+# S29.11.1 (b) : parents de DebtCurrent dans la structure de calcul qui en font une ligne de bilan.
+CURRENT_DEBT_PROOF_PARENTS = frozenset({
+    "us-gaap:LiabilitiesCurrent", "us-gaap:DebtLongtermAndShorttermCombinedAmount",
+    "us-gaap:DebtAndCapitalLeaseObligations",
+})
+CURRENT_DEBT_UNPROVEN = "current_debt_unproven"
+LEASE_LOCATION_UNCLEAR = "finance_lease_location_unclear"
 FINANCE_LEASE_TOTAL = "FinanceLeaseLiability"
 FINANCE_LEASE_CURRENT = "FinanceLeaseLiabilityCurrent"
 FINANCE_LEASE_NONCURRENT = "FinanceLeaseLiabilityNoncurrent"
@@ -87,12 +100,13 @@ CURRENT_DEBT_FAMILIES: tuple[tuple[str, ...], ...] = (
 # Controle croise de la voie 3 : total LT (courant + non courant) s'il est tague.
 DEBT_TOTAL_CHECK = "LongTermDebt"
 DEBT_TAGS = [
-    DEBT_NONCURRENT_INCL_FINANCE_LEASES, DEBT_NONCURRENT_EXCL_FINANCE_LEASES,
+    CURRENT_DEBT_TOTAL, DEBT_NONCURRENT_INCL_FINANCE_LEASES, DEBT_NONCURRENT_EXCL_FINANCE_LEASES,
     DEBT_CURRENT_INCL_FINANCE_LEASES, DEBT_CURRENT, FINANCE_LEASE_TOTAL, FINANCE_LEASE_CURRENT,
     FINANCE_LEASE_NONCURRENT,
     *SHORT_TERM_CHAIN,
     *(t for family in (*NONCURRENT_DEBT_FAMILIES, *CURRENT_DEBT_FAMILIES) for t in family),
     DEBT_TOTAL_CHECK,
+    *(t for t in CURRENT_DEBT_PROOF_TOTALS if t != DEBT_TOTAL_CHECK),
 ]
 
 
@@ -133,16 +147,77 @@ class DebtResult:
     # Composantes de la valeur : (element XBRL, valeur), somme == value. Une composante non
     # taguee y figure avec 0.0 (meme libelle que assumed_zero). Informatif : ne change pas method.
     components: tuple[tuple[str, float], ...] = ()
+    # REGISTER 0.1.21, S29 et S29.11 : None, "current_debt_disagrees", "current_debt_conflict",
+    # "current_debt_may_include_leases", "current_debt_unproven" ou "finance_lease_location_unclear".
+    note: str | None = None
+    # S29.11.2 : location-financement deja comptee dans les lignes de dette, non ajoutee une 2e fois.
+    leases_inside: float | None = None
+
+
+def resolve_current_debt(
+    parts: tuple[tuple[str, float], ...], debt_current: float | None,
+) -> tuple[tuple[tuple[str, float], ...], str | None]:
+    """Parts courantes retenues et note (REGISTER 0.1.21, S29.1).
+
+    ``debt_current`` (DebtCurrent, meme depot) plus grande que la somme des parts lues, au-dela de
+    SPLIT_SUM_TOLERANCE : elle les remplace. Plus petite : rien ne change, note ``current_debt_disagrees``
+    (on ne sait pas laquelle est juste). Absente ou <= 0 : rien ne change."""
+    if debt_current is None or debt_current <= 0:
+        return parts, None
+    p = sum(v for _, v in parts)
+    if abs(debt_current - p) <= SPLIT_SUM_TOLERANCE * max(debt_current, p):
+        return parts, None
+    if debt_current < p:
+        return parts, "current_debt_disagrees"
+    return ((CURRENT_DEBT_TOTAL, debt_current),), None
+
+
+def current_debt_in_structure(roles) -> bool:
+    """S29.11.1 (b) : DebtCurrent est, dans la structure de calcul du depot, l'enfant (arc non interdit)
+    d'une ligne de bilan qui en fait la dette courante. Structure absente : pas de preuve."""
+    return any(a.child == f"us-gaap:{CURRENT_DEBT_TOTAL}" and not a.prohibited and a.parent in CURRENT_DEBT_PROOF_PARENTS
+               for role in roles or () for a in role.arcs)
+
+
+def _leases_inside(locations, counted: set[str], fl_current: float | None,
+                   fl_noncurrent: float | None, fl_total: float) -> tuple[float | None, bool, bool]:
+    """S29.11.2 : (montant deja dans la dette ou None, part non courante dedans ?, emplacement incertain ?).
+
+    ``locations`` : {"current"|"noncurrent"|"total": noms des lignes, ou None si les contextes divergent}.
+    Une part sans liste propre prend celle du total ; une part sans liste n'est pas dedans."""
+    if not locations:
+        return None, False, False
+    inside: dict[str, bool] = {}
+    for part in ("current", "noncurrent"):
+        key = part if part in locations else "total"
+        if key not in locations:
+            inside[part] = False
+            continue
+        lines = locations[key]
+        if lines is None:
+            return None, False, True                           # valeurs differentes selon les contextes
+        hits = {line in counted for line in lines}
+        if hits == {True, False}:
+            return None, False, True                           # lignes melangees
+        inside[part] = hits == {True}
+    if inside["current"] and inside["noncurrent"]:
+        return fl_total, True, False                           # les deux parts : le total suffit
+    amount = fl_current if inside["current"] else fl_noncurrent if inside["noncurrent"] else 0.0
+    if amount is None:
+        return None, False, True                               # montant de la part inconnu
+    return (amount or None), inside["noncurrent"], False
 
 
 def debt_in_filing(
     cf: px.CompanyFacts, end: date, accession: str, filed: date, *, no_borrowings: bool = False,
+    current_debt_proven: bool = False, lease_locations=None,
 ) -> DebtResult:
     """Dette (REGISTER) a ``end``, TOUTES les composantes lues dans le MEME depot.
 
     Emprunts (valeur comptable, part courante incluse) + location-financement + emprunts
     court terme. La composante non courante est obligatoire ; une composante courante ou
     court terme non taguee compte 0 et est listee dans ``assumed_zero``.
+    ``current_debt_proven`` : preuve S29.11.1 (b) lue par l'appelant ; ``lease_locations`` : S29.11.2.
     """
     def get(tag: str) -> float | None:
         f = px.fact_in_filing(cf, tag, unit="USD", end=end, accession=accession, kind="instant")
@@ -166,10 +241,43 @@ def debt_in_filing(
         zero.append(short_term_name)
         short_term = 0.0
 
+    try:
+        total_current, conflict_note = get(CURRENT_DEBT_TOTAL), None
+    except px.XbrlError as exc:
+        if not px.is_conflict(exc):
+            raise
+        total_current, conflict_note = None, "current_debt_conflict"
+
+    def proven_by_total(noncurrent: float) -> bool:
+        """S29.11.1 (a) : un total publie du meme depot egale DebtCurrent + part non courante."""
+        target = total_current + noncurrent
+        for tag in CURRENT_DEBT_PROOF_TOTALS:
+            try:
+                v = get(tag)
+            except px.XbrlError as exc:
+                if not px.is_conflict(exc):
+                    raise
+                continue                                     # total en conflit : pas une preuve
+            if v is not None and abs(v - target) <= SPLIT_SUM_TOLERANCE * max(abs(v), abs(target)):
+                return True
+        return False
+
+    def resolve(cur: tuple[tuple[str, float], ...], noncurrent: float,
+                ) -> tuple[tuple[tuple[str, float], ...], str | None, bool]:
+        """(parts retenues, note, remplacees ?) ; les parts remplacees sortent de ``zero``."""
+        kept, note = resolve_current_debt(cur, total_current)
+        if kept != cur and not (current_debt_proven or proven_by_total(noncurrent)):
+            return cur, CURRENT_DEBT_UNPROVEN, False         # S29.11.1 : sans preuve, rien ne change
+        replaced = kept != cur
+        if replaced:
+            for name, _ in cur:
+                if name in zero:
+                    zero.remove(name)
+        return kept, note or conflict_note, replaced
+
     def excl_route(excl_parts: tuple[tuple[str, float], ...], method: str,
                    extra_parts: tuple[tuple[str, float], ...] = ()) -> DebtResult:
         excl = sum(v for _, v in excl_parts)
-        current_extra = sum(v for _, v in extra_parts)
         fl_total, fl_current = get(FINANCE_LEASE_TOTAL), get(FINANCE_LEASE_CURRENT)
         fl_nc = get(FINANCE_LEASE_NONCURRENT)
         if fl_nc is None:
@@ -178,11 +286,25 @@ def debt_in_filing(
             elif fl_current is not None:
                 fl_nc = fl_total - fl_current
         debt_current, fl_part = opt(DEBT_CURRENT), opt(FINANCE_LEASE_TOTAL)
-        value = excl + debt_current + current_extra + fl_part + short_term
-        noncurrent = None if fl_nc is None else excl + fl_nc
-        comps = (*excl_parts, (DEBT_CURRENT, debt_current), *extra_parts,
-                 (FINANCE_LEASE_TOTAL, fl_part), (short_term_name, short_term))
-        return DebtResult(value, method, accession, filed, tuple(zero), noncurrent, excl, components=comps)
+        cur_parts, note, replaced = resolve(((DEBT_CURRENT, debt_current), *extra_parts, (short_term_name, short_term)),
+                                            excl)
+        inside, nc_inside, unclear = None, False, False
+        if fl_part:                                        # non nul : FinanceLeaseLiability est balise
+            counted = {name for name, _ in (*excl_parts, *cur_parts) if name not in zero}
+            inside, nc_inside, unclear = _leases_inside(lease_locations, counted, fl_current, fl_nc, fl_total)
+        if inside:
+            fl_part -= inside
+        if replaced and fl_part:
+            note = "current_debt_may_include_leases"       # S29.2 : sur-compte possible, borne par la part courante
+        if unclear and note is None:
+            note = LEASE_LOCATION_UNCLEAR                  # une seule note : celle de la part courante d'abord
+        lease = (FINANCE_LEASE_TOTAL, fl_part)
+        # ordre de la 0.1.20 (parts courantes, location-financement, court terme) sauf remplacement par DebtCurrent
+        comps = (*excl_parts, *cur_parts, lease) if replaced else (*excl_parts, *cur_parts[:-1], lease, cur_parts[-1])
+        value = sum(v for _, v in comps)
+        noncurrent = excl if nc_inside else (None if fl_nc is None else excl + fl_nc)
+        return DebtResult(value, method, accession, filed, tuple(zero), noncurrent, excl, components=comps, note=note,
+                          leases_inside=inside)
 
     # 1) Voie "hors location-financement" d'abord : la location-financement est ajoutee
     #    depuis SON element, sans ambiguite. (Alphabet FY2024 tague l'element "incluant"
@@ -199,10 +321,10 @@ def debt_in_filing(
             cur_parts = ((DEBT_CURRENT_INCL_FINANCE_LEASES, current_incl),)
         else:
             cur_parts = ((DEBT_CURRENT, opt(DEBT_CURRENT)), (FINANCE_LEASE_CURRENT, opt(FINANCE_LEASE_CURRENT)))
-        comps = ((DEBT_NONCURRENT_INCL_FINANCE_LEASES, incl), *cur_parts, (short_term_name, short_term))
-        current = sum(v for _, v in cur_parts)
-        return DebtResult(incl + current + short_term, "incl_finance_leases", accession, filed, tuple(zero), incl,
-                          components=comps)
+        kept, note, _ = resolve((*cur_parts, (short_term_name, short_term)), incl)
+        comps = ((DEBT_NONCURRENT_INCL_FINANCE_LEASES, incl), *kept)
+        return DebtResult(sum(v for _, v in comps), "incl_finance_leases", accession, filed, tuple(zero), incl,
+                          components=comps, note=note)
 
     # 3) Amendement : somme des sous-elements (familles exclusives), part courante des
     #    memes instruments incluse ; si le total LongTermDebt est tague, il doit concorder.

@@ -5,6 +5,38 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.21] - 2026-12-11
+
+**The debt was too low for issuers whose balance sheet shows one current-debt line, and finance leases were sometimes counted
+twice.** Up to 0.1.20 the current part of the debt was read only from `LongTermDebtCurrent` and the short-term borrowing tags; a
+filing that tags its whole current-debt line as `DebtCurrent` (commercial paper, bank loans and current maturities together) had
+that line partly or wholly missing. Among the 30 reference issuers: GE (debt 20.5 billion dollars for 2025 instead of 18.8;
+`debt_payback` now `raised`), Ryan Specialty, Intel, NextEra, Alibaba, McDonald's (2023) and Alphabet's opening year (2015). Duke
+Energy, Deere and Occidental place their finance leases inside their debt lines; 0.1.20 added them again (Duke: 576 million dollars
+for 2025). Net cash, `net_cash_to_cap`, the EPV of equity, the margin of safety and `debt_payback` follow the debt.
+
+### Fixed
+- `DebtCurrent` replaces the current parts read when it is larger, only if the same filing proves it: a published debt total equals
+  `DebtCurrent` plus the non-current part, or the filing's calculation places it under current liabilities or a debt total.
+  Otherwise nothing changes and `debt_note` is `current_debt_unproven` (Chevron: a note subtotal taken before 9.9 billion dollars
+  were reclassified to long-term debt).
+- A finance lease the filing places inside the debt lines (its balance-sheet location lists) is no longer added twice; the amount is
+  in `debt_leases_inside` and `net_cash_excl_finance_leases` removes it too.
+- Twelve-week quarters (Costco, PepsiCo) are no longer rejected: `quarterly` and `ttm` are filled.
+
+### Added
+- `debt_note` and `debt_leases_inside` in each row of `vm_financials` (both forms).
+- `vm_valuation`: `assumptions` (hurdle rate, terminal growth, horizon, EPV premium and discount rate, risk-free floor) and `inputs`
+  (fiscal year end, accession, filing date, excess cash and debt used).
+- Warning `sector_unknown` when the SIC code cannot be read (it used to be silent).
+
+### Known limits
+- Measured on 12 newly drawn filings (REGISTER S29.12): 10 exact or within 0.1 % of the printed balance sheet, but the measure
+  failed its pre-registered bar. Hyatt moves 1 million dollars away (an untagged current-maturities line counts 0, so the current
+  finance lease inside it is not seen); Dole stays 1.1 % below (bank overdrafts are read by no route). Published anyway by decision.
+- The notes route (`notes_payable_checked`) does not use the lease locations.
+
+
 ## [0.1.20] - 2026-12-11
 
 **Two defects found by trying 0.1.19 in Claude Desktop.** Nothing else changes.

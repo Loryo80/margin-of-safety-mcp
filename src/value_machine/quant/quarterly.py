@@ -53,8 +53,8 @@ SHARE_JUMP_RATIO = 1.2
 
 # Fenetres de duree en jours, bornes incluses (REGISTER 0.1.6, point 2)
 QUARTER_DAYS = (80, 100)
-HALF_DAYS = (170, 200)
-NINE_DAYS = (260, 290)
+HALF_DAYS = (165, 200)
+NINE_DAYS = (248, 290)
 ANNUAL_DAYS = (px.ANNUAL_MIN_DAYS, px.ANNUAL_MAX_DAYS)
 
 QUARTERLY_FORMS = frozenset({"10-Q", "10-Q/A", "10-K", "10-K/A"})

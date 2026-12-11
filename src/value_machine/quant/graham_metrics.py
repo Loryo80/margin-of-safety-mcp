@@ -46,6 +46,7 @@ def net_cash_excl_finance_leases(r: f10.FinancialYear, *, debt_of: DebtOf = defa
     if any(tag in INCLUDES_FINANCE_LEASES for tag, _ in components):
         return Ratio(None, "finance_leases_not_separated", provisional)
     leases = sum(v for tag, v in components if tag.startswith(FINANCE_LEASE_PREFIX))
+    leases += getattr(r.debt, "leases_inside", None) or 0.0       # S29.11.2 : deja dans les lignes de dette
     return Ratio(cash - (debt - leases), None, provisional)
 
 

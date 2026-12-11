@@ -130,7 +130,7 @@ async def test_financials_concise_is_small(googl_offline):
     r = await call("vm_financials", {"ticker": "GOOGL", "as_of": "2025-06-30"})
     assert not r.is_error
     s = r.structured_content
-    assert len(s["rows"]) == 10 and set(s["rows"][0]) <= {"fiscal_year_end", "original_filing_date", "debt_components", "debt_method",
+    assert len(s["rows"]) == 10 and set(s["rows"][0]) <= {"fiscal_year_end", "original_filing_date", "debt_components", "debt_method", "debt_note", "debt_leases_inside",
                                                       "dividends_paid_reason", "buybacks_reason",
                                                       "revenue_method", "excess_cash_reason", "revenue_doubtful", "securities_method", "securities_note", "shares_method", "diluted_shares_latest_basis_reason", "capex_method", "capex_note", "capex_reason", "debt_reason",
                                                       "total_assets_reason", "retained_earnings_reason",
@@ -152,6 +152,14 @@ async def test_financials_concise_rows_expose_debt_components_and_method(googl_o
         assert r["debt_method"] and r["debt_components"]
         assert sum(r["debt_components"].values()) == pytest.approx(r["debt"])
     assert any("FinanceLeaseLiability" in r["debt_components"] for r in withdebt)
+
+
+async def test_financials_expose_debt_note_in_both_forms(googl_offline):
+    for fmt in ("concise", "detailed"):
+        s = (await call("vm_financials", {"ticker": "GOOGL", "as_of": "2025-06-30", "years": 3,
+                                          "response_format": fmt})).structured_content
+        assert all("debt_note" in r and r["debt_note"] is None for r in s["rows"]), fmt
+        assert all("debt_leases_inside" in r for r in s["rows"]), fmt
 
 
 async def test_financials_detailed_is_whole_report(googl_offline):
@@ -369,7 +377,7 @@ def _with_sic(monkeypatch, sic):
 @pytest.mark.parametrize(("sic", "expected"), [
     ("6022", ["financial_sector_out_of_model"]), ("6000", ["financial_sector_out_of_model"]),
     ("6799", ["financial_sector_out_of_model"]), ("6800", []), ("5999", []),
-    ("3571", []), (None, []), ("", []), ("n/a", []),
+    ("3571", []), (None, ["sector_unknown"]), ("", ["sector_unknown"]), ("n/a", ["sector_unknown"]),
 ])
 async def test_financial_sector_warning(googl_offline, dgs10, monkeypatch, sic, expected):
     from value_machine.providers.prices import alpaca
@@ -386,7 +394,7 @@ async def test_financial_sector_warning(googl_offline, dgs10, monkeypatch, sic, 
     assert s["warnings"] == expected
 
 
-async def test_sic_lookup_failure_degrades_to_no_warning(googl_offline, dgs10, monkeypatch, caplog):
+async def test_sic_lookup_failure_degrades_to_sector_unknown(googl_offline, dgs10, monkeypatch, caplog):
     import logging
 
     from value_machine.providers.prices import alpaca
@@ -405,8 +413,30 @@ async def test_sic_lookup_failure_degrades_to_no_warning(googl_offline, dgs10, m
                            ("vm_financials", {**base, "years": 5, "response_format": "detailed"}),
                            ("vm_valuation", base)):
             r = await call(tool, args)
-            assert not r.is_error and r.structured_content["warnings"] == []
+            assert not r.is_error and r.structured_content["warnings"][0] == "sector_unknown"
+            if tool == "vm_valuation":
+                assert r.structured_content["epv"]["operations"] is not None      # aucun chiffre ne change
     assert "submissions unavailable" in caplog.text
+
+
+async def test_valuation_shows_its_assumptions_and_inputs(googl_offline, dgs10, monkeypatch):
+    from value_machine.providers.prices import alpaca
+    from value_machine.quant import valuation as val
+
+    async def no_keys(*a, **k):
+        raise alpaca.PriceAuthError("no keys")
+    monkeypatch.setattr(alpaca, "fetch_bars", no_keys)
+    base = {"ticker": "GOOGL", "as_of": "2025-06-30"}
+    s = (await call("vm_valuation", base)).structured_content
+    assert s["assumptions"] == {
+        "hurdle_rate": val.HURDLE, "terminal_growth": val.TERMINAL_GROWTH, "horizon_years": val.HORIZON_YEARS,
+        "epv_premium": val.EPV_PREMIUM, "epv_discount_rate": val.wacc_epv(s["rf"]), "rf_floor": val.RF_FLOOR}
+    f = (await call("vm_financials", {**base, "years": 3})).structured_content["rows"][-1]
+    i = s["inputs"]
+    assert set(i) == {"fiscal_year_end", "accession", "filed", "excess_cash", "debt", "debt_accession"}
+    assert (i["fiscal_year_end"], i["filed"]) == (f["fiscal_year_end"], f["original_filing_date"])
+    assert i["debt"] == f["debt"] and i["excess_cash"] == f["excess_cash"] and i["debt"] is not None
+    assert i["accession"] and i["debt_accession"]
 
 
 def test_financial_sic_range():
@@ -650,7 +680,7 @@ async def test_implied_price_profile_failure_still_returns_price(googl_offline, 
         raise RuntimeError("down")
     monkeypatch.setattr(service, "_submissions", boom)
     s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30", "market_cap": 1})).structured_content
-    assert s["implied_price"] is not None and s["warnings"] == []
+    assert s["implied_price"] is not None and s["warnings"] == ["sector_unknown"]   # S29.5
 
 
 # ------------------------------------------------------------------ regle rf (#11)

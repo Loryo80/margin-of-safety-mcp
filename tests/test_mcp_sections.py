@@ -116,3 +116,14 @@ async def test_vm_financials_description_keeps_room():
     async with Client(build_server()) as c:
         tool = next(t for t in (await c.list_tools()).tools if t.name == "vm_financials")
     assert len(tool.description) <= 15_900, len(tool.description)
+
+
+@pytest.mark.asyncio
+async def test_descriptions_name_the_0121_additions():
+    async with Client(build_server()) as c:
+        tools = {t.name: t.description for t in (await c.list_tools()).tools}
+    for word in ("debt_note", "current_debt_disagrees", "current_debt_conflict", "current_debt_may_include_leases", "sector_unknown",
+                 "current_debt_unproven", "finance_lease_location_unclear", "debt_leases_inside"):
+        assert word in tools["vm_financials"], word
+    for word in ("sector_unknown", "assumptions", "inputs"):
+        assert word in tools["vm_valuation"], word

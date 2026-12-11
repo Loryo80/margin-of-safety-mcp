@@ -96,8 +96,8 @@ def test_other_fields_never_create_quarters():
 
 @pytest.mark.parametrize("k, days, accepted", [
     (1, 79, False), (1, 80, True), (1, 100, True), (1, 101, False),
-    (2, 169, False), (2, 170, True), (2, 200, True), (2, 201, False),
-    (3, 259, False), (3, 260, True), (3, 290, True), (3, 291, False),
+    (2, 164, False), (2, 165, True), (2, 200, True), (2, 201, False),
+    (3, 247, False), (3, 248, True), (3, 290, True), (3, 291, False),
 ])
 def test_duration_windows(k, days, accepted):
     normal = {1: D(2025, 3, 31), 2: D(2025, 6, 30)}
@@ -109,6 +109,36 @@ def test_duration_windows(k, days, accepted):
     out = q.quarters(cf_with(facts), fiscal_years=[(S24, E24)], t=T_LATE)
     found = any(x.fiscal_quarter == k and x.period_end == end for x in out)
     assert found is accepted
+
+
+# Exercice de 52 semaines en periodes 4-4-4-4 de 12 semaines au premier trimestre (Costco, PepsiCo, AutoZone,
+# Domino's) : cumuls de 83, 167 et 251 jours (REGISTER 0.1.21, S29.4).
+S12, PRIOR12 = D(2025, 12, 28), (D(2024, 12, 29), D(2025, 12, 27))
+END12 = (D(2026, 3, 21), D(2026, 6, 13), D(2026, 9, 5))
+
+
+def _twelve_week_facts(*, with_3m):
+    facts = [e(REV, 10, S12, END12[0], D(2026, 4, 30)), e(REV, 21, S12, END12[1], D(2026, 7, 30)),
+             e(REV, 33, S12, END12[2], D(2026, 10, 29))]
+    if with_3m:
+        facts.append(e(REV, 99, D(2026, 3, 22), END12[1], D(2026, 7, 30)))
+    return facts
+
+
+def test_twelve_week_quarters():
+    out = q.quarters(cf_with(_twelve_week_facts(with_3m=False)), fiscal_years=[PRIOR12], t=D(2026, 11, 15))
+    assert [(x.fiscal_quarter, x.period_end) for x in out] == [(1, END12[0]), (2, END12[1]), (3, END12[2])]
+    v = [x.values["revenue"] for x in out]
+    assert [(x.value, x.method) for x in v] == [(10, "reported_3m"), (11, "ytd_difference"), (12, "ytd_difference")]
+    out = q.quarters(cf_with(_twelve_week_facts(with_3m=True)), fiscal_years=[PRIOR12], t=D(2026, 11, 15))
+    assert [(x.values["revenue"].value, x.values["revenue"].method) for x in out][1] == (99, "reported_3m")
+
+
+def test_start_up_period_never_dated():
+    # periodes de 112 et 204 jours (exercice de demarrage, changement de cloture) : aucun trimestre invente
+    facts = [e(REV, 10, S12, S12 + timedelta(days=112), D(2026, 5, 1)),
+             e(REV, 21, S12, S12 + timedelta(days=204), D(2026, 8, 1))]
+    assert q.quarters(cf_with(facts), fiscal_years=[PRIOR12], t=D(2026, 11, 15)) == []
 
 
 @pytest.mark.parametrize("days, accepted", [(349, False), (350, True), (380, True), (381, False)])

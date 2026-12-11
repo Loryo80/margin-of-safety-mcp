@@ -56,7 +56,7 @@ DETAILED_ROW_KEYS = {"fiscal_year_end", "values", "sources", "shares", "split_fa
                      # 0.1.13 : methodes du CA et de la tresorerie, raison de excess_cash, ajout seul
                      "revenue_method", "cash_method", "excess_cash_reason", "revenue_doubtful",
                      "securities_method", "securities_lines", "securities_note",                 # 0.1.15
-                     "capex_method", "capex_note", "capex_lines", "capex_reason", "debt_reason", "capex_zero_proven",    # 0.1.18, 0.1.19
+                     "capex_method", "capex_note", "capex_lines", "capex_reason", "debt_reason", "debt_note", "debt_leases_inside", "capex_zero_proven",    # 0.1.18, 0.1.19
                      "ebit_reason", "nopat_reason", "net_income_reason", "ocf_reason", "sbc_reason", "equity_reason", "diluted_shares_latest_basis_reason"}                       # 0.1.19
 SCORE_REASON_KEYS = ("total_assets_reason", "retained_earnings_reason", "gross_profit_reason")
 FINANCIALS_TOP_KEYS = {"ticker", "name", "cik", "buffett", "flags", "rows", "source", "history_note",
@@ -66,7 +66,7 @@ VALUATION_TOP_KEYS = {"ticker", "name", "cik", "t", "price_day", "raw_close", "s
                       "shares_filed", "shares_basis", "cover_shares", "cover_shares_filed", "split_factor",
                       "implied_price", "market_cap", "market_cap_reason", "market_cap_hint",
                       "market_cap_source", "rf", "rf_rule", "rf_floor_applied", "dgs10", "epv",
-                      "oe0", "history_note", "latest_10q", "latest_10q_reason", "graham",
+                      "oe0", "assumptions", "inputs", "history_note", "latest_10q", "latest_10q_reason", "graham",
                       "capital_return", "oe_yield", "implied_growth", "margin_of_safety",
                       "margin_of_safety_reason", "warnings", "disclaimer"}
 
@@ -329,7 +329,7 @@ async def test_blocks_and_row_keys(issuer_offline):
     for r in c["rows"]:
         assert set(r) == OLD_CONCISE_ROW_KEYS | SCORE_ROW_KEYS | {"revenue_method", "excess_cash_reason",
                                                                          "revenue_doubtful",   # 0.1.13
-                                                                         "securities_method", "securities_note", "shares_method", "diluted_shares_latest_basis_reason", "capex_method", "capex_note", "capex_reason", "debt_reason",
+                                                                         "securities_method", "securities_note", "shares_method", "diluted_shares_latest_basis_reason", "capex_method", "capex_note", "capex_reason", "debt_reason", "debt_note", "debt_leases_inside",
                                                                          "ebit_reason", "nopat_reason", "net_income_reason", "ocf_reason", "sbc_reason", "equity_reason"}  # 0.1.15, 0.1.19
     for r in d["rows"]:
         assert set(r) == DETAILED_ROW_KEYS

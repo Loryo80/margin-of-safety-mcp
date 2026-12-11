@@ -234,7 +234,7 @@ async def test_existing_blocks_and_row_keys_unchanged(ticker, issuer_offline, go
         # 0.1.13 : methode du CA et raison de excess_cash inconnu, ajout seul
         assert set(r) == (OLD_CONCISE_ROW_KEYS | NEW_ROW_KEYS | SCORE_ROW_KEYS
                           | {"revenue_method", "excess_cash_reason", "revenue_doubtful",
-                             "securities_method", "securities_note", "shares_method", "diluted_shares_latest_basis_reason", "capex_method", "capex_note", "capex_reason", "debt_reason",
+                             "securities_method", "securities_note", "shares_method", "diluted_shares_latest_basis_reason", "capex_method", "capex_note", "capex_reason", "debt_reason", "debt_note", "debt_leases_inside",
                              "ebit_reason", "nopat_reason", "net_income_reason", "ocf_reason", "sbc_reason", "equity_reason"})                    # 0.1.15 et 0.1.19, ajout seul
     for r in d["rows"]:
         # 0.1.8 : la ligne detaillee rend aussi gross_profit_method et les raisons des entrees
@@ -252,7 +252,7 @@ async def test_existing_blocks_and_row_keys_unchanged(ticker, issuer_offline, go
                                                   # 0.1.13 : methodes du CA et de la tresorerie, raison de
                                                   # excess_cash, ajout seul
                                                   "securities_method", "securities_lines", "securities_note",       # 0.1.15
-                                                  "capex_method", "capex_note", "capex_lines", "capex_reason", "debt_reason",  # 0.1.18
+                                                  "capex_method", "capex_note", "capex_lines", "capex_reason", "debt_reason", "debt_note", "debt_leases_inside",  # 0.1.18
                                                   "revenue_method", "cash_method", "excess_cash_reason",
                                                   "revenue_doubtful"}
         assert {"dividends_paid", "buybacks"} <= set(r["values"])

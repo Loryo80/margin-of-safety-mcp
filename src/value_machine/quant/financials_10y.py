@@ -12,12 +12,14 @@ composantes lues dans le MEME 10-K (normalizer.debt_in_filing).
 """
 from __future__ import annotations
 
+from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
 from value_machine.quant import normalizer as nz
 from value_machine.quant import parser_xbrl as px
 from value_machine.quant import revenue as rv
+from value_machine.quant import share_scale as ss
 
 # Regle gelee (REGISTER 2026-12-07) ; mappage XBRL valide face a la verite terrain GOOGL
 # (tests/test_quant_googl.py). Si False, toute metrique utilisant la dette est provisoire.
@@ -184,6 +186,15 @@ def field_reason(row: FinancialYear, name: str) -> str | None:
     return "tag_conflict" if name in row.conflicts else "not_reported"
 
 
+def shares_reason(row: FinancialYear) -> str | None:
+    """Raison de ``diluted_shares_latest_basis`` inconnu : echelle douteuse (0.1.17, S20), split ou rien de publie."""
+    if row["diluted_shares_latest_basis"] is not None:
+        return None
+    if row.shares is not None and row.shares.method == ss.SUSPECT:
+        return ss.SUSPECT
+    return "split_factor_unknown" if row["diluted_shares"] is not None else field_reason(row, "diluted_shares")
+
+
 # Nom 0.1.7, garde comme alias.
 capital_reason = field_reason
 
@@ -192,6 +203,12 @@ NEW_REGISTRANT_DAYS = 730
 NEW_REGISTRANT_NOTE = (" If this ticker recently moved to a new SEC registrant (for example a "
                        "holding-company reorganization), its history is filed under the former CIK, "
                        "which this server does not follow.")
+
+
+def closed_before_filing(ends: Sequence[date], originals: Mapping[date, tuple[str, date]]) -> list[date]:
+    """REGISTER 0.1.17, S19.2 : garde les exercices dont le 10-K d'origine est depose A LA CLOTURE OU APRES ;
+    un depot anterieur a la cloture est impossible (Tarena/VSA 2023-12-31 depose le 2023-04-28)."""
+    return [e for e in ends if originals[e][1] >= e]
 
 
 def build_financials(
@@ -247,6 +264,12 @@ def build_financials(
     first = px.original_annual_filings(cf, ends, as_of=as_of)
     originals = {e: (first[e].accession, first[e].filed) if e in first
                  else (series["revenue"][e].accession, series["revenue"][e].filed) for e in ends}
+    # REGISTER 0.1.17, S19.2 : un exercice clos APRES le depot de son 10-K d'origine est impossible.
+    ends = closed_before_filing(ends, originals)
+    if not ends:
+        raise px.XbrlError(f"no usable fiscal year for {cf.name!r}: every filing date precedes its period end.",
+                           code=px.NO_ANNUAL_FINANCIALS)
+    originals = {e: originals[e] for e in ends}
     chain_originals = {e: o for e, o in originals.items() if e not in added}
     shares = nz.diluted_shares_by_year(cf, as_of=as_of, ends_to_filing=chain_originals)
     debts = nz.debt_by_year(cf, chain_originals, as_of=as_of, proven_tags=proven_tags)

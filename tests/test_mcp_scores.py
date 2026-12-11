@@ -327,7 +327,7 @@ async def test_blocks_and_row_keys(issuer_offline):
     for r in c["rows"]:
         assert set(r) == OLD_CONCISE_ROW_KEYS | SCORE_ROW_KEYS | {"revenue_method", "excess_cash_reason",
                                                                          "revenue_doubtful",   # 0.1.13
-                                                                         "securities_method", "securities_note"}  # 0.1.15
+                                                                         "securities_method", "securities_note", "shares_method", "diluted_shares_latest_basis_reason"}  # 0.1.15
     for r in d["rows"]:
         assert set(r) == DETAILED_ROW_KEYS
         assert {"total_assets", "retained_earnings", "gross_profit", "cost_of_revenue"} <= set(r["values"])

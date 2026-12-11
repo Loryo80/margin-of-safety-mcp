@@ -460,6 +460,31 @@ def check_user_value(market_cap: float | None, price: float | None) -> None:
             raise ValueError(f"{name} must be a finite number greater than 0, got {value!r}.")
 
 
+IMPLAUSIBLE_CAP_USD = 1_000_000.0               # REGISTER 0.1.17, S19.3
+IMPLAUSIBLE_MARKET_CAP = "implausible_market_cap"
+
+
+def name_suspect_shares(cap, sh):
+    """REGISTER 0.1.17, S20.3 : actions ecartees pour leur echelle -> cette raison, pas ``missing_shares``."""
+    from value_machine.providers.prices import pit
+    from value_machine.quant import share_scale
+
+    if cap.reason == "missing_shares" and sh is not None and sh.method == share_scale.SUSPECT:
+        return pit.MarketCap(None, reason=share_scale.SUSPECT)
+    return cap
+
+
+def guard_implausible_cap(cap, source: str, revenue: float | None):
+    """REGISTER 0.1.17, S19.3 : capitalisation calculee < 1 M$ pour un emetteur a plus de 1 M$ de CA -> None,
+    raison ``implausible_market_cap``. Un ``market_cap`` donne par l'utilisateur passe tel quel."""
+    from value_machine.providers.prices import pit
+
+    if (source != "user_market_cap" and cap.value is not None and cap.value < IMPLAUSIBLE_CAP_USD
+            and revenue is not None and revenue > IMPLAUSIBLE_CAP_USD):
+        return pit.MarketCap(None, cap.price_day, cap.split_factor, IMPLAUSIBLE_MARKET_CAP)
+    return cap
+
+
 def market_cap_from_price(price: float, cover: px.Fact | None, report_shares: float | None,
                           *, last_10k_filed: date, t: date) -> tuple[float | None, str | None]:
     """Cours fourni x actions diluees du dernier 10-K (``report_shares``, definition gelee), sous
@@ -594,6 +619,9 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
             cap = pit.market_cap_at(bars, t, shares, shares_filed)
             bar = pit.bar_at(bars, t)
             source = "alpaca"
+    # REGISTER 0.1.17, S19.3 : une capitalisation calculee sous 1 M$ pour un emetteur a plus de 1 M$ de CA
+    # est une echelle fausse (actions ou cours) ; seul un market_cap donne par l'utilisateur passe tel quel.
+    cap = guard_implausible_cap(name_suspect_shares(cap, sh), source, last["revenue"])
     dgs10 = await fred.observation_before("DGS10", t)
     rf = v.risk_free(dgs10[0] if dgs10 else None).value
     oe0 = v.owner_earnings_base(company.rows, company.history)

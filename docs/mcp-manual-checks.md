@@ -70,6 +70,8 @@ To measure an improvement, run the same requests on the previous version first a
 | [ ] | `vm_holdings_13f` for 1067983 | Berkshire Hathaway positions and changes | | |
 | [ ] | `vm_macro`, then `vm_filings` MSFT with `forms` ["10-K"] | dated series; 10-K only | | |
 | [ ] | The five-company request again | same figures, faster (cache filled) | | |
+| [ ] | `vm_financials` for MCD, then `vm_valuation` for MCD (0.1.17) | `diluted_shares_latest_basis` about 716 million for 2025, `shares_method` `tagged_rescaled_1e6`, last 3 quarters about 710 million; market cap about 200 billion USD | | |
+| [ ] | `vm_financials` for PDD (0.1.17) | 2024: share count `null`, reason `shares_scale_suspect` (one proof only) | | |
 
 ## Notes
 

@@ -5,6 +5,37 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.17] - 2026-12-11
+
+**Fixes wrong figures.** Some filings tag their share counts in thousands or millions as if they were
+units. McDonald's reports 716.4 diluted shares, so `vm_valuation` gave it a market cap of 202,239 USD
+instead of 202 billion, with no warning. Every earlier version is affected.
+
+### Fixed
+- Share counts, yearly and quarterly, are checked against two proofs from the same filing: net income /
+  diluted EPS, and the cover-page share count. When both give the same factor (1,000 or 1,000,000, either
+  way), the count is corrected. When the count is contradicted but the two proofs do not agree, it is
+  `null` with `shares_scale_suspect`, unless a later 10-K gives a proven one.
+- A fiscal year that ends after the filing date of its own annual report is no longer returned (Tarena /
+  VisionSys 2023); it shows as a gap in `history_gaps`.
+- A computed market cap under 1,000,000 USD for a company with more revenue than that is `null` with
+  `implausible_market_cap`. A `market_cap` you pass is always used as is.
+
+### Added
+- `vm_financials` rows: `shares_method` (`tagged_rescaled_1e3`, `tagged_rescaled_1e6`...) and
+  `diluted_shares_latest_basis_reason`. Quarters use the method `reported_3m_rescaled_1e6`.
+- `vm_valuation`: `market_cap_reason` can be `shares_scale_suspect` or `implausible_market_cap`.
+
+### Checked
+- On 400 companies never read before (2,462 fiscal years): 28 years corrected, 9 set to `null`, no other
+  figure changed. The 10 corrections compared with the printed reports were all right.
+
+### Known limits
+- Some counts that were off are now `null` rather than corrected, when the filing has no single cover-page
+  count (Tempus AI, Nova 2025, PDD 2024): pass `market_cap` to `vm_valuation`.
+- A wrong count in a filing that gives neither proof is not seen, nor is an error by another factor. A
+  count taken from a later 10-K can be rounded to the million.
+
 ## [0.1.16] - 2026-12-10
 
 Version 0.1.15 was never published: a check against printed balance sheets found a false zero.

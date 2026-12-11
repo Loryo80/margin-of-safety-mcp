@@ -36,6 +36,7 @@ from itertools import pairwise
 from value_machine.quant import financials_10y as f10
 from value_machine.quant import normalizer as nz
 from value_machine.quant import parser_xbrl as px
+from value_machine.quant import share_scale as ss
 
 FLOW_FIELDS = ("revenue", "operating_income", "net_income", "ocf", "capex")
 SHARES_FIELD = "diluted_shares"
@@ -286,13 +287,22 @@ def _shares_value(cf: px.CompanyFacts, index: _Index, factors: Mapping[str, floa
     if p is not None and _within((end - start).days, QUARTER_DAYS):
         if p.conflict:
             return _null(TAG_CONFLICT), None, None
-        reported = QValue(float(p.fact.value), None, REPORTED_3M, _sources(p))
+        f = p.fact
+        v = ss.judge(f.value, cover=ss.cover_in_filing(cf, f.accession),
+                     net_income=ss.unique_value(cf, nz.NET_INCOME_CHAIN, unit=FLOW_UNIT, start=start, end=end,
+                                                accession=f.accession),
+                     eps=ss.unique_value(cf, (nz.EPS_DILUTED_TAG,), unit="USD/shares", start=start, end=end,
+                                         accession=f.accession))
+        if v.suspect:                                   # REGISTER 0.1.17, S20
+            return _null(ss.SUSPECT), None, ss.SUSPECT
+        method = REPORTED_3M if v.scale is None else f"{REPORTED_3M}_rescaled_{v.scale}"
+        reported = QValue(float(v.value), None, method, _sources(p))
         if _split_basis_unknown(p.fact, eps_filings, factors):
             return reported, None, SPLIT_BASIS_UNKNOWN
         factor = nz.factor_for(cf, p.fact.accession, p.fact.filed, factors)
         if factor is None:
             return reported, None, SPLIT_FACTOR_UNKNOWN
-        return reported, float(p.fact.value) * factor, None
+        return reported, float(v.value) * factor, None
     # un cumul (6 mois, 9 mois, exercice) existe sans fait de 3 mois : non derivable
     if k > 1 and _resolve(index, chain, s, end) is not None:
         return _null(NOT_DERIVABLE), None, None

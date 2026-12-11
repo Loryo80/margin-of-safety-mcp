@@ -25,6 +25,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from value_machine.quant import parser_xbrl as px
+from value_machine.quant import share_scale as ss
 
 # --- geles (docs/REGISTER.md) -------------------------------------------------------
 TAX_FLOOR = 0.10
@@ -321,10 +322,12 @@ def notes_payable_debt(cf: px.CompanyFacts, end: date, accession: str, filed: da
 @dataclass(frozen=True)
 class SharesResult:
     value: float | None
-    method: str                       # "tagged" | "implied_ni_over_eps" | "unavailable"
+    method: str                       # voir _shares_in_filing ; "unavailable" ou "shares_scale_suspect" sans valeur
     accession: str | None = None
     filed: date | None = None
     max_rounding_error: float | None = None
+    raw_value: float | None = None    # etiquette corrigee ou ecartee pour son echelle (0.1.17, S20), sinon None
+    verified: bool = False            # etiquette confirmee par une preuve du meme depot (S20)
 
 
 def net_income_fallback(
@@ -409,17 +412,30 @@ def implied_diluted_shares(net_income: float | None, eps_diluted: float | None) 
 
 
 def _shares_in_filing(cf: px.CompanyFacts, end: date, accession: str, filed: date) -> SharesResult:
+    """Actions d'UN depot : l'etiquette, jugee sur son echelle (REGISTER 0.1.17, S20), sinon resultat net / BPA."""
     tagged = px.fact_in_filing(cf, DILUTED_SHARES_TAG, unit="shares", end=end, accession=accession)
-    if tagged is not None:
-        return SharesResult(tagged.value, "tagged", accession, filed, 0.0)
-    ni = next(
-        (f for tag in NET_INCOME_CHAIN
-         if (f := px.fact_in_filing(cf, tag, unit="USD", end=end, accession=accession))),
-        None,
-    )
-    eps = px.fact_in_filing(cf, EPS_DILUTED_TAG, unit="USD/shares", end=end, accession=accession)
-    r = implied_diluted_shares(ni.value if ni else None, eps.value if eps else None)
-    return SharesResult(r.value, r.method, accession, filed, r.max_rounding_error)
+    try:
+        ni = next(
+            (f for tag in NET_INCOME_CHAIN
+             if (f := px.fact_in_filing(cf, tag, unit="USD", end=end, accession=accession))),
+            None,
+        )
+        eps = px.fact_in_filing(cf, EPS_DILUTED_TAG, unit="USD/shares", end=end, accession=accession)
+    except px.XbrlError:
+        if tagged is None:
+            raise
+        ni = eps = None                 # conflit : cette preuve est sans avis, l'etiquette reste lisible
+    if tagged is None:
+        r = implied_diluted_shares(ni.value if ni else None, eps.value if eps else None)
+        return SharesResult(r.value, r.method, accession, filed, r.max_rounding_error)
+    v = ss.judge(tagged.value, net_income=ni.value if ni else None, eps=eps.value if eps else None,
+                 cover=ss.cover_in_filing(cf, accession))
+    if v.suspect:
+        return SharesResult(None, ss.SUSPECT, accession, filed, raw_value=tagged.value)
+    if v.scale is not None:
+        return SharesResult(v.value, f"tagged_rescaled_{v.scale}", accession, filed, 0.0,
+                            raw_value=tagged.value, verified=True)
+    return SharesResult(tagged.value, "tagged", accession, filed, 0.0, verified=v.verified)
 
 
 def diluted_shares_by_year(
@@ -452,14 +468,20 @@ def diluted_shares_by_year(
     for end, (orig_acc, orig_filed) in ends_to_filing.items():
         result = _shares_in_filing(cf, end, orig_acc, orig_filed)
         if result.value is None:
+            suspect = result.method == ss.SUSPECT
             for acc, (filed, ends) in later_filings:
                 if acc != orig_acc and filed >= orig_filed and end in ends:
-                    later = _shares_in_filing(cf, end, acc, filed)
-                    if later.value is not None:
-                        result = SharesResult(
-                            later.value, later.method + "_later_filing", acc, filed,
-                            later.max_rounding_error,
-                        )
+                    try:
+                        later = _shares_in_filing(cf, end, acc, filed)
+                    except px.XbrlError:
+                        if not suspect:
+                            raise
+                        continue
+                    if later.method == ss.SUSPECT and not suspect:
+                        suspect, result = True, later                   # S21.2 : raison et valeur brute gardees
+                    # apres une etiquette suspecte, seule une valeur prouvee la remplace (S20.3)
+                    if later.value is not None and (later.verified or not suspect):
+                        result = dataclasses.replace(later, method=later.method + "_later_filing")
                         break
         out[end] = result
     return out

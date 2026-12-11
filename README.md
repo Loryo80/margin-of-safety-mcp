@@ -128,6 +128,8 @@ Each year also says how its figures were read:
 | `excess_cash_reason` | Why `excess_cash` is `null`: `unclassified_securities` or `not_reported`. |
 | `securities_method` | Where current securities come from: `tagged`, `cash_and_short_term`, `none_reported_instance`, `balance_structure` (a line of the filing's own current assets sum), `balance_structure_zero` (every nonzero line of that sum is recognized as something else), or `null` (unknown). `detailed` adds `securities_lines`, the lines read. |
 | `securities_note` | `possibly_in_other_lines` on a `balance_structure_zero` when a line such as "prepaid and other current assets" is not empty and the filing holds placements of at least 3 % of current assets (the zero is kept and doubtful), otherwise `null`. |
+| `shares_method` | How the diluted share count was read: `tagged` (as filed), `tagged_rescaled_1e3` / `tagged_rescaled_1e6` (the filing tags thousands or millions as units, e.g. McDonald's; corrected because its net income / EPS and its cover page both prove the factor), `implied_ni_over_eps`, or `shares_scale_suspect` (contradicted, not proven: `null`). `_later_filing` is added when a later 10-K was used. |
+| `diluted_shares_latest_basis_reason` | Why that count is `null`, for example `shares_scale_suspect` or `not_reported`. |
 
 `history_gaps` lists the places where fiscal years are missing or the year end moved (warning
 `fiscal_year_gap`).
@@ -205,7 +207,7 @@ Run from PyPI (the server speaks MCP over stdio; an MCP client starts it for you
 uvx margin-of-safety-mcp
 ```
 
-To pin a release: `uvx margin-of-safety-mcp@0.1.16`. From the latest commit on GitHub instead:
+To pin a release: `uvx margin-of-safety-mcp@0.1.17`. From the latest commit on GitHub instead:
 `uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp`.
 
 First start: `uvx` downloads and installs the package, which can take longer than the time
@@ -348,6 +350,9 @@ The codes you are most likely to meet:
   (a zero then carries `securities_note: possibly_in_other_lines` when the filing holds large placements, Caterpillar and
   NextEra among them; a missing note proves nothing),
   and `none_reported_instance` can miss a deposit under an unusual tag.
+- Share counts tagged on the wrong scale are corrected only when two proofs of the same filing agree, else they are
+  `null` (`shares_scale_suspect`: pass `market_cap`). A wrong count in a filing that gives neither proof is not seen.
+  Companies that publish one count per share class only (e.g. Visa) have no total: `null`.
 - A 13F is up to about 4.5 months old when filed; Form 4 and 13F rows are shown as filed.
 - Banks, insurers and real estate (SIC 6000-6799) are outside the valuation model: figures
   are returned with `warnings: ["financial_sector_out_of_model"]` in `vm_financials` and

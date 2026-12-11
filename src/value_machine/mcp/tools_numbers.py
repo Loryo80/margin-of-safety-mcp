@@ -47,6 +47,12 @@ MARKET_CAP_HINTS: dict[str, str] = {
     "price_credentials_refused": (
         "Alpaca refused the configured keys (revoked, wrong account, or data outside the "
         "subscription): check ALPACA_API_KEY and ALPACA_SECRET_KEY, or pass market_cap or price."),
+    "shares_scale_suspect": (
+        "The last 10-K's share count looks 1,000x or 1,000,000x off and the same filing does not prove the right "
+        "one. Pass market_cap."),
+    "implausible_market_cap": (
+        "The computed market cap is under 1,000,000 USD for an issuer with more revenue than that: a share "
+        "count or price on the wrong scale. Pass market_cap."),
     "possible_split_use_market_cap": (
         f"The share count moved {pipeline.SPLIT_GUARD_RATIO}x or more since the last 10-K (a "
         "split, an issuance or buyback of 20% or more, or a bad cover-page value): pass market_cap."),
@@ -428,7 +434,10 @@ def _concise_report(report: pipeline.CompanyReport, gaps: Sequence[tuple[date, d
              "revenue_method": r.revenue_method, "excess_cash_reason": r.excess_cash_reason,
              "revenue_doubtful": r.revenue_doubtful,
              # voie des titres courants (REGISTER 0.1.15, S7) ; lignes lues : detaille seulement
-             "securities_method": r.securities_method, "securities_note": r.securities_note}
+             "securities_method": r.securities_method, "securities_note": r.securities_note,
+             # voie du nombre d'actions et raison de son absence (REGISTER 0.1.17, S20)
+             "shares_method": r.shares.method if r.shares is not None else None,
+             "diluted_shares_latest_basis_reason": _f10.shares_reason(r)}
             for r in report.rows]
     return {
         "ticker": report.ticker, "name": report.name, "cik": int(report.cik_padded),
@@ -531,6 +540,12 @@ def register_numbers(server: MCPServer) -> None:
         doubtful. Limit: securities inside "other current assets" are not seen, even if large. Detailed rows add securities_lines (tag and value of the lines read) and
         cash_method: "tagged", or "total_minus_restricted" (total cash including restricted
         cash less the restricted parts, when cash itself is not tagged).
+        shares_method: "tagged" (as filed), "tagged_rescaled_1e3" or "_1e6" ("_1e-3", "_1e-6" the other way):
+        the filing tags shares in thousands or millions as if they were units (McDonald's: 716.4) and its own
+        net income / diluted EPS and its cover-page count both give that factor; "implied_ni_over_eps";
+        "_later_filing" when read in a later 10-K; "shares_scale_suspect" (null: the count is contradicted but no
+        factor is proven). diluted_shares_latest_basis_reason says why it is null. Limit: a wrong count in a
+        filing that gives neither proof is not seen. Quarters: method "reported_3m_rescaled_1e6", same proofs.
         warnings: ["financial_sector_out_of_model"] for banks, insurers and real estate
         (SIC 6000-6799); "fiscal_year_gap" (listed after it) when two consecutive fiscal years
         returned end more than 400 days apart; "mixed_revenue_definitions" (last) when the years
@@ -728,6 +743,9 @@ def register_numbers(server: MCPServer) -> None:
         the last 10-K or more than 120 days before as_of (stale_shares), or if it moved 1.2x or
         more against the last 10-K's diluted share count (a split, even 6:5, 5:4 or 4:3; a
         share count change of 20% or more; or a bad cover value: possible_split_use_market_cap).
+        It is also null with shares_scale_suspect (the last 10-K's share count looks 1,000x or 1,000,000x off,
+        see shares_method in vm_financials) or implausible_market_cap (computed market cap under 1,000,000 USD
+        with more revenue than that); pass market_cap then.
         These cover checks run first and do not call Alpaca. With no usable cover count (none
         filed, or one value per share class, e.g. GOOGL/GOOG), the market cap is still price x
         diluted shares of the last 10-K, with warning share_count_unchecked (cover checks not

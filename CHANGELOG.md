@@ -5,6 +5,45 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.18] - 2026-12-11
+
+**Fixes wrong `capex` figures and explains missing ones.** Until now the cash-flow tags
+`PaymentsToAcquireProductiveAssets` and `PaymentsToAcquireOtherPropertyPlantAndEquipment` were taken as `capex`
+without looking at what the line holds: some filings put an acquisition, an intangible or only a part of their
+spending there. Every earlier version is affected.
+
+### Fixed
+- A `capex` taken from one of those two tags is checked against the label printed on its cash-flow line, and replaced
+  by the sum of the statement's capital-spending lines, or set to `null` (`capex_reason` `partial_line` or
+  `not_capex_line`), or kept with `capex_note: unconfirmed_line` when the label is doubtful. Examples: Vertex 2024 showed
+  71.8 million (its acquisitions), now 65.8; Ryan Specialty 2025 showed 3.0 million, now 68.0; Permian Resources 2025
+  showed 13.7 million, now 1,979.6.
+- A file the SEC does not serve (server error, timeout, missing) no longer fails the whole call: only the field that needs it
+  (`capex`, `excess_cash`) is `null`, with the reason `source_unavailable`.
+
+### Added
+- `capex` read in the filing's own cash-flow statement when no tag gives it: the lines must add up to the statement's
+  investing total, each line is classified by its tag and its printed label, and a business acquisition on its own line is
+  never counted (NextEra 2019 leaves out Gulf Power). NextEra now has all 10 years; Verizon, Phillips 66 and NVIDIA gain
+  several. New row fields `capex_method`, `capex_note`, and in detailed rows `capex_lines`.
+- `capex_reason` and `debt_reason`: no gap is silent any more. Visa 2017-2018 and Intuit 2017 show debt `null` with
+  `unclassified_borrowings` (borrowings exist under tags the server cannot total).
+
+### Checked
+- On 600 companies never read before (4,479 fiscal years): 172 years gained, 13 replaced, 34 set to `null`, 332 confirmed,
+  36 kept with a note; no `capex` from the main tag changed. Compared with the printed cash-flow statements: the 15 gained
+  and the 7 replaced values were right; 5 of the 7 old values were wrong. Of 12 values set to `null`, 8 were right to go
+  and 3 had been the company's whole capex (NRX 2024, WM Technology 2025, Helen of Troy 2026): the check allowed 2.
+- A first version that read the lines by tag name only was measured on 600 other companies and failed the printed check
+  (3 wrong values out of 15: intangible assets counted as capex); it was not published.
+
+### Known limits
+- About one year in five without a `capex` is recovered; real estate, rental fleets and lines net of proceeds stay `null`.
+- Software or intangibles on their own line are not counted, so a company that reports only capitalized software can show `null`.
+- A line labelled like an investment can be counted (BXP 2025: 3.5 of 1,243 million). The two checks described above do not
+  apply to `capex` from `PaymentsToAcquirePropertyPlantAndEquipment`, whose partial lines are not seen.
+- NextEra's `capex` includes its subsidiaries' investments and nuclear fuel (`includes_investments`).
+
 ## [0.1.17] - 2026-12-11
 
 **Fixes wrong figures.** Some filings tag their share counts in thousands or millions as if they were

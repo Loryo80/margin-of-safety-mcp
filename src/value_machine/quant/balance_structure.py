@@ -73,7 +73,7 @@ class Outcome:
     note: str | None = None                          # S18 : NOTE_OTHER_LINES sur un zero, sinon None
 
 
-class _Unknown(Exception):
+class Unknown(Exception):
     pass
 
 
@@ -106,19 +106,19 @@ def _balance(facts, end: date):
     return [f for f in facts if f.start is None and f.end == end and f.unit == "USD" and not f.dims]
 
 
-def _fact(balance, qname: str) -> float | None:
-    """Valeur d'une ligne (S3) : fait non dimensionnel, USD, a la date de bilan ; sans fait = None."""
+def fact_value(balance, qname: str) -> float | None:
+    """Valeur d'une ligne (S3) parmi des faits deja filtres (USD, sans dimension, une seule periode) ; sans fait = None."""
     prefix, _, local = qname.partition(":")
     found = {f.value for f in balance if f.name == local and (f.taxonomy == US_GAAP) == (prefix == US_GAAP)}
     if len(found) > 1:
-        raise _Unknown("duplicate_fact")
+        raise Unknown("duplicate_fact")
     return found.pop() if found else None
 
 
-def _leaves(role) -> list[tuple[str, float]]:
-    """Lignes finales sous l'actif courant, avec le produit des poids (S3)."""
+def leaves(role, total: str = TOTAL) -> list[tuple[str, float]]:
+    """Lignes finales sous ``total`` (l'actif courant), avec le produit des poids (S3)."""
     if any(a.prohibited or a.weight is None for a in role.arcs):
-        raise _Unknown("broken_arc")
+        raise Unknown("broken_arc")
     tree: dict[str, list] = {}
     for a in role.arcs:
         tree.setdefault(a.parent, []).append(a)
@@ -128,38 +128,38 @@ def _leaves(role) -> list[tuple[str, float]]:
         nonlocal opened
         opened += 1
         if name in path:
-            raise _Unknown("cycle")
+            raise Unknown("cycle")
         if len(path) > MAX_DEPTH or opened > MAX_LINES:
-            raise _Unknown("abnormal_structure")                             # S12
+            raise Unknown("abnormal_structure")                             # S12
         if name not in tree:
             return [(name, weight)]
         return [leaf for a in tree[name] for leaf in walk(a.child, weight * a.weight, (*path, name))]
 
-    return walk(TOTAL, 1.0, ())
+    return walk(total, 1.0, ())
 
 
 def _role_securities(role, balance, total: float, cash_tag: str, cash_value: float):
-    lines = [(name, weight, _fact(balance, name)) for name, weight in _leaves(role)]
+    lines = [(name, weight, fact_value(balance, name)) for name, weight in leaves(role)]
     gap = abs(sum(w * (v or 0.0) for _, w, v in lines) - total)
     if gap > TOLERANCE * abs(total):
-        raise _Unknown("sum_mismatch")                                      # S4
+        raise Unknown("sum_mismatch")                                      # S4
     if not any(n == f"{US_GAAP}:{cash_tag}" and v == cash_value for n, _, v in lines):
-        raise _Unknown("cash_line_missing")                                 # S4
+        raise Unknown("cash_line_missing")                                 # S4
     if gap >= EXACT and any(v is None and classify(n) != "neutral" for n, _, v in lines):
-        raise _Unknown("line_without_fact")                                 # S12
+        raise Unknown("line_without_fact")                                 # S12
     kinds = [(n, w, v, classify(n)) for n, w, v in lines if v]
     found = {k for *_, k in kinds}
     if "doubtful" in found:
-        raise _Unknown("doubtful_line")                                     # S11.3
+        raise Unknown("doubtful_line")                                     # S11.3
     if "unrecognized" in found:
-        raise _Unknown("unrecognized_line")                                 # S11.5
+        raise Unknown("unrecognized_line")                                 # S11.5
     read = [(n, w, v) for n, w, v, k in kinds if k == "securities"]
     return sum(w * v for _, w, v in read), tuple((n, v) for n, _, v in read)
 
 
 def _may_hide_securities(role, balance, total: float) -> bool:
     """S18.1 : une ligne "autres" non nulle ET un fait de placement d'au moins 3 % de l'actif courant."""
-    if not any(v and HIDING_LINE.search(n.partition(":")[2]) for n, v in ((n, _fact(balance, n)) for n, _ in _leaves(role))):
+    if not any(v and HIDING_LINE.search(n.partition(":")[2]) for n, v in ((n, fact_value(balance, n)) for n, _ in leaves(role))):
         return False
     return any(f.value != 0 and SECURITIES_NAME.search(f.name) and not f.name.startswith("RestrictedCash")
                and not NOT_A_PLACEMENT.search(f.name) and abs(f.value) >= NOTE_SHARE * abs(total) for f in balance)
@@ -175,11 +175,11 @@ def current_securities(roles, facts, end: date, cash_tag: str, cash_value: float
         return _unknown("no_current_assets_role")
     balance = _balance(facts, end)
     try:
-        total = _fact(balance, TOTAL)
+        total = fact_value(balance, TOTAL)
         if not total:
             return _unknown("no_total")
         results = [_role_securities(r, balance, total, cash_tag, cash_value) for r in current]
-    except _Unknown as exc:
+    except Unknown as exc:
         return _unknown(str(exc))
     value, lines = results[0]
     if any(v != value for v, _ in results[1:]):

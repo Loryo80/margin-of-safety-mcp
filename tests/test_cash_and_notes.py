@@ -728,10 +728,10 @@ def test_balance_structure_is_not_read_when_the_instance_already_proves_zero_or_
     assert calls == [] and row["excess_cash"] == 1_200 and row.securities_method == "tagged"
 
 
-def test_network_error_on_the_structure_is_a_tool_error(monkeypatch):
+def test_a_refused_request_on_the_structure_is_a_tool_error(monkeypatch):
     facts = [_inst(*NOTE), _inst("AssetsCurrent", 1_500), _inst(CASH_TAG, 1_000), _inst("InventoryNet", 500)]
     with pytest.raises(EdgarError):
-        _run_structure(monkeypatch, _sec_row(), facts, EdgarError(ErrorCode.UPSTREAM_ERROR, "down"))
+        _run_structure(monkeypatch, _sec_row(), facts, EdgarError(ErrorCode.RATE_LIMITED, "down"))
 
 
 def test_securities_method_names_the_published_subtotal_and_is_none_when_unknown():

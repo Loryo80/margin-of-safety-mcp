@@ -130,6 +130,10 @@ Each year also says how its figures were read:
 | `securities_note` | `possibly_in_other_lines` on a `balance_structure_zero` when a line such as "prepaid and other current assets" is not empty and the filing holds placements of at least 3 % of current assets (the zero is kept and doubtful), otherwise `null`. |
 | `shares_method` | How the diluted share count was read: `tagged` (as filed), `tagged_rescaled_1e3` / `tagged_rescaled_1e6` (the filing tags thousands or millions as units, e.g. McDonald's; corrected because its net income / EPS and its cover page both prove the factor), `implied_ni_over_eps`, or `shares_scale_suspect` (contradicted, not proven: `null`). `_later_filing` is added when a later 10-K was used. |
 | `diluted_shares_latest_basis_reason` | Why that count is `null`, for example `shares_scale_suspect` or `not_reported`. |
+| `capex_method` | `tagged` (usual tags), `cash_flow_structure` or `cash_flow_structure_total` (summed from the lines of the filing's own cash-flow statement; a business acquisition on its own line is left out), or `null`. A value from a fallback tag (`PaymentsToAcquireProductiveAssets`, `...OtherPropertyPlantAndEquipment`) is checked against the printed label of its line. `detailed` adds `capex_lines`. |
+| `capex_note` | `includes_investments` (a counted line also holds investments), `unconfirmed_line` (the printed label of a fallback-tag value could not be read or is ambiguous: the value is kept, treat it as doubtful), otherwise `null`. |
+| `capex_reason` | Why `capex` is `null`: `unclassified_lines`, `partial_line` or `not_capex_line` (the fallback tag's line is only part of capex, or an acquisition or an intangible), `source_unavailable` (the SEC did not serve a file), `tag_conflict` or `not_reported`. |
+| `debt_reason` | Why `debt` is `null`: `tag_conflict`, `borrowings_only_by_dimension`, `components_disagree_with_total`, `ambiguous_components`, `unclassified_borrowings` (borrowings exist under tags this server cannot total) or `not_reported`. |
 
 `history_gaps` lists the places where fiscal years are missing or the year end moved (warning
 `fiscal_year_gap`).
@@ -207,7 +211,7 @@ Run from PyPI (the server speaks MCP over stdio; an MCP client starts it for you
 uvx margin-of-safety-mcp
 ```
 
-To pin a release: `uvx margin-of-safety-mcp@0.1.17`. From the latest commit on GitHub instead:
+To pin a release: `uvx margin-of-safety-mcp@0.1.18`. From the latest commit on GitHub instead:
 `uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp`.
 
 First start: `uvx` downloads and installs the package, which can take longer than the time
@@ -353,6 +357,13 @@ The codes you are most likely to meet:
 - Share counts tagged on the wrong scale are corrected only when two proofs of the same filing agree, else they are
   `null` (`shares_scale_suspect`: pass `market_cap`). A wrong count in a filing that gives neither proof is not seen.
   Companies that publish one count per share class only (e.g. Visa) have no total: `null`.
+- `capex` is read in the cash-flow statement when no tag gives it (NextEra, Verizon, Phillips 66...). About one year in five
+  without a `capex` is recovered; the rest stays `null` with a reason (real estate, rental fleets, lines net of proceeds, a
+  line the server cannot classify). Software or intangibles on their own line are not counted. A value from a fallback tag is
+  replaced or set to `null` when its printed label says acquisition, intangible or part of capex; a doubtful label keeps it with
+  `capex_note: unconfirmed_line`. A line labelled like an investment can still be counted (BXP 2025: 3.5 of 1,243 million), and a
+  `capex` that includes capitalized software (WM Technology, Helen of Troy) can become `null`. `capex` from
+  `PaymentsToAcquirePropertyPlantAndEquipment` is not checked against its label.
 - A 13F is up to about 4.5 months old when filed; Form 4 and 13F rows are shown as filed.
 - Banks, insurers and real estate (SIC 6000-6799) are outside the valuation model: figures
   are returned with `warnings: ["financial_sector_out_of_model"]` in `vm_financials` and

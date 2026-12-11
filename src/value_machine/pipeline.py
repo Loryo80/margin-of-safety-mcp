@@ -18,6 +18,7 @@ from typing import Any
 
 from value_machine.providers.sec_edgar import (
     calculation,
+    cash_flow_labels,
     history,
     instance,
     provider,
@@ -26,6 +27,7 @@ from value_machine.providers.sec_edgar import (
 from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
 from value_machine.quant import balance_structure as bs
 from value_machine.quant import buffett_metrics as bm
+from value_machine.quant import capex_structure as cs
 from value_machine.quant import financials_10y as f10
 from value_machine.quant import normalizer as nz
 from value_machine.quant import parser_xbrl as px
@@ -152,15 +154,26 @@ async def cash_from_total(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear)
         row.excess_cash_reason = None
 
 
+# REGISTER 0.1.18 (S22.8) : fichier FACULTATIF que la SEC ne sert pas -> les champs qui en dependent restent inconnus.
+SOURCE_UNAVAILABLE = "source_unavailable"
+_NOT_SERVED = (ErrorCode.UPSTREAM_ERROR, ErrorCode.TIMEOUT, ErrorCode.NO_RESULTS)
+
+
 async def securities_from_balance_structure(cik: int, row: f10.FinancialYear, facts) -> None:
     """REGISTER 0.1.15 (S1 a S6) : la preuve d'absence a echoue ; lire les lignes de l'actif courant dans la
     structure de calcul du depot d'origine. Un controle rate -> rien ne change (cause dans ``structure_unknown``).
-    Erreur de reseau : erreur d'outil, comme pour l'instance."""
+    Structure que la SEC ne sert pas : ``source_unavailable`` (0.1.18, S22.8)."""
     cash = row.sources.get("cash")
     if cash is None:
         row.structure_unknown = "cash_line_missing"
         return
-    roles = await calculation.fetch_calculation(cik, row.original.accession)
+    try:
+        roles = await calculation.fetch_calculation(cik, row.original.accession)
+    except EdgarError as exc:
+        if exc.code not in _NOT_SERVED:
+            raise
+        row.structure_unknown = row.excess_cash_reason = SOURCE_UNAVAILABLE
+        return
     out = bs.current_securities(roles, facts, row.fiscal_year_end, cash.tag, row["cash"])
     if out.value is None:
         row.structure_unknown = out.unknown
@@ -169,6 +182,59 @@ async def securities_from_balance_structure(cik: int, row: f10.FinancialYear, fa
     row.values["excess_cash"] = nz.excess_cash(row["cash"], out.value)
     row.excess_cash_reason, row.securities_method, row.securities_lines = None, out.method, out.lines
     row.securities_note = out.note
+
+
+async def _cash_flow_capex(cik: int, row: f10.FinancialYear, labels=None) -> cs.Outcome:
+    """Capex du 10-K d'origine par la structure et les libelles imprimes (S22, S23). Fichier que la SEC ne sert pas ->
+    cause ``source_unavailable`` (S22.8) ; instance illisible -> inconnu ; identite ou debit refuses : erreur d'outil."""
+    accession, end = row.original.accession, row.fiscal_year_end
+    try:
+        facts = await instance.fetch_instance(cik, accession)
+        roles = None if facts is None else await calculation.fetch_calculation(cik, accession)
+        first = cs.capex(roles, facts or [], end, {})
+        if first.unknown in cs.UNREADABLE:
+            return first
+        if labels is None:
+            labels = await cash_flow_labels.fetch_labels(cik, accession)
+    except EdgarError as exc:
+        if exc.code in _NOT_SERVED:
+            return cs.Outcome(None, unknown=SOURCE_UNAVAILABLE)
+        if exc.code != ErrorCode.PARSE_FAILED:
+            raise
+        return cs.Outcome(None)
+    return cs.Outcome(None, unknown="no_labels") if labels is None else cs.capex(roles, facts, end, labels)
+
+
+async def capex_from_cash_flow_structure(cik: int, row: f10.FinancialYear) -> None:
+    """REGISTER 0.1.18 (S22, S23) : capex inconnu -> lignes d'investissement du 10-K d'origine ; capex d'une balise de
+    repli -> confirme par le libelle imprime, sinon relu, sinon retire ou note. Balise principale : jamais touchee."""
+    source = row.sources.get("capex")
+    known = row["capex"] is not None
+    if row.original is None or (known and (source is None or source.tag not in cs.FALLBACK_TAGS)):
+        return
+    kind = labels = None
+    if known:
+        try:
+            labels = await cash_flow_labels.fetch_labels(cik, row.original.accession)
+        except EdgarError as exc:
+            if exc.code not in _NOT_SERVED:
+                raise
+        if labels is None:
+            row.capex_note = cs.NOTE_UNCONFIRMED
+            return
+        kind = cs.label_class(labels.get(f"{calculation.US_GAAP}:{source.tag}"))
+        if kind == "capex":
+            return
+    out = await _cash_flow_capex(cik, row, labels)
+    if known and out.value is None and kind not in cs.REFUSED:
+        row.capex_note = cs.NOTE_UNCONFIRMED
+        return
+    if known and out.value is not None and abs(out.value - row["capex"]) <= cs.EXACT:
+        return
+    if known:
+        row.sources = {k: v for k, v in row.sources.items() if k != "capex"}
+    row.values["capex"], row.capex_method, row.capex_note, row.capex_lines = out.value, out.method, out.note, out.lines
+    row.capex_unknown = cs.REFUSED[kind] if known and out.value is None else out.unknown
 
 
 async def zero_when_absent_in_instance(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear, *,
@@ -211,6 +277,8 @@ async def zero_when_absent_in_instance(cf: px.CompanyFacts, cik: int, row: f10.F
             row.debt = debt
             row.values["debt"], row.values["debt_noncurrent"] = row.debt.value, row.debt.noncurrent
             zeroed.append("borrowings")
+    elif need_debt:
+        row.borrowings_unclassified = True            # S22.5 : des emprunts existent, sans total lisible
     if need_sec and accession == row.original.accession:
         # regles 0.1.13 allumees (revenue_method connu) : RestrictedCash... n'est plus un titre (B6)
         if nz.no_securities_reported(facts, end, proven_tags=row.revenue_method is not None):
@@ -351,7 +419,7 @@ def quarterly_or_none(cf: px.CompanyFacts, rows: Sequence[f10.FinancialYear], *,
 
 async def company_report(ticker: str, *, years: int = 10, as_of: date | None = None,
                          amendment5: bool = True, proven_tags: bool = True,
-                         balance_structure: bool = True) -> CompanyReport:
+                         balance_structure: bool = True, capex_structure: bool = True) -> CompanyReport:
     ident = await service.resolve_ticker(ticker)
     cik = ident["cik_padded"]
     cf = await company_facts(cik)
@@ -375,6 +443,8 @@ async def company_report(ticker: str, *, years: int = 10, as_of: date | None = N
         if proven_tags:
             await cash_from_total(cf, ident["cik"], row)
         await zero_when_absent_in_instance(cf, ident["cik"], row, structure=balance_structure)
+        if proven_tags and capex_structure:
+            await capex_from_cash_flow_structure(ident["cik"], row)
         if amendment5:
             await amendment5_from_instance(cf, ident["cik"], row)
     await complete_last_year_from_instance(ident["cik"], rows[-1])

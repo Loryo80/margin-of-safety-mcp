@@ -143,6 +143,12 @@ class FinancialYear:
     securities_lines: tuple[tuple[str, float], ...] = ()   # lignes du bilan lues (nom qualifie, valeur)
     securities_note: str | None = None      # "possibly_in_other_lines" sur un zero de la structure (0.1.16, S18)
     structure_unknown: str | None = None    # cause d'un echec de la structure (mesure S8 ; non affichee)
+    # capex (0.1.18, S22) : "tagged" | "cash_flow_structure" | "cash_flow_structure_total" ; None = inconnu
+    capex_method: str | None = None
+    capex_note: str | None = None           # "includes_investments", "unconfirmed_line" ou None
+    capex_lines: tuple[tuple[str, float], ...] = ()        # lignes du tableau de flux comptees
+    capex_unknown: str | None = None        # cause d'un echec de la structure (affichee si "unclassified_lines")
+    borrowings_unclassified: bool = False   # dette inconnue, mais l'instance porte des emprunts non nuls (S22.5)
     # CA de contrats garde sans preuve alors que le meme depot publie un autre total (0.1.13)
     revenue_doubtful: bool = False
 
@@ -193,6 +199,27 @@ def shares_reason(row: FinancialYear) -> str | None:
     if row.shares is not None and row.shares.method == ss.SUSPECT:
         return ss.SUSPECT
     return "split_factor_unknown" if row["diluted_shares"] is not None else field_reason(row, "diluted_shares")
+
+
+# causes d'un capex inconnu qui sont affichees ; les autres (somme, structure) : "not_reported"
+CAPEX_REASONS = ("unclassified_lines", "source_unavailable", "partial_line", "not_capex_line")
+
+
+def capex_reason(row: FinancialYear) -> str | None:
+    """Raison d'un ``capex`` inconnu (0.1.18, S22.5, S22.8 et S23.4)."""
+    if row["capex"] is None and row.capex_unknown in CAPEX_REASONS:
+        return row.capex_unknown
+    return field_reason(row, "capex")
+
+
+def debt_reason(row: FinancialYear) -> str | None:
+    """Raison d'une ``debt`` inconnue (0.1.18, S22.5) : conflit, methode de la regle, emprunts non totalisables."""
+    reason = field_reason(row, "debt")
+    if reason != "not_reported":
+        return reason
+    if row.borrowings_unclassified:
+        return "unclassified_borrowings"
+    return reason if row.debt_method in (None, "unavailable") else row.debt_method
 
 
 # Nom 0.1.7, garde comme alias.
@@ -403,5 +430,6 @@ def build_financials(
                                  receivables_method=receivables_method,
                                  revenue_method=revenue_methods.get(end), cash_method=cash_method,
                                  excess_cash_reason=excess_cash_reason, securities_method=securities_method,
+                                 capex_method="tagged" if values["capex"] is not None else None,
                                  revenue_doubtful=end in doubtful))
     return rows

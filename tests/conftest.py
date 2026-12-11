@@ -7,7 +7,7 @@ import pytest
 
 
 async def no_structure(cik, accession):
-    """Structure du bilan absente (0.1.15) : aucun test hors reseau ne la telecharge."""
+    """Structure de calcul et libelles imprimes absents (0.1.15, 0.1.18) : aucun test hors reseau ne la telecharge."""
     return None
 
 
@@ -67,6 +67,7 @@ def googl_offline(monkeypatch):
     from value_machine import pipeline
     from value_machine.providers.sec_edgar import (
         calculation,
+        cash_flow_labels,
         history,
         instance,
         service,
@@ -101,6 +102,7 @@ def googl_offline(monkeypatch):
     monkeypatch.setattr(history, "filing_history", hist)
     monkeypatch.setattr(instance, "fetch_instance", no_instance)
     monkeypatch.setattr(calculation, "fetch_calculation", no_structure)
+    monkeypatch.setattr(cash_flow_labels, "fetch_labels", no_structure)
     return seen
 
 
@@ -118,6 +120,7 @@ def issuer_offline(monkeypatch):
     from value_machine import pipeline
     from value_machine.providers.sec_edgar import (
         calculation,
+        cash_flow_labels,
         history,
         instance,
         service,
@@ -157,6 +160,7 @@ def issuer_offline(monkeypatch):
         monkeypatch.setattr(history, "filing_history", hist)
         monkeypatch.setattr(instance, "fetch_instance", no_instance)
         monkeypatch.setattr(calculation, "fetch_calculation", no_structure)
+        monkeypatch.setattr(cash_flow_labels, "fetch_labels", no_structure)
         return meta
 
     return install

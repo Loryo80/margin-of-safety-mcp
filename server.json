@@ -3,7 +3,7 @@
   "name": "io.github.Loryo80/margin-of-safety-mcp",
   "title": "Margin of Safety",
   "description": "Verified fundamentals, valuation math and filing evidence for value investors. No buy/sell signals.",
-  "version": "0.1.17",
+  "version": "0.1.18",
   "repository": {
     "url": "https://github.com/Loryo80/margin-of-safety-mcp",
     "source": "github"
@@ -13,7 +13,7 @@
       "registryType": "pypi",
       "registryBaseUrl": "https://pypi.org",
       "identifier": "margin-of-safety-mcp",
-      "version": "0.1.17",
+      "version": "0.1.18",
       "runtimeHint": "uvx",
       "transport": {
         "type": "stdio"

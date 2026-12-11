@@ -437,7 +437,10 @@ def _concise_report(report: pipeline.CompanyReport, gaps: Sequence[tuple[date, d
              "securities_method": r.securities_method, "securities_note": r.securities_note,
              # voie du nombre d'actions et raison de son absence (REGISTER 0.1.17, S20)
              "shares_method": r.shares.method if r.shares is not None else None,
-             "diluted_shares_latest_basis_reason": _f10.shares_reason(r)}
+             "diluted_shares_latest_basis_reason": _f10.shares_reason(r),
+             # voie du capex, raisons d'un capex ou d'une dette inconnus (REGISTER 0.1.18, S22.5)
+             "capex_method": r.capex_method, "capex_note": r.capex_note, "capex_reason": _f10.capex_reason(r),
+             "debt_reason": _f10.debt_reason(r)}
             for r in report.rows]
     return {
         "ticker": report.ticker, "name": report.name, "cik": int(report.cik_padded),
@@ -488,7 +491,7 @@ def register_numbers(server: MCPServer) -> None:
         concise: key fields per year; detailed: every field with its source filing.
         sections: which blocks to return, any of rows, buffett, flags, quarterly,
         capital_allocation, trends, scores; the blocks left out are named in sections_omitted
-        (left out, not missing). Omitted: all blocks, with a summary of the scores (scores.detail is
+        Omitted: all blocks, with a summary of the scores (scores.detail is
         "summary": each score, its reason and components_known; reason incomplete_components means the
         cause of each gap, mixed_methods included, is in the full scores). For the criteria, ratios and
         indices described below, ask sections=["scores"] or detailed (scores.detail is "full",
@@ -535,8 +538,7 @@ def register_numbers(server: MCPServer) -> None:
         "balance_structure_zero" (that sum matches the total and every nonzero line is recognized, by
         its tag name, as something else), or null (unknown; e.g. term deposits). securities_note is
         "possibly_in_other_lines" on such a zero when a line like "prepaid and other current assets" is not
-        empty and the filing holds placements of at least 3 % of current assets (Caterpillar: time deposits
-        inside that line; NextEra: a decommissioning fund outside current assets): the zero is kept, treat it as
+        empty and the filing holds placements of at least 3 % of current assets: the zero is kept, treat it as
         doubtful. Limit: securities inside "other current assets" are not seen, even if large. Detailed rows add securities_lines (tag and value of the lines read) and
         cash_method: "tagged", or "total_minus_restricted" (total cash including restricted
         cash less the restricted parts, when cash itself is not tagged).
@@ -546,6 +548,9 @@ def register_numbers(server: MCPServer) -> None:
         "_later_filing" when read in a later 10-K; "shares_scale_suspect" (null: the count is contradicted but no
         factor is proven). diluted_shares_latest_basis_reason says why it is null. Limit: a wrong count in a
         filing that gives neither proof is not seen. Quarters: method "reported_3m_rescaled_1e6", same proofs.
+        capex_method: how capex was read (tagged, or summed from the cash-flow statement with acquisitions on their own line
+        left out); capex_note: includes_investments or unconfirmed_line (doubtful printed label, value kept); capex_reason and
+        debt_reason say why capex or debt is null (values: README); detailed rows add capex_lines.
         warnings: ["financial_sector_out_of_model"] for banks, insurers and real estate
         (SIC 6000-6799); "fiscal_year_gap" (listed after it) when two consecutive fiscal years
         returned end more than 400 days apart; "mixed_revenue_definitions" (last) when the years
@@ -566,8 +571,7 @@ def register_numbers(server: MCPServer) -> None:
         net_income, ocf, capex and diluted_shares. When the latest fiscal year's revenue is
         proven_total, quarterly revenue and its ttm (Q4 included) come from that one tag only,
         null with not_reported (ttm: incomplete_quarters) if its 10-Qs lack it, never from the
-        usual tags; quarter dates still use both, so the other fields keep their values. 10-Q figures are unaudited. Periods are
-        identified by their dates. Each value states its method: reported_3m (a published
+        usual tags; quarter dates still use both, so the other fields keep their values. 10-Q figures are unaudited. Each value states its method: reported_3m (a published
         three-month figure), ytd_difference (difference of two year-to-date figures with the
         same XBRL tag) or fy_minus_9m (fiscal year minus nine months, for Q4), and the filings
         it comes from. When the first-filed terms carry different tags, both terms come from
@@ -585,8 +589,7 @@ def register_numbers(server: MCPServer) -> None:
         Q4 (10-Ks rarely give a three-month share count); a split shown in the 10-K is already
         adjusted through the annual split factors. ttm values carry no sources; see the quarters
         (and, for fiscal_year_weighted_average, the last annual row). If quarterly ends before
-        latest_10q, the newer quarters could not be dated (most often their 10-Qs tag no
-        revenue concept used here). diluted_shares_latest_basis is null with
+        latest_10q, the newer quarters could not be dated. diluted_shares_latest_basis is null with
         split_basis_unknown for a 10-Q filed between a split and the annual filing that first
         shows it. quarterly is empty with reason not_computed if the block could not be
         computed. Nothing here feeds the metrics, flags or
@@ -594,8 +597,7 @@ def register_numbers(server: MCPServer) -> None:
         no_quarterly_data.
         dividends_paid and buybacks are the cash-flow statement amounts as tagged (null with
         dividends_paid_reason / buybacks_reason: not_reported or tag_conflict; never 0 for an
-        issuer that tags none; the XBRL tag of the chain can change between years (the
-        detailed sources give the filing; the tag only for revenue and cash)). capital_allocation: payout_ratio = dividends_paid / net_income;
+        issuer that tags none; the XBRL tag of the chain can change between years). capital_allocation: payout_ratio = dividends_paid / net_income;
         shareholder_return_to_fcf = (dividends_paid + buybacks) / (ocf - capex), null when the
         dividend is untagged; buybacks_to_fcf = buybacks / (ocf - capex) does not need it. FCF here
         is ocf - capex, sbc not deducted; the ratios are not bounded to 0..1. Each of the three is
@@ -682,6 +684,10 @@ def register_numbers(server: MCPServer) -> None:
             row["conflicts"] = [c for c in row["conflicts"] if c not in _f10.SERVICE_FIELDS]
             row.pop("structure_unknown", None)             # cause interne (mesure S8)
             row["securities_lines"] = [{"tag": tag, "value": to_jsonable(v)} for tag, v in r.securities_lines]
+            row["capex_lines"] = [{"tag": tag, "value": to_jsonable(v)} for tag, v in r.capex_lines]
+            row.pop("capex_unknown", None)                 # causes internes, rendues par les deux raisons
+            row.pop("borrowings_unclassified", None)
+            row["capex_reason"], row["debt_reason"] = _f10.capex_reason(r), _f10.debt_reason(r)
             row.update(capital_reasons(r))
             for name in ("revenue", "cash"):               # balise lue : ces deux sources seulement (B7)
                 if name in r.sources:

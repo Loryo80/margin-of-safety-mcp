@@ -1,6 +1,6 @@
 [project]
 name = "margin-of-safety-mcp"
-version = "0.1.18"
+version = "0.1.19"
 description = "Verified fundamentals, valuation math and filing evidence for value investors: SEC, FRED and market data, point-in-time, every number traceable to its source. Research tool, no buy or sell signals."
 readme = "README.md"
 license = "MIT"

@@ -99,7 +99,7 @@ cash flow, ROIC, dividends paid, buybacks), the result carries these blocks:
 | Block | Content |
 | --- | --- |
 | `latest_10q` | The most recent 10-Q filed after the last annual filing: a signal that fresher, unaudited figures exist. |
-| `quarterly` | Last 4 fiscal quarters and their trailing-twelve-month sum (revenue, operating income, net income, operating cash flow, capex, diluted shares). Unaudited; feeds no metric. |
+| `quarterly` | Last 4 fiscal quarters and their trailing-twelve-month sum (revenue, operating income, net income, operating cash flow, capex, stock-based compensation `sbc`, free cash flow `fcf`, diluted shares). `fcf` = operating cash flow - capex of the same quarter, stock-based compensation not deducted (`fcf_method` `ocf_minus_capex`); `null` with `missing_input` when one of the two is unknown, or `capex_not_confirmed` when the latest fiscal year's capex is not `tagged` without a note (the quarterly capex is not checked against its printed label). Unaudited; feeds no metric. |
 | `capital_allocation` | Per fiscal year: payout ratio, (dividends + buybacks) / free cash flow, and buybacks / free cash flow. |
 | `trends` | First half against last half of the period for revenue, operating margin and ROIC, year-over-year declines, revenue CAGR. |
 | `scores` | Per fiscal year: the nine Piotroski F criteria and their score, Altman Z'' with its ratios, and the Beneish M-score with its eight indices. Summarized by default (see below). Not computed for financial issuers. |
@@ -125,13 +125,16 @@ Each year also says how its figures were read:
 | `revenue_method` | `chain` (the usual XBRL tags), `proven_total` (a total confirmed by the filing's own operating income and costs) or `goods_net_proven` (net sales of goods, confirmed by gross profit plus cost). |
 | `revenue_doubtful` | `true` when the revenue shown is not confirmed and the same filing publishes another total. |
 | `debt_method` | How debt was built; `borrowings_only_by_dimension` means debt is tagged only by segment or entity, so it is `null`. |
+| `ebit_reason` | Why `ebit` is `null`: `no_interest_expense` (the pre-tax result is known, but no interest expense lets it be rebuilt: Nike publishes a net figure) or `not_reported`. `nopat_reason`: `missing_ebit`. |
+| `net_income_reason`, `ocf_reason`, `sbc_reason`, `equity_reason` | Why that field is `null`: `tag_conflict` or `not_reported`. |
 | `excess_cash_reason` | Why `excess_cash` is `null`: `unclassified_securities` or `not_reported`. |
 | `securities_method` | Where current securities come from: `tagged`, `cash_and_short_term`, `none_reported_instance`, `balance_structure` (a line of the filing's own current assets sum), `balance_structure_zero` (every nonzero line of that sum is recognized as something else), or `null` (unknown). `detailed` adds `securities_lines`, the lines read. |
 | `securities_note` | `possibly_in_other_lines` on a `balance_structure_zero` when a line such as "prepaid and other current assets" is not empty and the filing holds placements of at least 3 % of current assets (the zero is kept and doubtful), otherwise `null`. |
 | `shares_method` | How the diluted share count was read: `tagged` (as filed), `tagged_rescaled_1e3` / `tagged_rescaled_1e6` (the filing tags thousands or millions as units, e.g. McDonald's; corrected because its net income / EPS and its cover page both prove the factor), `implied_ni_over_eps`, or `shares_scale_suspect` (contradicted, not proven: `null`). `_later_filing` is added when a later 10-K was used. |
 | `diluted_shares_latest_basis_reason` | Why that count is `null`, for example `shares_scale_suspect` or `not_reported`. |
 | `capex_method` | `tagged` (usual tags), `cash_flow_structure` or `cash_flow_structure_total` (summed from the lines of the filing's own cash-flow statement; a business acquisition on its own line is left out), or `null`. A value from a fallback tag (`PaymentsToAcquireProductiveAssets`, `...OtherPropertyPlantAndEquipment`) is checked against the printed label of its line. `detailed` adds `capex_lines`. |
-| `capex_note` | `includes_investments` (a counted line also holds investments), `unconfirmed_line` (the printed label of a fallback-tag value could not be read or is ambiguous: the value is kept, treat it as doubtful), otherwise `null`. |
+| `capex_note` | `includes_investments` (a counted line also holds investments), `unconfirmed_line` (the printed label of a fallback-tag value could not be read or is ambiguous: the value is kept, treat it as doubtful), `intangibles_only` (the printed label names software, patents or other intangibles, but the filing's investing section has no other nonzero line: the amount is kept, it may be intangible spending only; the quarterly `fcf` stays unknown for such a year), otherwise `null`. |
+| `capex_zero_proven` | Detailed rows: `true` when a zero `capex` is kept although its printed label was refused, because the filing's investing section is entirely zero. It does not count as confirmed for the quarterly `fcf`. |
 | `capex_reason` | Why `capex` is `null`: `unclassified_lines`, `partial_line` or `not_capex_line` (the fallback tag's line is only part of capex, or an acquisition or an intangible), `source_unavailable` (the SEC did not serve a file), `tag_conflict` or `not_reported`. |
 | `debt_reason` | Why `debt` is `null`: `tag_conflict`, `borrowings_only_by_dimension`, `components_disagree_with_total`, `ambiguous_components`, `unclassified_borrowings` (borrowings exist under tags this server cannot total) or `not_reported`. |
 
@@ -154,7 +157,7 @@ instead. See [Limits](#limits) for what `price` mode cannot see.
 | Block | Content |
 | --- | --- |
 | core | Market cap, risk-free rate (DGS10), earnings power value, owner earnings and their yield, growth implied by the price (reverse DCF). |
-| `graham` | Net cash, current ratio, net current asset value, P/E on 3-year mean EPS, P/B, P/E x P/B, latest fiscal year. |
+| `graham` | Net cash, net cash without finance leases (`net_cash_excl_finance_leases`: the debt minus its finance-lease liabilities; `null` `finance_leases_not_separated` when the debt tag already includes them), current ratio, net current asset value, P/E on 3-year mean EPS, P/B, P/E x P/B, latest fiscal year. |
 | `capital_return` | Dividend, buyback and shareholder yields: last fiscal year amounts / market cap. |
 | `altman_z` | The 1968 Altman Z at the given price, with its five ratios. |
 | `latest_10q` | Same signal as in `vm_financials`. |
@@ -211,7 +214,7 @@ Run from PyPI (the server speaks MCP over stdio; an MCP client starts it for you
 uvx margin-of-safety-mcp
 ```
 
-To pin a release: `uvx margin-of-safety-mcp@0.1.18`. From the latest commit on GitHub instead:
+To pin a release: `uvx margin-of-safety-mcp@0.1.19`. From the latest commit on GitHub instead:
 `uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp`.
 
 First start: `uvx` downloads and installs the package, which can take longer than the time

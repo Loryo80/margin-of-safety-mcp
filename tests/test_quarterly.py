@@ -619,3 +619,111 @@ def test_quarterly_block_passes_the_revenue_tag_to_the_ttm():
     kw = {"fiscal_years": FY_BOTH, "t": T_LATE, "last_annual_form": "10-K", "annual_shares_latest_basis": {}}
     assert q.quarterly_block(cf, revenue_tag=REVS, **kw).ttm.values["revenue"].value == 20 + 21 + 22 + 40
     assert q.quarterly_block(cf, **kw).ttm.values["revenue"].value == 20 + 21 + 22 + 23
+
+
+# ------------------------------------------------------------------ SBC et flux de tresorerie libre (0.1.19, S24)
+
+SBC = "ShareBasedCompensation"
+OCF = "NetCashProvidedByUsedInOperatingActivities"
+CAPEX = "PaymentsToAcquirePropertyPlantAndEquipment"
+
+
+def fcf_world(*, ocf=(100, 110, 120, 130), capex=(30, 31, 32, 33), sbc=(5, 6, 7, 8)):
+    facts = world()
+    for tag, vals in ((OCF, ocf), (CAPEX, capex), (SBC, sbc)):
+        if vals is not None:
+            facts += year_flow(tag, S25, list(vals), ENDS25, FIL25)
+    return facts
+
+
+def _fcf_block(facts, **kw):
+    return q.quarterly_block(cf_with(facts), fiscal_years=FY_BOTH, t=T_LATE, last_annual_form="10-K",
+                             annual_shares_latest_basis={}, **kw)
+
+
+def test_sbc_is_a_quarterly_flow_like_the_others():
+    assert q.FLOW_CHAINS["sbc"] == ("ShareBasedCompensation", "AllocatedShareBasedCompensationExpense")
+    b = _fcf_block(fcf_world())
+    assert [x.values["sbc"].value for x in b.quarters] == [5, 6, 7, 8]
+    assert [x.values["sbc"].method for x in b.quarters] == ["reported_3m", "ytd_difference", "ytd_difference", "fy_minus_9m"]
+    assert b.ttm.values["sbc"].value == 26 and b.ttm.values["sbc"].method == q.SUM_OF_4
+
+
+def test_sbc_absent_is_null_not_zero():
+    b = _fcf_block(fcf_world(sbc=None))
+    assert [(x.values["sbc"].value, x.values["sbc"].reason) for x in b.quarters] == [(None, q.NOT_REPORTED)] * 4
+    assert (b.ttm.values["sbc"].value, b.ttm.values["sbc"].reason) == (None, q.INCOMPLETE)
+
+
+def test_fcf_is_ocf_minus_capex_of_the_same_quarter():
+    b = _fcf_block(fcf_world())
+    assert [x.values["fcf"].value for x in b.quarters] == [70, 79, 88, 97]          # SBC non deduite
+    v = b.quarters[0].values["fcf"]
+    assert v.method == q.FCF_METHOD == "ocf_minus_capex" and v.reason is None
+    assert v.sources == tuple(dict.fromkeys(b.quarters[0].values["ocf"].sources + b.quarters[0].values["capex"].sources))
+    t = b.ttm.values["fcf"]
+    assert (t.value, t.method) == (70 + 79 + 88 + 97, q.SUM_OF_4)
+
+
+@pytest.mark.parametrize("missing", ["ocf", "capex"])
+def test_fcf_is_null_when_an_input_is_missing(missing):
+    b = _fcf_block(fcf_world(**{missing: None}))
+    assert [(x.values["fcf"].value, x.values["fcf"].reason) for x in b.quarters] == [(None, q.MISSING_INPUT)] * 4
+    assert (b.ttm.values["fcf"].value, b.ttm.values["fcf"].reason) == (None, q.INCOMPLETE)
+
+
+def test_fcf_is_known_per_quarter_but_ttm_is_null_when_a_quarter_is_missing():
+    short = year_flow(CAPEX, S25, [30, 31, 32, 33], ENDS25, FIL25, with_annual=False)[:2]     # cumuls 3 et 6 mois seulement
+    b = _fcf_block(fcf_world(capex=None) + short)
+    assert [x.values["fcf"].value for x in b.quarters] == [70, 79, None, None]
+    assert [x.values["fcf"].reason for x in b.quarters] == [None, None, q.MISSING_INPUT, q.MISSING_INPUT]
+    assert (b.ttm.values["fcf"].value, b.ttm.values["fcf"].reason) == (None, q.INCOMPLETE)
+
+
+def test_fcf_is_null_when_the_capex_is_not_confirmed():
+    b = _fcf_block(fcf_world(), capex_confirmed=False)
+    assert [(x.values["fcf"].value, x.values["fcf"].reason) for x in b.quarters] == [(None, q.CAPEX_UNCONFIRMED)] * 4
+    assert (b.ttm.values["fcf"].value, b.ttm.values["fcf"].reason) == (None, q.CAPEX_UNCONFIRMED)
+    assert [x.values["capex"].value for x in b.quarters] == [30, 31, 32, 33]         # le capex trimestriel lui-meme ne change pas
+    assert b.ttm.values["ocf"].value == 460 and b.ttm.values["capex"].value == 126
+
+
+def test_capex_confirmed_defaults_to_true():
+    assert _fcf_block(fcf_world()).ttm.values["fcf"].value == 334
+
+
+# ------------------------------------------------------------------ une seule balise (0.1.19, S27)
+
+AMORT = "AllocatedShareBasedCompensationExpense"
+PRODUCTIVE = "PaymentsToAcquireProductiveAssets"
+
+
+def test_value_carries_its_tag():
+    b = _fcf_block(fcf_world())
+    assert {x.values["sbc"].tag for x in b.quarters} == {SBC} and {x.values["capex"].tag for x in b.quarters} == {CAPEX}
+    assert b.quarters[0].values["sbc"].method == "reported_3m"
+
+
+def test_fcf_is_null_when_the_quarter_capex_tag_is_not_the_annual_one():
+    facts = fcf_world(capex=None) + year_flow(PRODUCTIVE, S25, [30, 31, 32, 33], ENDS25, FIL25)
+    b = _fcf_block(facts, capex_tag=CAPEX)
+    assert [(x.values["fcf"].value, x.values["fcf"].reason) for x in b.quarters] == [(None, q.CAPEX_UNCONFIRMED)] * 4
+    assert (b.ttm.values["fcf"].value, b.ttm.values["fcf"].reason) == (None, q.CAPEX_UNCONFIRMED)
+    assert _fcf_block(facts, capex_tag=PRODUCTIVE).ttm.values["fcf"].value == 334          # meme balise : confirme
+
+
+def _mixed_sbc():
+    return fcf_world() + [
+        e(AMORT, 60, D(2025, 4, 1), D(2025, 6, 30), FIL25[1]), e(AMORT, 70, D(2025, 7, 1), D(2025, 9, 30), FIL25[2])]
+
+
+def test_sbc_ttm_is_null_when_the_quarters_use_two_tags():
+    b = _fcf_block(_mixed_sbc())
+    assert {x.values["sbc"].tag for x in b.quarters} == {SBC, AMORT}
+    assert [x.values["sbc"].value for x in b.quarters] == [5, 60, 70, 8]                    # chaque trimestre garde sa valeur
+    assert (b.ttm.values["sbc"].value, b.ttm.values["sbc"].reason) == (None, q.MIXED_TAGS)
+
+
+def test_other_flows_keep_summing_across_tags():                                          # 0.1.6 : regle figee
+    facts = [x for x in world() if x[0] != REV] + year_flow(REV, S25, [20, 21, 22, 23], ENDS25, FIL25)
+    assert _fcf_block(facts + year_flow(NI, S25, [1, 2, 3, 4], ENDS25, FIL25)).ttm.values["net_income"].value == 10

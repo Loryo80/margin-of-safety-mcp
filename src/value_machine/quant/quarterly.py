@@ -29,7 +29,7 @@ trimestres et TTM dans vm_financials", points 1 a 4.
 from __future__ import annotations
 
 from collections.abc import Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date, timedelta
 from itertools import pairwise
 
@@ -38,7 +38,11 @@ from value_machine.quant import normalizer as nz
 from value_machine.quant import parser_xbrl as px
 from value_machine.quant import share_scale as ss
 
-FLOW_FIELDS = ("revenue", "operating_income", "net_income", "ocf", "capex")
+FLOW_FIELDS = ("revenue", "operating_income", "net_income", "ocf", "capex", "sbc")
+FCF_FIELD = "fcf"                 # derive : ocf - capex du meme trimestre (REGISTER 0.1.19, S24)
+FCF_METHOD = "ocf_minus_capex"
+MISSING_INPUT = "missing_input"
+CAPEX_UNCONFIRMED = "capex_not_confirmed"
 SHARES_FIELD = "diluted_shares"
 SHARES_TAG = "WeightedAverageNumberOfDilutedSharesOutstanding"
 SHARES_UNIT = "shares"
@@ -87,6 +91,7 @@ FLOW_CHAINS: dict[str, tuple[str, ...]] = {
     "net_income": tuple(nz.NET_INCOME_CHAIN),
     "ocf": tuple(f10.CONCEPTS["ocf"][0]),
     "capex": tuple(f10.CONCEPTS["capex"][0]),
+    "sbc": tuple(f10.CONCEPTS["sbc"][0]),
 }
 
 # Fenetre du cumul qui fixe la fin du trimestre k (T1, T2, T3)
@@ -100,6 +105,7 @@ class QValue:
     reason: str | None
     method: str | None
     sources: tuple[str, ...]          # numeros de depot des composantes
+    tag: str | None = None            # balise lue (S27), None si derive ou sans balise
 
 
 @dataclass(frozen=True)
@@ -224,7 +230,7 @@ def _difference(minuend: _Period | None, subtrahend: _Period | None, method: str
     if minuend.fact.tag != subtrahend.fact.tag:
         return _null(MIXED_TAGS)
     return QValue(float(minuend.fact.value - subtrahend.fact.value), None, method,
-                  _sources(minuend, subtrahend))
+                  _sources(minuend, subtrahend), minuend.fact.tag)
 
 
 def _same_tag_pair(index: _Index, chain: Sequence[str], s: date, end: date,
@@ -255,7 +261,7 @@ def _flow_value(index: _Index, chain: Sequence[str], s: date, k: int,
     if p is not None and _within((end - start).days, QUARTER_DAYS):
         if p.conflict:
             return _null(TAG_CONFLICT)
-        return QValue(float(p.fact.value), None, REPORTED_3M, _sources(p))
+        return QValue(float(p.fact.value), None, REPORTED_3M, _sources(p), p.fact.tag)
     if k == 1:
         return _null(NOT_REPORTED)
     # (2) T2, T3 : difference de cumuls ; (3) T4 : exercice - 9 mois. Les deux commencent a S.
@@ -387,10 +393,26 @@ class QuarterlyBlock:
     warnings: tuple[str, ...]          # ("share_count_jump",) ou ()
 
 
-def _ttm_flow(qs: Sequence[Quarter], field: str) -> QValue:
+def _fcf_value(q: Quarter, *, capex_confirmed: bool, capex_tag: str | None = None) -> QValue:
+    """FCF d'un trimestre = ocf - capex du MEME trimestre, SBC non deduite (S24, points 2 et 4)."""
+    if not capex_confirmed:
+        return _null(CAPEX_UNCONFIRMED)
+    ocf, capex = q.values["ocf"], q.values["capex"]
+    if capex_tag is not None and capex.value is not None and capex.tag != capex_tag:
+        return _null(CAPEX_UNCONFIRMED)                      # S27.1 : autre balise que celle du capex annuel confirme
+    if ocf.value is None or capex.value is None:
+        return _null(MISSING_INPUT)
+    return QValue(float(ocf.value - capex.value), None, FCF_METHOD,
+                  tuple(dict.fromkeys((*ocf.sources, *capex.sources))))
+
+
+def _ttm_flow(qs: Sequence[Quarter], field: str, tag_field: str | None = None) -> QValue:
+    """``tag_field`` (S27.2) : champ dont les quatre trimestres doivent porter la meme balise, sinon ``mixed_tags``."""
     vals = [x.values[field] for x in qs]
     if len(qs) < 4 or any(v.value is None for v in vals):
         return _null(INCOMPLETE)
+    if tag_field is not None and len({x.values[tag_field].tag for x in qs}) > 1:
+        return _null(MIXED_TAGS)
     sources = tuple(dict.fromkeys(a for v in vals for a in v.sources))
     return QValue(float(sum(v.value for v in vals)), None, SUM_OF_4, sources)
 
@@ -422,15 +444,21 @@ def _share_jump(qs: Sequence[Quarter]) -> bool:
 
 def quarterly_block(cf: px.CompanyFacts, *, fiscal_years: Sequence[tuple[date, date]], t: date,
                     last_annual_form: str, annual_shares_latest_basis: Mapping[date, float | None],
-                    revenue_tag: str | None = None) -> QuarterlyBlock:
+                    revenue_tag: str | None = None, capex_confirmed: bool = True,
+                    capex_tag: str | None = None) -> QuarterlyBlock:
     """Bloc trimestriel : 4 trimestres au plus et TTM. Emetteur etranger (20-F) puis absence
-    de trimestre sont traites avant tout calcul."""
+    de trimestre sont traites avant tout calcul. ``capex_confirmed`` faux (capex du dernier
+    exercice non confirme par son libelle, S24 point 4) rend le ``fcf`` inconnu."""
     if last_annual_form in px.FOREIGN_FORMS:
         return QuarterlyBlock((), None, FOREIGN, ())
     qs = quarters(cf, fiscal_years=fiscal_years, t=t, revenue_tag=revenue_tag)
     if not qs:
         return QuarterlyBlock((), None, NO_QUARTERLY, ())
-    values = {field: _ttm_flow(qs, field) for field in FLOW_FIELDS}
+    qs = [replace(x, values={**x.values, FCF_FIELD: _fcf_value(x, capex_confirmed=capex_confirmed, capex_tag=capex_tag)})
+          for x in qs]
+    values = {field: _ttm_flow(qs, field, {"sbc": "sbc", FCF_FIELD: "capex"}.get(field)) for field in (*FLOW_FIELDS, FCF_FIELD)}
+    if not capex_confirmed or any(x.values[FCF_FIELD].reason == CAPEX_UNCONFIRMED for x in qs):
+        values[FCF_FIELD] = _null(CAPEX_UNCONFIRMED)
     values[SHARES_FIELD] = _ttm_shares(qs[-1], annual_shares_latest_basis)
     ttm = Ttm(period_start=qs[0].period_start, period_end=qs[-1].period_end, values=values)
     return QuarterlyBlock(tuple(qs), ttm, None, (SHARE_JUMP,) if _share_jump(qs) else ())

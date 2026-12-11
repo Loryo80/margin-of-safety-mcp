@@ -184,7 +184,7 @@ async def securities_from_balance_structure(cik: int, row: f10.FinancialYear, fa
     row.securities_note = out.note
 
 
-async def _cash_flow_capex(cik: int, row: f10.FinancialYear, labels=None) -> cs.Outcome:
+async def _cash_flow_capex(cik: int, row: f10.FinancialYear, labels=None, qname: str | None = None) -> cs.Outcome:
     """Capex du 10-K d'origine par la structure et les libelles imprimes (S22, S23). Fichier que la SEC ne sert pas ->
     cause ``source_unavailable`` (S22.8) ; instance illisible -> inconnu ; identite ou debit refuses : erreur d'outil."""
     accession, end = row.original.accession, row.fiscal_year_end
@@ -192,8 +192,9 @@ async def _cash_flow_capex(cik: int, row: f10.FinancialYear, labels=None) -> cs.
         facts = await instance.fetch_instance(cik, accession)
         roles = None if facts is None else await calculation.fetch_calculation(cik, accession)
         first = cs.capex(roles, facts or [], end, {})
+        only = None if qname is None else cs.only_outflow(roles, facts or [], end, qname)
         if first.unknown in cs.UNREADABLE:
-            return first
+            return dataclasses.replace(first, only_outflow=only)
         if labels is None:
             labels = await cash_flow_labels.fetch_labels(cik, accession)
     except EdgarError as exc:
@@ -202,7 +203,26 @@ async def _cash_flow_capex(cik: int, row: f10.FinancialYear, labels=None) -> cs.
         if exc.code != ErrorCode.PARSE_FAILED:
             raise
         return cs.Outcome(None)
-    return cs.Outcome(None, unknown="no_labels") if labels is None else cs.capex(roles, facts, end, labels)
+    if labels is None:
+        return cs.Outcome(None, unknown="no_labels", only_outflow=only)
+    return dataclasses.replace(cs.capex(roles, facts, end, labels), only_outflow=only)
+
+
+def _keep_refused_fallback(row: f10.FinancialYear, kind: str, out: cs.Outcome, texts: tuple[str, ...] | None = None) -> bool:
+    """REGISTER 0.1.19, S26.3 et S26.4 : balise de repli que son libelle fait refuser, mais que la structure du depot prouve
+    etre la seule sortie d'investissement : 0 gardee (rien n'a ete investi) ou montant garde avec la note ``intangibles_only``
+    (classe ``other`` seulement, valeur strictement positive). Rien d'autre n'est jamais garde ici."""
+    value, only = row["capex"], out.only_outflow
+    if only is None:
+        return False
+    if value == 0 and only == 0:
+        row.capex_zero_proven = True
+        return True
+    if (kind == "other" and value is not None and value > 0 and abs(only - value) <= cs.EXACT
+            and texts and all(cs.INTANGIBLE_LABEL.search(t) for t in texts)):
+        row.capex_note = cs.NOTE_INTANGIBLES
+        return True
+    return False
 
 
 async def capex_from_cash_flow_structure(cik: int, row: f10.FinancialYear) -> None:
@@ -225,7 +245,10 @@ async def capex_from_cash_flow_structure(cik: int, row: f10.FinancialYear) -> No
         kind = cs.label_class(labels.get(f"{calculation.US_GAAP}:{source.tag}"))
         if kind == "capex":
             return
-    out = await _cash_flow_capex(cik, row, labels)
+    out = await _cash_flow_capex(cik, row, labels, f"{calculation.US_GAAP}:{source.tag}" if known else None)
+    if known and kind in cs.REFUSED and _keep_refused_fallback(
+            row, kind, out, labels.get(f"{calculation.US_GAAP}:{source.tag}")):
+        return
     if known and out.value is None and kind not in cs.REFUSED:
         row.capex_note = cs.NOTE_UNCONFIRMED
         return
@@ -400,6 +423,13 @@ def history_gaps(rows: Sequence[f10.FinancialYear]) -> list[tuple[date, date]]:
     return [(a, b) for a, b in pairwise(ends) if (b - a).days > GAP_DAYS]
 
 
+def capex_confirmed(row: f10.FinancialYear) -> bool:
+    """Capex du dernier exercice connu ET confirme : balises habituelles (``tagged``) sans note. Sinon le flux de
+    tresorerie libre trimestriel reste inconnu (REGISTER 0.1.19, S24 point 4)."""
+    return (row["capex"] is not None and row.capex_method == "tagged" and row.capex_note is None
+            and not row.capex_zero_proven)
+
+
 def quarterly_or_none(cf: px.CompanyFacts, rows: Sequence[f10.FinancialYear], *, t: date,
                       ticker: str) -> qt.QuarterlyBlock | None:
     """Bloc trimestriel ; toute erreur inattendue -> None et journal, jamais un echec du
@@ -411,7 +441,9 @@ def quarterly_or_none(cf: px.CompanyFacts, rows: Sequence[f10.FinancialYear], *,
         return qt.quarterly_block(
             cf, fiscal_years=fiscal_years(rows), t=t, last_annual_form=last.original_form,
             annual_shares_latest_basis={r.fiscal_year_end: r["diluted_shares_latest_basis"]
-                                        for r in rows}, revenue_tag=tag)
+                                        for r in rows}, revenue_tag=tag,
+            capex_confirmed=capex_confirmed(last),
+            capex_tag=last.sources["capex"].tag if "capex" in last.sources else None)
     except Exception as exc:  # noqa: BLE001 - bloc facultatif : on degrade, on journalise
         log.warning("quarterly block not computed for %s: %s: %s", ticker, type(exc).__name__, exc)
         return None

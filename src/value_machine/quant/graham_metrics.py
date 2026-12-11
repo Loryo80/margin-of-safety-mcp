@@ -18,6 +18,7 @@ from dataclasses import dataclass
 from datetime import date
 
 from value_machine.quant import financials_10y as f10
+from value_machine.quant import normalizer as nz
 from value_machine.quant.buffett_metrics import DebtOf, Ratio, default_debt
 
 
@@ -27,6 +28,25 @@ def net_cash(r: f10.FinancialYear, *, debt_of: DebtOf = default_debt) -> Ratio:
     if cash is None or debt is None:
         return Ratio(None, "missing_input", provisional)
     return Ratio(cash - debt, None, provisional)
+
+
+FINANCE_LEASE_PREFIX = "FinanceLeaseLiability"
+INCLUDES_FINANCE_LEASES = frozenset({nz.DEBT_NONCURRENT_INCL_FINANCE_LEASES, nz.DEBT_CURRENT_INCL_FINANCE_LEASES})
+
+
+def net_cash_excl_finance_leases(r: f10.FinancialYear, *, debt_of: DebtOf = default_debt) -> Ratio:
+    """Cash excedentaire - (dette - composantes ``FinanceLeaseLiability*``) (REGISTER 0.1.19, S25).
+
+    Une composante qui inclut les loyers de financement dans son montant les rend inseparables : None."""
+    provisional = not f10.DEBT_DEFINITION_FROZEN
+    cash, debt = r["excess_cash"], debt_of(r)
+    components = getattr(getattr(r, "debt", None), "components", None)
+    if cash is None or debt is None or not components:
+        return Ratio(None, "missing_input", provisional)
+    if any(tag in INCLUDES_FINANCE_LEASES for tag, _ in components):
+        return Ratio(None, "finance_leases_not_separated", provisional)
+    leases = sum(v for tag, v in components if tag.startswith(FINANCE_LEASE_PREFIX))
+    return Ratio(cash - (debt - leases), None, provisional)
 
 
 def current_ratio(r: f10.FinancialYear) -> Ratio:
@@ -161,6 +181,7 @@ class GrahamAtPrice:
     fiscal_year_end: date
     net_cash: Ratio
     net_cash_to_cap: Ratio
+    net_cash_excl_finance_leases: Ratio
     current_ratio: Ratio
     ncav: Ratio
     ncav_to_cap: Ratio
@@ -177,5 +198,6 @@ def at_price(rows: Sequence[f10.FinancialYear], market_cap: float | None, price:
     pe, b = pe_graham(rows, price), pb(last, market_cap)
     product = (Ratio(pe.value * b.value) if pe.value is not None and b.value is not None
                else Ratio(None, pe.reason or b.reason))
-    return GrahamAtPrice(last.fiscal_year_end, nc, _per_cap(nc, market_cap), current_ratio(last),
+    return GrahamAtPrice(last.fiscal_year_end, nc, _per_cap(nc, market_cap),
+                         net_cash_excl_finance_leases(last, debt_of=debt_of), current_ratio(last),
                          n, _per_cap(n, market_cap), pe, b, product)

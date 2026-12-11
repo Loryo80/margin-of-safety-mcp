@@ -177,7 +177,7 @@ def implied_price(market_cap: float | None, shares: float | None) -> float | Non
     return market_cap / shares
 
 
-GRAHAM_MEASURES = ("net_cash", "net_cash_to_cap", "current_ratio", "ncav", "ncav_to_cap",
+GRAHAM_MEASURES = ("net_cash", "net_cash_to_cap", "net_cash_excl_finance_leases", "current_ratio", "ncav", "ncav_to_cap",
                    "pe", "pb", "pe_x_pb")
 
 
@@ -253,7 +253,7 @@ def _debt_components(debt: Any) -> dict[str, float] | None:
 QUARTERLY_BASIS = ("unaudited 10-Q figures and audited 10-K figures; quarters derived as stated "
                    "in method")
 QUARTERLY_NOT_COMPUTED = "not_computed"
-_QUARTERLY_FIELDS = (*_quarterly.FLOW_FIELDS, _quarterly.SHARES_FIELD)
+_QUARTERLY_FIELDS = (*_quarterly.FLOW_FIELDS, _quarterly.FCF_FIELD, _quarterly.SHARES_FIELD)
 
 
 def quarterly_payload(block: _quarterly.QuarterlyBlock | None,
@@ -422,11 +422,20 @@ def altman_z_payload(rows: Sequence[_f10.FinancialYear], market_cap: float | Non
             "x4": to_jsonable(z.x4), "x5": to_jsonable(z.x5), **refs}
 
 
+ROW_REASON_FIELDS = ("net_income", "ocf", "sbc", "equity")
+
+
+def row_reasons(r: _f10.FinancialYear) -> dict[str, str | None]:
+    """Raisons des champs de base inconnus d'une ligne annuelle (REGISTER 0.1.19, S24 : jamais un ``null`` muet)."""
+    return {"ebit_reason": _f10.ebit_reason(r), "nopat_reason": _f10.nopat_reason(r),
+            **{f"{k}_reason": _f10.field_reason(r, k) for k in ROW_REASON_FIELDS}}
+
+
 def _concise_report(report: pipeline.CompanyReport, gaps: Sequence[tuple[date, date]]) -> dict[str, Any]:
     rows = [{"fiscal_year_end": r.fiscal_year_end.isoformat(),
              "original_filing_date": r.original_filing_date.isoformat(),
              **{k: to_jsonable(r.values.get(k)) for k in CONCISE_FIELDS},
-             **capital_reasons(r),
+             **capital_reasons(r), **row_reasons(r),
              **{f"{k}_reason": _f10.field_reason(r, k) for k in CONCISE_SCORE_FIELDS},
              # composantes de la dette (element XBRL -> valeur) et methode ; null si dette inconnue
              "debt_components": _debt_components(r.debt), "debt_method": r.debt.method if r.debt else None,
@@ -508,49 +517,49 @@ def register_numbers(server: MCPServer) -> None:
         value. debt_components lists the parts that sum to the debt value; operating leases
         are never debt. "borrowings_only_by_dimension" means the filing tags its borrowings only with a
         dimension (a segment or an entity): debt is then null, never 0.
-        Each year also carries revenue_method: "chain" (the usual revenue tags),
-        "proven_total" (the revenue was replaced by an income-statement total tag, because the
-        filing's own operating income, costs and revenue add up for that total (within 0.5 %, or
-        the difference is explained by the gain or loss on asset disposals the filing reports)
-        and not for the usual figure; also given to a year the usual tags lack, filled from the regulated-revenue
-        total tag when the same check proves it) or "goods_net_proven" (a year the usual tags
-        lack, taken from the goods-net-sales tag after gross profit plus cost of sales matched
-        it). Detailed rows give the tag read in sources.revenue.tag and sources.cash.tag (no
-        other source carries a tag). The definition of revenue can change between two years:
-        read revenue_method before comparing them. revenue_doubtful is true when the revenue kept
-        comes from a revenue-from-contracts tag that the check above does not prove, while the
-        same filing publishes another total for that year (more than 0.5 % apart, or with
-        conflicting values). A figure whose own years include both a proven_total and a doubtful
-        year would mix two definitions of revenue, so it is not computed: the revenue and
-        operating_margin trends and revenue_cagr (its first and last years only) are null, and
-        capex_surge and rd_intensive unknown, with mixed_revenue_definitions; gross_margin_up,
-        asset_turnover_up, dsri, gmi, sgi and sgai are null with mixed_methods; and
-        owner_earnings_maint_est is null without a reason field (an input is missing, or the
-        years of its CapEx/revenue median are mixed). Revenue and single-year ratios stay. Limit:
-        a contract revenue that is the only amount published is not flagged, even if partial, and
+        Each year also carries revenue_method: "chain" (the usual revenue tags), "proven_total" (an
+        income-statement total replaces the usual figure because the filing's own operating income,
+        costs and revenue add up for it, within 0.5 %, or the gap is the gain or loss on asset
+        disposals; also given to a year the usual tags lack, filled from the regulated-revenue total
+        on the same proof) or "goods_net_proven" (a year the usual tags lack, taken from the
+        goods-net-sales tag after gross profit plus cost of sales matched it). Detailed rows give
+        the tag read in sources.revenue.tag and sources.cash.tag. The definition of revenue can
+        change between two years: read revenue_method before comparing them. revenue_doubtful is
+        true when the revenue kept comes from a revenue-from-contracts tag the check above does not
+        prove, while the same filing publishes another total (more than 0.5 % apart, or
+        conflicting). A figure whose own years include both a proven_total and a doubtful year is
+        not computed (mixed_revenue_definitions): the revenue and operating_margin trends and
+        revenue_cagr are null, capex_surge and rd_intensive unknown; gross_margin_up,
+        asset_turnover_up, dsri, gmi, sgi and sgai are null with mixed_methods;
+        owner_earnings_maint_est is null without a reason field (an input is missing, or the years
+        of its CapEx/revenue median are mixed). Revenue and single-year ratios stay. Limit: a
+        contract revenue that is the only amount published is not flagged, even if partial, and
         doubtful years beside older totals with no proven_total year are still compared. excess_cash_reason explains an unknown
         excess_cash: "unclassified_securities" (cash is known, but a securities item of the
         filing is not classified and the balance sheet structure does not settle it) or
         "not_reported" (the filing does not report it, or its XBRL instance could not be read).
-        securities_method says where current securities come from: "tagged",
-        "cash_and_short_term" (published subtotal), "none_reported_instance" (zero: no tag
-        known to this server as a security; a deposit under an unusual tag can be missed), "balance_structure" (line of the filing's own current assets sum),
-        "balance_structure_zero" (that sum matches the total and every nonzero line is recognized, by
-        its tag name, as something else), or null (unknown; e.g. term deposits). securities_note is
-        "possibly_in_other_lines" on such a zero when a line like "prepaid and other current assets" is not
-        empty and the filing holds placements of at least 3 % of current assets: the zero is kept, treat it as
-        doubtful. Limit: securities inside "other current assets" are not seen, even if large. Detailed rows add securities_lines (tag and value of the lines read) and
-        cash_method: "tagged", or "total_minus_restricted" (total cash including restricted
-        cash less the restricted parts, when cash itself is not tagged).
-        shares_method: "tagged" (as filed), "tagged_rescaled_1e3" or "_1e6" ("_1e-3", "_1e-6" the other way):
-        the filing tags shares in thousands or millions as if they were units (McDonald's: 716.4) and its own
-        net income / diluted EPS and its cover-page count both give that factor; "implied_ni_over_eps";
-        "_later_filing" when read in a later 10-K; "shares_scale_suspect" (null: the count is contradicted but no
-        factor is proven). diluted_shares_latest_basis_reason says why it is null. Limit: a wrong count in a
-        filing that gives neither proof is not seen. Quarters: method "reported_3m_rescaled_1e6", same proofs.
+        securities_method (where current securities come from): "tagged", "cash_and_short_term"
+        (published subtotal), "none_reported_instance" (zero: no tag known as a security; an unusual
+        deposit tag can be missed), "balance_structure" (a line of the filing's own current assets
+        sum), "balance_structure_zero" (that sum matches its total and every nonzero line is
+        recognized as something else) or null (unknown). securities_note "possibly_in_other_lines"
+        marks such a zero when a line like "prepaid and other current assets" is not empty and the
+        filing holds placements of at least 3 % of current assets: treat it as doubtful. Limit:
+        securities inside "other current assets" are not seen. Detailed rows add securities_lines
+        and cash_method: "tagged" or "total_minus_restricted" (total cash less restricted parts,
+        when cash itself is not tagged).
+        shares_method: "tagged" (as filed); "tagged_rescaled_1e3" / "_1e6" ("_1e-3", "_1e-6" the
+        other way) when the filing tags thousands or millions as units (McDonald's: 716.4) and both
+        its own net income / diluted EPS and its cover page give that factor; "implied_ni_over_eps";
+        "_later_filing" when read in a later 10-K; "shares_scale_suspect" (null: contradicted, no
+        factor proven). diluted_shares_latest_basis_reason says why it is null. Limit: a wrong count
+        in a filing with neither proof is not seen. Quarters use "reported_3m_rescaled_1e6", same
+        proofs.
         capex_method: how capex was read (tagged, or summed from the cash-flow statement with acquisitions on their own line
-        left out); capex_note: includes_investments or unconfirmed_line (doubtful printed label, value kept); capex_reason and
-        debt_reason say why capex or debt is null (values: README); detailed rows add capex_lines.
+        left out); capex_note: includes_investments, unconfirmed_line (doubtful printed label, value kept) or intangibles_only (software or intangibles on the only investing line, value kept); capex_reason and
+        debt_reason
+        say why capex or debt is null (values: README); ebit_reason, nopat_reason, net_income_reason, ocf_reason, sbc_reason and
+        equity_reason do the same for those fields (no_interest_expense: pre-tax result known, no interest expense to rebuild EBIT); detailed rows add capex_lines.
         warnings: ["financial_sector_out_of_model"] for banks, insurers and real estate
         (SIC 6000-6799); "fiscal_year_gap" (listed after it) when two consecutive fiscal years
         returned end more than 400 days apart; "mixed_revenue_definitions" (last) when the years
@@ -566,35 +575,26 @@ def register_numbers(server: MCPServer) -> None:
         accession}. It only signals that fresher unaudited figures exist; every figure here still
         comes from annual filings. null with latest_10q_reason "foreign_annual_filer" (20-F
         issuers file no 10-Q) or "none_filed_after_last_annual". 10-Q/A amendments are ignored.
-        quarterly: a block SEPARATE from the audited fiscal years: the last 4 fiscal quarters
-        known at as_of and their trailing-twelve-month sum (ttm), for revenue, operating_income,
-        net_income, ocf, capex and diluted_shares. When the latest fiscal year's revenue is
-        proven_total, quarterly revenue and its ttm (Q4 included) come from that one tag only,
-        null with not_reported (ttm: incomplete_quarters) if its 10-Qs lack it, never from the
-        usual tags; quarter dates still use both, so the other fields keep their values. 10-Q figures are unaudited. Each value states its method: reported_3m (a published
-        three-month figure), ytd_difference (difference of two year-to-date figures with the
-        same XBRL tag) or fy_minus_9m (fiscal year minus nine months, for Q4), and the filings
-        it comes from. When the first-filed terms carry different tags, both terms come from
-        one tag; one may then come from a later filing (possibly restated): compare the
-        filings in the sources. ttm methods: sum_of_4_quarters (null with incomplete_quarters if one
-        is missing); for diluted_shares, latest_quarter, or fiscal_year_weighted_average when
-        the latest quarter is a Q4. Null values carry a reason: not_reported; mixed_tags (the
-        two terms of a difference carry different XBRL tags and no single tag carries both
-        filed by as_of, e.g. the 10-K and the 10-Qs tag revenue differently: Q4 and so the TTM
-        are then null); tag_conflict;
-        not_derivable_from_cumulative; incomplete_quarters; split_basis_unknown (see below);
-        split_factor_unknown (no earlier annual filing gives the split factor). Shares are as reported and on the latest
-        split basis; warning share_count_jump when two consecutive quarters differ 1.2x or
-        more (a split after the last 10-K is not adjusted). share_count_jump cannot compare a
-        Q4 (10-Ks rarely give a three-month share count); a split shown in the 10-K is already
-        adjusted through the annual split factors. ttm values carry no sources; see the quarters
-        (and, for fiscal_year_weighted_average, the last annual row). If quarterly ends before
-        latest_10q, the newer quarters could not be dated. diluted_shares_latest_basis is null with
-        split_basis_unknown for a 10-Q filed between a split and the annual filing that first
-        shows it. quarterly is empty with reason not_computed if the block could not be
-        computed. Nothing here feeds the metrics, flags or
-        vm_valuation. reason: foreign_annual_filer (20-F issuers file no 10-Q) or
-        no_quarterly_data.
+        quarterly: a block SEPARATE from the audited years (nothing here feeds the metrics, flags or
+        vm_valuation): the last 4 fiscal quarters known at as_of and their trailing-twelve-month sum
+        (ttm) for revenue, operating_income, net_income, ocf, capex, sbc, fcf and diluted_shares. fcf = ocf - capex of the same quarter (SBC not deducted; method ocf_minus_capex; missing_input if one is null; capex_not_confirmed when the latest year's capex is not method tagged without a note, because quarterly capex is not checked against its printed label). 10-Q figures
+        are unaudited. Each value states its method and source filings: reported_3m (published
+        three-month figure), ytd_difference (two year-to-date figures with the same XBRL tag) or
+        fy_minus_9m (Q4). When the first-filed terms carry different tags, both come from one tag
+        and one may be a later, possibly restated, filing: compare the sources. If the latest year's
+        revenue is proven_total, quarterly revenue and its ttm come from that tag only (null
+        not_reported if its 10-Qs lack it). ttm: sum_of_4_quarters (null incomplete_quarters if one
+        is missing); for diluted_shares, latest_quarter, or fiscal_year_weighted_average when the
+        latest quarter is a Q4; ttm values carry no sources. Null reasons: not_reported; mixed_tags
+        (the two terms of a difference carry different tags and no single tag carries both, so Q4
+        and the TTM are null); tag_conflict; not_derivable_from_cumulative; incomplete_quarters;
+        diluted_shares_latest_basis is null with split_basis_unknown (a 10-Q filed between a split and the annual filing that first shows
+        it); split_factor_unknown. Shares are as reported, on the latest split basis; warning
+        share_count_jump when two consecutive quarters differ 1.2x or more (a split after the last
+        10-K is not adjusted; Q4 cannot be compared, a split in the 10-K is already adjusted). If
+        quarterly ends before latest_10q, the newer quarters could not be dated. quarterly is empty
+        with reason not_computed if the block failed, foreign_annual_filer (20-F issuers file no
+        10-Q) or no_quarterly_data.
         dividends_paid and buybacks are the cash-flow statement amounts as tagged (null with
         dividends_paid_reason / buybacks_reason: not_reported or tag_conflict; never 0 for an
         issuer that tags none; the XBRL tag of the chain can change between years). capital_allocation: payout_ratio = dividends_paid / net_income;
@@ -689,6 +689,8 @@ def register_numbers(server: MCPServer) -> None:
             row.pop("borrowings_unclassified", None)
             row["capex_reason"], row["debt_reason"] = _f10.capex_reason(r), _f10.debt_reason(r)
             row.update(capital_reasons(r))
+            row.update(row_reasons(r))
+            row["diluted_shares_latest_basis_reason"] = _f10.shares_reason(r)
             for name in ("revenue", "cash"):               # balise lue : ces deux sources seulement (B7)
                 if name in r.sources:
                     row["sources"][name]["tag"] = r.sources[name].tag
@@ -797,7 +799,7 @@ def register_numbers(server: MCPServer) -> None:
         epv.missing_inputs: [] normally; with reason missing_balance_sheet it lists which of
         "excess_cash" and "debt" could not be read.
         graham: Graham's balance-sheet and price ratios for the latest fiscal year (fiscal_year_end),
-        each with a *_reason when null: net_cash (excess cash - debt), net_cash_to_cap,
+        each with a *_reason when null: net_cash (excess cash - debt), net_cash_to_cap, net_cash_excl_finance_leases (the same minus the finance-lease liabilities inside the debt; null finance_leases_not_separated when the debt tag already includes them),
         current_ratio, ncav (current assets - total liabilities - preferred stock), ncav_to_cap,
         pe (pe_price / mean diluted EPS of the last 3 fiscal years, split-aligned), pb (market cap /
         equity), pe_x_pb. pe_price is implied_price (market cap / diluted shares of the last 10-K),

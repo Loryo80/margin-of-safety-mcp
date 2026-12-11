@@ -145,6 +145,7 @@ class FinancialYear:
     structure_unknown: str | None = None    # cause d'un echec de la structure (mesure S8 ; non affichee)
     # capex (0.1.18, S22) : "tagged" | "cash_flow_structure" | "cash_flow_structure_total" ; None = inconnu
     capex_method: str | None = None
+    capex_zero_proven: bool = False         # 0.1.19, S26.3 : zero garde malgre un libelle refuse, non confirme
     capex_note: str | None = None           # "includes_investments", "unconfirmed_line" ou None
     capex_lines: tuple[tuple[str, float], ...] = ()        # lignes du tableau de flux comptees
     capex_unknown: str | None = None        # cause d'un echec de la structure (affichee si "unclassified_lines")
@@ -210,6 +211,21 @@ def capex_reason(row: FinancialYear) -> str | None:
     if row["capex"] is None and row.capex_unknown in CAPEX_REASONS:
         return row.capex_unknown
     return field_reason(row, "capex")
+
+
+def ebit_reason(row: FinancialYear) -> str | None:
+    """Raison d'un ``ebit`` inconnu (0.1.19) : ``no_interest_expense`` si le resultat avant impot est connu mais aucune charge
+    d'interets ne permet le repli (Nike publie un net), sinon ``not_reported``."""
+    if row["ebit"] is not None:
+        return None
+    return "no_interest_expense" if row["pretax_income"] is not None else "not_reported"
+
+
+def nopat_reason(row: FinancialYear) -> str | None:
+    """Raison d'un ``nopat`` inconnu (0.1.19) : ``missing_ebit``, ou ``missing_input`` si l'EBIT est connu."""
+    if row["nopat"] is not None:
+        return None
+    return "missing_ebit" if row["ebit"] is None else "missing_input"
 
 
 def debt_reason(row: FinancialYear) -> str | None:

@@ -16,9 +16,10 @@ from mcp_helpers import call
 from value_machine import pipeline
 from value_machine.mcp import tools_numbers
 from value_machine.mcp.serialize import MAX_RESPONSE_CHARS
+from value_machine.quant import financials_10y as f10
 from value_machine.quant import quarterly
 
-FIELDS = (*quarterly.FLOW_FIELDS, quarterly.SHARES_FIELD)
+FIELDS = (*quarterly.FLOW_FIELDS, quarterly.FCF_FIELD, quarterly.SHARES_FIELD)
 BASIS = ("unaudited 10-Q figures and audited 10-K figures; quarters derived as stated in "
          "method")
 
@@ -271,3 +272,26 @@ async def test_concise_and_detailed_share_the_block(issuer_offline):
     assert len(json.dumps(c)) < MAX_RESPONSE_CHARS
     # rien du bloc n'entre dans les lignes annuelles
     assert all("quarterly" not in r for r in c["rows"])
+
+
+# ------------------------------------------------------------------ SBC et FCF trimestriels (0.1.19, S24)
+
+def test_pipeline_capex_confirmed_only_for_tagged_without_note():
+    from datetime import date as d
+    mk = lambda **kw: f10.FinancialYear(d(2025, 12, 31), {"capex": kw.pop("capex", 1.0)}, **kw)
+    assert pipeline.capex_confirmed(mk(capex_method="tagged")) is True
+    assert pipeline.capex_confirmed(mk(capex_method="tagged", capex_note="unconfirmed_line")) is False
+    assert pipeline.capex_confirmed(mk(capex_method="tagged", capex_note="includes_investments")) is False
+    assert pipeline.capex_confirmed(mk(capex_method="cash_flow_structure")) is False
+    assert pipeline.capex_confirmed(mk(capex_method="cash_flow_structure_total")) is False
+    assert pipeline.capex_confirmed(mk(capex_method=None, capex=None)) is False
+
+
+async def test_msft_quarterly_fcf_and_sbc_in_the_payload(issuer_offline):
+    issuer_offline("MSFT")
+    b = (await _fin({"ticker": "MSFT", "as_of": "2026-02-15"}))["quarterly"]
+    for x in b["quarters"] + [b["ttm"]]:
+        assert {"sbc", "sbc_reason", "sbc_method", "fcf", "fcf_reason", "fcf_method"} <= set(x)
+    ok = [x for x in b["quarters"] if x["fcf"] is not None]
+    assert ok and all(x["fcf"] == pytest.approx(x["ocf"] - x["capex"]) and x["fcf_method"] == "ocf_minus_capex" for x in ok)
+    assert "fcf_sources" in b["quarters"][0] and "sbc_sources" in b["quarters"][0]

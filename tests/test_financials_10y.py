@@ -623,3 +623,22 @@ def test_conflict_in_one_filing_year_is_listed_once_per_row_in_order():
               "LiabilitiesAndStockholdersEquity": [(500, E25, "2026-02-10", None, "k25")]})
     r = f10.build_financials(cf, years=1)[0]
     assert r.conflicts == ("preferred_stock", "net_income")
+
+
+# ------------------------------------------------------------------ raisons des champs inconnus (0.1.19, L2)
+
+def _year(**values):
+    return f10.FinancialYear(date(2025, 12, 31), dict(values))
+
+
+def test_ebit_reason():
+    assert f10.ebit_reason(_year(ebit=10.0)) is None
+    assert f10.ebit_reason(_year(ebit=None, pretax_income=6.7e9)) == "no_interest_expense"      # Nike : un net, pas de charge
+    assert f10.ebit_reason(_year(ebit=None, pretax_income=None)) == "not_reported"
+    assert f10.ebit_reason(_year(ebit=0.0)) is None                                              # zero connu n'est pas inconnu
+
+
+def test_nopat_reason_is_missing_ebit():
+    assert f10.nopat_reason(_year(ebit=10.0, nopat=7.9)) is None
+    assert f10.nopat_reason(_year(ebit=None, nopat=None)) == "missing_ebit"
+    assert f10.nopat_reason(_year(ebit=10.0, nopat=None)) == "missing_input"

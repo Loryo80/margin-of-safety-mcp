@@ -108,3 +108,11 @@ async def test_descriptions_fit_the_client_limit():
     async with Client(build_server()) as c:
         for t in (await c.list_tools()).tools:
             assert len(t.description) <= 16_384, t.name
+
+
+@pytest.mark.asyncio
+async def test_vm_financials_description_keeps_room():
+    """Marge sous la limite du client (16 384) : la description est la specification (0.1.19 : 15 200 avant, 15 900 apres ses ajouts)."""
+    async with Client(build_server()) as c:
+        tool = next(t for t in (await c.list_tools()).tools if t.name == "vm_financials")
+    assert len(tool.description) <= 15_900, len(tool.description)

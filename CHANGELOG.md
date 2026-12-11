@@ -5,6 +5,39 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.19] - 2026-12-11
+
+**No gap is silent any more, and four fixes to `capex`.** Everything below only adds fields or corrects a `capex` the
+0.1.18 withheld or inflated; a frozen reference of 30 issuers (2 calls each) shows no other change.
+
+### Added
+- `ebit_reason`, `nopat_reason`, `net_income_reason`, `ocf_reason`, `sbc_reason`, `equity_reason` on every annual row, and
+  `diluted_shares_latest_basis_reason` on detailed rows: a `null` always says why (for example `no_interest_expense`
+  for Nike, whose pre-tax result is known but whose interest expense is not).
+- Quarterly `sbc` and `fcf` (operating cash flow minus capex of the same quarter, stock-based compensation not
+  deducted), with their trailing-twelve-month sums (Amazon -46.9 billion, Alphabet 19.7, Meta 28.6 at 2026-12-10).
+  `fcf` is `null` with `capex_not_confirmed` when the latest year's capex is not a plain tagged value.
+- `graham.net_cash_excl_finance_leases`: net cash with the finance-lease liabilities left out of the debt (Microsoft
+  2026: +36.5 billion, against -30.0 billion for `net_cash`). `null` with `finance_leases_not_separated` when the debt tag
+  already includes them.
+
+### Fixed
+- Helen of Troy 2017-2026 `capex` (label "Capital and intangible asset expenditures") was withheld; NRx Pharmaceuticals 2024
+  (zero spending) too; BXP 2023-2025 counted "investments in non-real estate investments" as capex (3.5 million too much in 2025).
+- A fallback-tag `capex` whose label names software or intangibles is kept, with `capex_note: intangibles_only`, when it is
+  the only investing line of the filing and equals the statement's total (WM Technology 2023-2025). The quarterly `fcf`
+  of such a year stays unknown. The label rule is strict: securities, loans, digital assets or insurance premiums are never
+  kept as `intangibles_only`.
+- Quarterly `fcf` is `null` (`capex_not_confirmed`) when a quarter's capex comes from another tag than the last year's
+  confirmed one. The trailing-twelve-month `sbc` (and `fcf`) is `null` with `mixed_tags` when the four quarters do not all
+  use the same tag: 11 of 30 reference issuers lose their `ttm.sbc` (the quarters keep their values).
+
+### Known limits
+- Price mode refuses some issuers wrongly (Nike, Ford) because of an old cover page; Alpaca mode is not at fault.
+- `ebit` is still unknown for some issuers (Nike, Occidental, GE).
+- A negative `capex` read from a fallback tag is not filtered (Sativus Tech 2015, unchanged since 0.1.18).
+- The S26 rule was confirmed on 4 issuers seen before and 1 new one (VNUE 2017); the measure found few new cases.
+
 ## [0.1.18] - 2026-12-11
 
 **Fixes wrong `capex` figures and explains missing ones.** Until now the cash-flow tags

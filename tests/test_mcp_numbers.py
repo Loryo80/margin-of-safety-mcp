@@ -10,6 +10,7 @@ from test_financials_10y import _cf
 
 from value_machine import pipeline
 from value_machine.mcp import serialize
+from value_machine.mcp import tools_numbers as tn
 from value_machine.mcp.serialize import MAX_RESPONSE_CHARS, fit
 from value_machine.mcp.tools_numbers import CONCISE_FIELDS, DISCLAIMER, mos
 from value_machine.providers.fred import service as fred
@@ -133,7 +134,8 @@ async def test_financials_concise_is_small(googl_offline):
                                                       "dividends_paid_reason", "buybacks_reason",
                                                       "revenue_method", "excess_cash_reason", "revenue_doubtful", "securities_method", "securities_note", "shares_method", "diluted_shares_latest_basis_reason", "capex_method", "capex_note", "capex_reason", "debt_reason",
                                                       "total_assets_reason", "retained_earnings_reason",
-                                                      "gross_profit_reason", *CONCISE_FIELDS}
+                                                      "gross_profit_reason", "ebit_reason", "nopat_reason", "net_income_reason",
+                                                      "ocf_reason", "sbc_reason", "equity_reason", *CONCISE_FIELDS}
     assert set(s["rows"][0]) >= {"fiscal_year_end", "original_filing_date", "revenue"}
     assert {"ticker", "name", "cik", "buffett", "flags", "source"} <= set(s)
     assert s["cik"] == 1652044
@@ -787,8 +789,8 @@ async def test_price_mode_without_cover_warns_unchecked(foreign_20f, dgs10, pric
 # --- 0.1.5 : bloc graham dans vm_valuation, latest_10q dans vm_financials et vm_valuation
 
 GRAHAM_KEYS = ["fiscal_year_end",
-               *[k for m in ("net_cash", "net_cash_to_cap", "current_ratio", "ncav", "ncav_to_cap",
-                             "pe", "pb", "pe_x_pb") for k in (m, f"{m}_reason")],
+               *[k for m in ("net_cash", "net_cash_to_cap", "net_cash_excl_finance_leases", "current_ratio", "ncav",
+                             "ncav_to_cap", "pe", "pb", "pe_x_pb") for k in (m, f"{m}_reason")],
                "ncav_to_cap_reference", "pe_x_pb_reference", "rd_intensive", "pe_price", "pe_price_basis"]
 
 
@@ -800,8 +802,8 @@ async def test_graham_block_keys_and_references(googl_offline):
         implied_price,
     )
 
-    assert GRAHAM_MEASURES == ("net_cash", "net_cash_to_cap", "current_ratio", "ncav", "ncav_to_cap",
-                               "pe", "pb", "pe_x_pb")
+    assert GRAHAM_MEASURES == ("net_cash", "net_cash_to_cap", "net_cash_excl_finance_leases", "current_ratio", "ncav",
+                               "ncav_to_cap", "pe", "pb", "pe_x_pb")
     rep = await pipeline.company_report("GOOGL", years=5, as_of=date(2025, 6, 30))
     shares = rep.rows[-1]["diluted_shares"]
     price = implied_price(2.0e12, shares)
@@ -1075,3 +1077,51 @@ async def test_financials_docstring_describes_the_new_fields(googl_offline):
     for word in ("notes_payable_checked", "the usual revenue tags", "transition period", "incomplete_quarters", "total_minus_restricted", "proven_total", "goods_net_proven",
                  "unclassified_securities", "history_gaps", "fiscal_year_gap", "revenue_method"):
         assert word in doc, word
+
+
+# ------------------------------------------------------------------ une raison pour chaque champ inconnu (0.1.19, L2)
+
+NEVER_NULL = ("revenue", "tax_rate_normalized")          # ancre des exercices ; taux par defaut
+
+
+@pytest.mark.parametrize("fmt", ["concise", "detailed"])
+async def test_every_nullable_field_has_a_reason_key(googl_offline, fmt):
+    s = (await call("vm_financials", {"ticker": "GOOGL", "years": 3, "response_format": fmt, "sections": ["rows"]})).structured_content
+    for row in s["rows"]:
+        for k in tn.CONCISE_FIELDS:
+            if k not in NEVER_NULL:
+                assert f"{k}_reason" in row, k
+
+
+@pytest.mark.parametrize("ticker", ["MSFT", "NVDA", "JPM", "KEYS", "CHKP"])
+@pytest.mark.parametrize("fmt", ["concise", "detailed"])
+async def test_a_null_field_always_says_why(issuer_offline, ticker, fmt):
+    issuer_offline(ticker)
+    s = (await call("vm_financials", {"ticker": ticker, "years": 10, "response_format": fmt, "sections": ["rows"]})).structured_content
+    for row in s["rows"]:
+        values = row if fmt == "concise" else row["values"]
+        for k in tn.CONCISE_FIELDS:
+            if k not in NEVER_NULL and values.get(k) is None:
+                assert row[f"{k}_reason"], (ticker, row["fiscal_year_end"], k)
+
+
+def test_row_reasons_name_the_cause_of_each_gap():
+    r = f10.FinancialYear(date(2025, 5, 31), {"pretax_income": 3.9e9, "ebit": None, "nopat": None, "ocf": None, "sbc": None,
+                                              "net_income": None, "equity": None})
+    reasons = tn.row_reasons(r)
+    assert reasons["ebit_reason"] == "no_interest_expense" and reasons["nopat_reason"] == "missing_ebit"
+    assert {reasons[f"{k}_reason"] for k in ("ocf", "sbc", "net_income", "equity")} == {"not_reported"}
+    r.note_conflicts(["sbc"])
+    assert tn.row_reasons(r)["sbc_reason"] == "tag_conflict"
+    known = tn.row_reasons(f10.FinancialYear(date(2025, 5, 31), {"ebit": 1.0, "nopat": 1.0, "ocf": 2.0, "sbc": 3.0,
+                                                                "net_income": 4.0, "equity": 5.0}))
+    assert set(known.values()) == {None}
+
+
+async def test_valuation_graham_block_has_net_cash_without_finance_leases(issuer_offline, dgs10):
+    issuer_offline("MSFT")
+    s = (await call("vm_valuation", {"ticker": "MSFT", "as_of": "2026-12-10", "market_cap": 3e12})).structured_content
+    g = s["graham"]
+    assert g["net_cash_excl_finance_leases_reason"] is None
+    assert g["net_cash"] == pytest.approx(-30_045e6, abs=2e6)
+    assert g["net_cash_excl_finance_leases"] == pytest.approx(36_549e6, abs=2e6)

@@ -26,6 +26,8 @@ UNREADABLE = ("no_structure", "sum_mismatch", "no_capex_line")      # causes que
 # S23.4 : balises de repli du capex, confirmees par le libelle imprime ; raison selon la classe du libelle
 FALLBACK_TAGS = ("PaymentsToAcquireProductiveAssets", "PaymentsToAcquireOtherPropertyPlantAndEquipment")
 NOTE_UNCONFIRMED = "unconfirmed_line"
+INTANGIBLE_LABEL = re.compile(r"intangible|software|patents?\b|trademark|licen[sc]|intellectual|website|internal[- ]use", re.IGNORECASE)
+NOTE_INTANGIBLES = "intangibles_only"                 # S26.4 : la seule sortie d'investissement est une ligne incorporelle
 REFUSED = {"partial": "partial_line", "acquisition": "not_capex_line", "other": "not_capex_line"}
 
 Labels = Mapping[str, tuple[str, ...]]
@@ -65,8 +67,10 @@ EXT_OTHER = re.compile(
 _PHYSICAL = r"(property|properties|fixed|plant|equipment|tangible)"
 PARTIAL = re.compile(rf"(?<!and )\bother {_PHYSICAL}|\bcorporate\b|office equipment|computer equipment", re.IGNORECASE)
 NON_REAL_ESTATE = re.compile(r"non[- ]real estate", re.IGNORECASE)
+INVESTMENT = re.compile(r"\binvestments?\b", re.IGNORECASE)             # S26.2 : un libelle d'investissements n'est pas "partiel"
 STRONG = re.compile(
-    r"capital (expenditure|improvement|addition|equipment|project|spending|outlay|asset)|equipment|\bplants?\b|"
+    r"capital (expenditure|improvement|addition|equipment|project|spending|outlay|asset)|"
+    r"capital and intangible assets? expenditures?|equipment|\bplants?\b|"
     r"\bpremises\b|fixed assets?|\bfixed (and|or)\b|long-lived assets|\btangible|construction|leasehold|machinery|furniture|"
     r"\bfixtures|tooling|property additions|additions to property|\bimprovements?\b|\bbuildings?\b|productive assets|"
     r"nuclear fuel|drilling|exploration|development of (oil|natural|proved)|additions to (oil|natural gas|proved)", re.IGNORECASE)
@@ -93,6 +97,7 @@ class Outcome:
     lines: tuple[tuple[str, float], ...] = ()        # lignes comptees (nom qualifie, montant paye)
     note: str | None = None                          # NOTE_INVESTMENTS ou None
     unknown: str | None = None                       # cause : UNCLASSIFIED (affichee) ou detail interne
+    only_outflow: float | None = None                # S26.3 : montant paye de la balise de repli seule, si prouve
 
 
 def classify(qname: str, *, drilling: bool = False) -> str:
@@ -115,7 +120,8 @@ def classify(qname: str, *, drilling: bool = False) -> str:
 
 def _one_label(text: str) -> str:
     strong, partial = STRONG.search(text), PARTIAL.search(text)
-    if NON_REAL_ESTATE.search(text) or (partial and not (strong and strong.start() < partial.start())):
+    if (NON_REAL_ESTATE.search(text) and not INVESTMENT.search(text)) or (
+            partial and not (strong and strong.start() < partial.start())):
         return "partial"
     bought = ACQUIRED.search(text)
     if strong:
@@ -180,6 +186,41 @@ def _role_capex(role, total_name: str, year, labels: Labels) -> Outcome:
     if any(abs(p - value) <= EXACT or abs(p - value - bought) <= EXACT for p in published):
         return Outcome(value, METHOD_TOTAL, lines, NOTE_INVESTMENTS)
     return Outcome(None, unknown=UNCLASSIFIED)
+
+
+def _role_only_outflow(role, total_name: str, year, qname: str) -> float | None:
+    """``only_outflow`` d'un role ; ``bs.Unknown`` : role sans preuve (ignore)."""
+    total = bs.fact_value(year, total_name)
+    flows = [(name, weight * (bs.fact_value(year, name) or 0.0)) for name, weight in bs.leaves(role, total_name)]
+    if total is None or abs(sum(v for _, v in flows) - total) > TOLERANCE * abs(total) + EXACT:
+        raise bs.Unknown("sum_mismatch")
+    if qname not in {n for n, _ in flows}:
+        return None
+    nonzero = [(n, v) for n, v in flows if abs(v) > EXACT]
+    if not nonzero:
+        return 0.0 if abs(total) <= EXACT else None
+    if len(nonzero) == 1 and nonzero[0][0] == qname and nonzero[0][1] < 0:
+        return -nonzero[0][1]
+    return None
+
+
+def only_outflow(roles, facts, end: date, qname: str) -> float | None:
+    """Montant paye de la ligne ``qname`` si c'est la SEULE ligne non nulle de la structure d'investissement du depot et que
+    la somme des lignes redonne le total publie ; 0.0 si ``qname`` y figure et que toutes les lignes et le total sont nuls ;
+    None sinon (S26.3). Roles en desaccord : None."""
+    if roles is None:
+        return None
+    year, found = _year_facts(facts, end), []
+    for role in roles:
+        for total_name in TOTALS:
+            if any(a.parent == total_name for a in role.arcs):
+                try:
+                    found.append(_role_only_outflow(role, total_name, year, qname))
+                except bs.Unknown:
+                    continue
+    if not found or any(o is None for o in found) or any(abs(o - found[0]) > EXACT for o in found[1:]):
+        return None
+    return found[0]
 
 
 def capex(roles, facts, end: date, labels: Labels) -> Outcome:

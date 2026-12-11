@@ -366,6 +366,9 @@ def test_borrowings_seen_but_not_totalled(monkeypatch, name, flagged):
     ("Cash paid for capitalized market approval intangibles", "other"), ("Purchase of intangible assets", "other"),
     ("Acquisition of intangible assets", "other"), ("Patents and trademarks", "other"), ("Capitalized software", "other"), ("Additions to software", "other"),
     ("Purchases of securities", "other"), ("Digital assets", "other"),
+    ("Capital and intangible asset expenditures", "capex"),                                                     # Helen of Troy (S26.1)
+    ("Investment in non-real estate investments", "doubtful"), ("Purchases of non-real estate property", "partial"),
+    ("Purchase of software", "other"),
     ("Purchases of investments", "doubtful"), ("Independent power and other investments", "doubtful"),           # NextEra
     ("Purchases of other assets", "doubtful"), ("Property and licenses", "doubtful"),
     ("Capitalized software development costs", "doubtful"), ("Additions to real estate", "doubtful"), ("Purchase of property", "doubtful"),
@@ -494,3 +497,92 @@ def test_without_readable_labels_nothing_is_gained(monkeypatch):
 def test_labels_are_not_fetched_when_they_cannot_help(monkeypatch):
     roles, facts = flow({IMPROVE: -9}, total=-50)
     _run(monkeypatch, _row(), facts, roles, AssertionError("fetched"))
+
+
+# ------------------------------------------------------------------ 0.1.19, S26 : capex retire ou gonfle a tort
+
+def test_bxp_other_investing_line_is_left_out():                                 # BXP 2025 : 3 538 000 $ de trop en 0.1.18
+    other = "us-gaap:PaymentsForProceedsFromOtherInvestingActivities"
+    lines = {"bxp:PaymentsForRealEstateDevelopment": -683_750_000, "bxp:PaymentsForRecurringCapitalExpenditures": -216_687_000,
+             "bxp:PaymentsForTenantImprovements": -338_808_000, other: -3_538_000}
+    out = read(lines, {n: ("Capital expenditures",) for n in list(lines)[:3]} | {other: ("Investment in non-real estate investments",)})
+    assert out.value == 683_750_000 + 216_687_000 + 338_808_000 == 1_239_245_000
+
+
+def _only(lines, qname, **kw):
+    roles, facts = flow(lines, **kw)
+    return cs.only_outflow(roles, facts, END, qname)
+
+
+def test_only_outflow_is_the_single_nonzero_line():
+    assert _only({FALLBACK: -12_685_000}, FALLBACK) == 12_685_000
+    assert _only({FALLBACK: -12_685_000, IMPROVE: 0}, FALLBACK) == 12_685_000
+    assert _only({FALLBACK: -5, IMPROVE: -7}, FALLBACK) is None                 # une autre sortie
+    assert _only({FALLBACK: -5, "us-gaap:ProceedsFromSaleOfPropertyPlantAndEquipment": 2}, FALLBACK) is None
+    assert _only({IMPROVE: -5}, FALLBACK) is None                              # la ligne cherchee n'est pas la seule
+    assert _only({FALLBACK: 4}, FALLBACK) is None                              # une entree d'argent n'est pas un montant paye
+
+
+def test_only_outflow_zero_needs_every_line_and_the_total_at_zero():
+    assert _only({FALLBACK: 0, IMPROVE: 0}, FALLBACK) == 0.0
+    assert _only({"us-gaap:PaymentsToAcquireInvestments": -100, "us-gaap:ProceedsFromSaleMaturityAndCollectionsOfInvestments": 100,
+                  FALLBACK: 0}, FALLBACK) is None                              # deux flux qui se compensent
+
+
+def test_only_outflow_needs_a_proven_total_and_a_structure():
+    assert cs.only_outflow(None, [], END, FALLBACK) is None
+    assert _only({FALLBACK: -5}, FALLBACK, total=-9) is None                    # somme differente du total publie
+
+
+def test_zero_fallback_kept_when_nothing_was_invested(monkeypatch):             # NRX 2024
+    row, _ = _fallback(monkeypatch, "Purchase of computer equipment", {FALLBACK: 0}, value=0.0)
+    assert (row["capex"], row.capex_method, row.capex_note, row.capex_unknown) == (0.0, "tagged", None, None) and "capex" in row.sources
+
+
+def test_zero_fallback_refused_when_flows_offset(monkeypatch):
+    lines = {FALLBACK: 0, "us-gaap:PaymentsToAcquireInvestments": -100, "us-gaap:ProceedsFromSaleMaturityAndCollectionsOfInvestments": 100}
+    row, _ = _fallback(monkeypatch, "Purchase of computer equipment", lines, value=0.0)
+    assert row["capex"] is None and f10.capex_reason(row) == "partial_line"
+
+
+def test_only_intangible_outflow_is_kept_with_a_note(monkeypatch):               # WM Technology 2025
+    row, _ = _fallback(monkeypatch, "Capitalized software and expenditures", {FALLBACK: -12_685_000}, value=12_685_000.0)
+    assert cs.NOTE_INTANGIBLES == "intangibles_only"
+    assert (row["capex"], row.capex_method, row.capex_note) == (12_685_000.0, "tagged", "intangibles_only")
+    assert "capex" in row.sources and f10.capex_reason(row) is None
+
+
+def test_intangible_beside_another_outflow_stays_refused(monkeypatch):
+    row, _ = _fallback(monkeypatch, "Capitalized software", {FALLBACK: -12, "us-gaap:PaymentsToAcquireInvestments": -3}, value=12.0)
+    assert row["capex"] is None and f10.capex_reason(row) == "not_capex_line"
+
+
+def test_negative_software_purchase_stays_refused(monkeypatch):                  # Crona 2021
+    row, _ = _fallback(monkeypatch, "Purchase of software", {FALLBACK: 20_000}, value=-20_000.0)
+    assert row["capex"] is None and f10.capex_reason(row) == "not_capex_line"
+
+
+def test_acquisition_alone_stays_refused(monkeypatch):                           # Traws 2025
+    row, _ = _fallback(monkeypatch, "Asset acquisitions", {FALLBACK: -3}, value=3.0)
+    assert row["capex"] is None and f10.capex_reason(row) == "not_capex_line"
+
+
+# ------------------------------------------------------------------ revue finale 0.1.19
+
+@pytest.mark.parametrize("text", ["Purchases of securities", "Purchase of digital assets", "Loans to affiliates",
+                                  "Premiums paid on insurance policies"])
+def test_only_an_intangible_label_is_kept_as_intangibles_only(monkeypatch, text):
+    row, _ = _fallback(monkeypatch, text, {FALLBACK: -5_000_000}, value=5_000_000.0)
+    assert row["capex"] is None and f10.capex_reason(row) == "not_capex_line" and row.capex_note is None
+
+
+@pytest.mark.parametrize("text", ["Purchase of intangible assets", "Capitalized software", "Patents and trademarks"])
+def test_intangible_labels_are_still_kept(monkeypatch, text):
+    row, _ = _fallback(monkeypatch, text, {FALLBACK: -5_000_000}, value=5_000_000.0)
+    assert (row["capex"], row.capex_note) == (5_000_000.0, "intangibles_only")
+
+
+def test_a_zero_kept_after_a_refused_label_is_not_confirmed_capex(monkeypatch):
+    row, _ = _fallback(monkeypatch, "Acquisition of business", {FALLBACK: 0}, value=0.0)
+    assert row["capex"] == 0.0 and row.capex_zero_proven is True
+    assert pipeline.capex_confirmed(row) is False

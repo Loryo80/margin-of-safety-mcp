@@ -5,6 +5,22 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.26] - 2026-12-12
+
+**Says when the 10-K balance sheet is behind.** No computed figure changes except the trailing SBC below (replay of the 0.1.25
+reference on 30 issuers: 33 values, all `quarterly.ttm.sbc*`). Rules frozen in REGISTER S35 before the code.
+
+### Added
+- `vm_valuation`: `epv_latest_10q_balance.equity_change_vs_10k` and `_pct`; warning `epv_10q_gap` when that gap is 10% or more
+  (on 2026-12-12, Amazon -34%). The 10% mark is a reading convention, not a tested cut-off; it was chosen after seeing the gaps
+  of the 30 reference issuers. It stays silent when the 10-Q equity is `null`, which is common (22 of 30).
+- `vm_valuation`: `epv_detail.operating_margin_ttm` (published operating income / revenue of the last twelve months), with its
+  period end and reason. Checked on 5 new issuers against the printed statements: 4 rendered, all 4 equal within 0.1 point.
+
+### Changed
+- `vm_financials`: `quarterly.ttm.sbc` is the labelled sum (`sum_of_4_quarters_mixed_tags`) when the four quarters are known but
+  tagged differently, as `vm_valuation` already did; it was `null` with `mixed_tags`.
+
 ## [0.1.25] - 2026-12-12
 
 **Makes the valuation readable and dated. No existing value changes** (replay of the 0.1.24 reference on 30 issuers: 0 gaps,

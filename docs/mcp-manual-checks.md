@@ -12,6 +12,7 @@ Setup used (`claude mcp add ...` or `.mcp.json`): ____________
 
 | Done | Check | Date | Result |
 |---|---|---|---|
+| [ ] | `vm_valuation` AMZN (0.1.26) | warning `epv_10q_gap`, `equity_change_vs_10k_pct` about -0.34, `epv_detail.operating_margin_ttm` filled ; `vm_financials` META: `quarterly.ttm.sbc` filled | | |
 | [ ] | `vm_valuation` AMZN, META, MSFT, AAPL (0.1.25) | AMZN: `epv_latest_10q_balance` filled; META: reason `debt_10q_not_comparable`; MSFT: `oe0_detail.growth_capex_excluded`; AAPL: block `null` (no 10-Q after the 10-K) | | |
 | [ ] | `claude mcp list` shows `margin-of-safety` as connected | | |
 | [ ] | `vm_selftest`: SEC ok, FRED ok, Alpaca ok or "not configured" | | |

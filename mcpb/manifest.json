@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "margin-of-safety-mcp",
   "display_name": "Margin of Safety",
-  "version": "0.1.25",
+  "version": "0.1.26",
   "description": "Verified fundamentals, valuation math and filing evidence for value investors. No buy/sell signals.",
   "long_description": "Read-only MCP server for value-investing research: SEC EDGAR fundamentals, FRED macro series and optional Alpaca prices, point in time, every number traceable to its source. The server calls no LLM, places no orders and writes nothing outside its cache. Research tool, not investment advice.",
   "author": {

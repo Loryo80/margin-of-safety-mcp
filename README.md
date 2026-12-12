@@ -162,8 +162,8 @@ instead. See [Limits](#limits) for what `price` mode cannot see.
 | `capital_return` | Dividend, buyback and shareholder yields: last fiscal year amounts / market cap. |
 | `altman_z` | The 1968 Altman Z at the given price, with its five ratios. |
 | `latest_10q` | Same signal as in `vm_financials`. |
-| `epv_detail`, `oe0_detail` | What the earnings power value (median margin, median tax rate, NOPAT, rate) and the owner earnings (CapEx counted as maintenance and CapEx left out, same fiscal year) are built from. |
-| `epv_latest_10q_balance` | The same EPV with the cash and debt of the latest 10-Q; When the 10-K proved there are no securities, or read them from the balance-sheet structure, the same proof is run on the 10-Q. Without a 10-Q the block is `null`; a figure that cannot be read the same way is `null` with its reason. The `epv` and `margin_of_safety` above stay on the 10-K. |
+| `epv_detail`, `oe0_detail` | What the earnings power value (median margin, median tax rate, NOPAT, rate) and the owner earnings (CapEx counted as maintenance and CapEx left out, same fiscal year) are built from. `epv_detail` also shows the operating margin of the last twelve months next to the median margin (`margin_years`). |
+| `epv_latest_10q_balance` | The same EPV with the cash and debt of the latest 10-Q; When the 10-K proved there are no securities, or read them from the balance-sheet structure, the same proof is run on the 10-Q. Without a 10-Q the block is `null`; a figure that cannot be read the same way is `null` with its reason. The `epv` and `margin_of_safety` above stay on the 10-K. `equity_change_vs_10k_pct` gives the gap with the 10-K figure; the warning `epv_10q_gap` marks a gap of 10% or more. |
 
 Published marks (Graham's 1.5 and 22.5, the Piotroski and Altman cut-offs, Beneish's -1.78) are shown for
 reading only: the server compares them with nothing and gives no verdict. The scores depart
@@ -217,7 +217,7 @@ Run from PyPI (the server speaks MCP over stdio; an MCP client starts it for you
 uvx margin-of-safety-mcp
 ```
 
-To pin a release: `uvx margin-of-safety-mcp@0.1.25`. From the latest commit on GitHub instead:
+To pin a release: `uvx margin-of-safety-mcp@0.1.26`. From the latest commit on GitHub instead:
 `uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp`.
 
 First start: `uvx` downloads and installs the package, which can take longer than the time

@@ -229,6 +229,30 @@ def epv_detail_payload(rows: Any, rf: float | None, financial_reason: str | None
     return {**{k: to_jsonable(x) for k, x in zip(EPV_DETAIL_FIELDS, values)}, "reason": None}
 
 
+NON_POSITIVE_REVENUE = "non_positive_revenue"
+
+
+def margin_ttm_payload(block: _quarterly.QuarterlyBlock | None, financial_reason: str | None) -> dict[str, Any]:
+    """S35.3 : ``quarterly.ttm.operating_income / quarterly.ttm.revenue`` (memes valeurs que vm_financials, aucun repli)."""
+    ttm = block.ttm if block is not None else None
+    end = ttm.period_end.isoformat() if ttm is not None else None
+    value, reason = None, financial_reason
+    if reason is None and ttm is None:
+        reason = (block.reason if block is not None else None) or QUARTERLY_NOT_COMPUTED
+    elif reason is None:
+        revenue, income = ttm.values["revenue"], ttm.values["operating_income"]
+        if revenue.value is None:
+            reason = revenue.reason or _quarterly.MISSING_INPUT
+        elif income.value is None:
+            reason = income.reason or _quarterly.MISSING_INPUT
+        elif revenue.value <= 0:
+            reason = NON_POSITIVE_REVENUE
+        else:
+            value = income.value / revenue.value
+    return {"operating_margin_ttm": to_jsonable(value), "operating_margin_ttm_period_end": end,
+            "operating_margin_ttm_reason": reason}
+
+
 def oe0_detail_payload(detail: _valuation.OEDetail, financial_reason: str | None) -> dict[str, Any]:
     """S33.2 : composantes de ``oe0`` ; ``oe0 - fcf_after_sbc = growth_capex_excluded``."""
     if financial_reason is not None:
@@ -432,6 +456,9 @@ def quarterly_payload(block: _quarterly.QuarterlyBlock | None,
         for f in _QUARTERLY_FIELDS:
             v = block.ttm.values[f]
             ttm[f], ttm[f"{f}_reason"], ttm[f"{f}_method"] = to_jsonable(v.value), v.reason, v.method
+        sbc, sbc_method = _sbc_ttm(block)
+        if sbc_method == SBC_MIXED_SUM:                 # S35.4 : meme somme que ttm_check.sbc_ttm
+            ttm["sbc"], ttm["sbc_reason"], ttm["sbc_method"] = to_jsonable(sbc), None, SBC_MIXED_SUM
         ttm["non_operating_gap"] = None if financial else _quarterly.quarter_gap(block.ttm.values)
         ttm["non_operating_ratio"] = None if financial else to_jsonable(_quarterly.quarter_ratio(block.ttm.values))
     warnings = [w for w in block.warnings if not (financial and w == _quarterly.NON_OPERATING_GAP)]
@@ -610,14 +637,16 @@ async def cash_10q_route(cik: int, cf: Any, latest_10q: Any,
 
 def epv_10q_payload(operations: float | None, cash: tuple[float | None, str | None, str | None],
                     debt_10q: Mapping[str, Any] | None, market_cap: float | None, latest_10q: Any,
-                    financial_reason: str | None, debt_10k: float | None = 0.0) -> dict[str, Any] | None:
+                    financial_reason: str | None, debt_10k: float | None = 0.0,
+                    equity_10k: float | None = None) -> dict[str, Any] | None:
     """S33.4 : EPV des fonds propres au bilan du dernier 10-Q (NOPAT annuel inchange) ; ``None`` sans 10-Q."""
     if latest_10q is None or latest_10q.period_end is None:
         return None
     base = {"period_end": latest_10q.period_end.isoformat(), "accession": latest_10q.accession}
     if financial_reason is not None:
         return {**base, "excess_cash": None, "excess_cash_method": None, "excess_cash_reason": None, "debt": None,
-                "equity": None, "margin_of_safety": None, "reason": financial_reason}
+                "equity": None, "margin_of_safety": None, "reason": financial_reason,
+                "equity_change_vs_10k": None, "equity_change_vs_10k_pct": None}
     value, method, cash_reason = cash
     debt = None if debt_10q is None else debt_10q.get("value")
     equity, margin, reason = None, None, None
@@ -635,7 +664,23 @@ def epv_10q_payload(operations: float | None, cash: tuple[float | None, str | No
         margin, reason = mos(market_cap, equity)
     return {**base, "excess_cash": to_jsonable(value), "excess_cash_method": method, "excess_cash_reason": cash_reason,
             "debt": to_jsonable(debt), "equity": to_jsonable(equity), "margin_of_safety": to_jsonable(margin),
-            "reason": reason}
+            "reason": reason, **_equity_change(equity, equity_10k)}
+
+
+def _equity_change(equity: float | None, equity_10k: float | None) -> dict[str, Any]:
+    """S35.1 : ecart de l'EPV des fonds propres, 10-Q moins 10-K, et sa part de |10-K| (null si une valeur manque ou base 0)."""
+    change = equity - equity_10k if equity is not None and equity_10k is not None else None
+    pct = change / abs(equity_10k) if change is not None and equity_10k != 0 else None
+    return {"equity_change_vs_10k": to_jsonable(change), "equity_change_vs_10k_pct": to_jsonable(pct)}
+
+
+EPV_10Q_GAP, EPV_10Q_GAP_THRESHOLD = "epv_10q_gap", 0.10          # S35.2 : convention de lecture, non mesuree
+
+
+def epv_10q_gap_warnings(block: Mapping[str, Any] | None) -> list[str]:
+    """S35.2 : ``[epv_10q_gap]`` quand |equity_change_vs_10k_pct| >= 0,10 ; muet si l'ecart est inconnu."""
+    pct = block.get("equity_change_vs_10k_pct") if block else None
+    return [EPV_10Q_GAP] if pct is not None and abs(pct) >= EPV_10Q_GAP_THRESHOLD else []
 
 
 def debt_age_payload(rows: Any, latest_10q: Any) -> tuple[dict[str, Any], list[str]]:
@@ -951,7 +996,7 @@ def register_numbers(server: MCPServer) -> None:
         accession}. It only signals fresher unaudited figures; every figure here
         comes from annual filings. null with latest_10q_reason "foreign_annual_filer" (20-F
         issuers file no 10-Q) or "none_filed_after_last_annual". 10-Q/A are ignored.
-        quarterly: a block SEPARATE from the audited years (nothing here feeds the metrics or flags; vm_valuation only compares its fcf ttm in ttm_check):
+        quarterly: a block SEPARATE from the audited years (nothing here feeds the metrics or flags; vm_valuation reads its ttm in ttm_check and epv_detail):
         the last 4 fiscal quarters known at as_of and their trailing-twelve-month sum
         (ttm) for revenue, operating_income, net_income, ocf, capex, sbc, fcf and diluted_shares. fcf = ocf - capex of the same quarter (SBC not deducted; method ocf_minus_capex; missing_input if one is null; capex_not_confirmed when the latest year's capex is not method tagged without a note, because quarterly capex is not checked against its printed label). 10-Q figures
         are unaudited. Each value states its method and source filings: reported_3m (published
@@ -960,7 +1005,7 @@ def register_numbers(server: MCPServer) -> None:
         and one may be a later, possibly restated, filing: compare the sources. If the latest year's
         revenue is proven_total, quarterly revenue and its ttm come from that tag only (null
         not_reported if its 10-Qs lack it). ttm: sum_of_4_quarters (null incomplete_quarters if one
-        is missing); for diluted_shares, latest_quarter, or fiscal_year_weighted_average when the
+        is missing; mixed-tag sbc: sum_of_4_quarters_mixed_tags); for diluted_shares, latest_quarter, or fiscal_year_weighted_average when the
         latest quarter is a Q4; ttm values carry no sources. Null reasons: not_reported; mixed_tags
         (the two terms of a difference carry different tags and no single tag carries both, so Q4
         and the TTM are null); tag_conflict; not_derivable_from_cumulative; incomplete_quarters;
@@ -1209,7 +1254,8 @@ def register_numbers(server: MCPServer) -> None:
         margin_of_safety = 1 - market_cap / equity. reason: missing_epv, cash_unavailable,
         debt_10q_unavailable or debt_10q_not_comparable (lease missing from the 10-Q); when equity is
         known, reason is the margin_of_safety reason (missing_market_cap, non_positive_epv). null without
-        a 10-Q. Debt issued after the 10-Q is not seen.
+        a 10-Q. Debt issued after the 10-Q is not seen. equity_change_vs_10k = equity - epv.equity and
+        equity_change_vs_10k_pct = that / |epv.equity| (0.1.26), null when either is null.
         margin_of_safety reading: 1 - market cap / EPV equity, so -6.66 means market cap is 7.66
         times EPV equity; it is not a percentage to read as a -666 % loss. margin_of_safety_reason says why
         it is null.
@@ -1219,6 +1265,10 @@ def register_numbers(server: MCPServer) -> None:
         capex/revenue (capex_to_revenue_median over median_years), growth_capex_excluded = capex - maintenance_capex, and
         fcf_after_sbc = ocf - capex - sbc of the SAME fiscal year, so oe0 - fcf_after_sbc =
         growth_capex_excluded. Each is all null, with that reason, when epv.operations or oe0 is null.
+        epv_detail also gives operating_margin_ttm = quarterly ttm operating_income / ttm revenue of
+        vm_financials (published operating income, not the ebit field behind margin_median), with
+        operating_margin_ttm_period_end and operating_margin_ttm_reason (the missing term's or the quarterly block's reason,
+        non_positive_revenue or the financial reason). It does not feed epv: compare it with margin_median.
         warnings, in this order: "sector_unknown" when the SIC code cannot be read; "financial_sector_out_of_model" or a family warning
         (financial_bank ... financial_other, with a financial block of price ratios: price_to_tbv, price_to_ffo, price_to_nav) for SIC 6000-6799 (epv is then
         null with that reason, since operating income of banks and insurers includes interest,
@@ -1230,7 +1280,9 @@ def register_numbers(server: MCPServer) -> None:
         1.5 times it), "price_not_latest_session" (Alpaca price older than the last weekday before t; holidays not
         modelled); "mixed_revenue_definitions" when the fiscal years read, including the earlier
         ones behind the CapEx median, include both a corrected and a doubtful revenue (epv or oe0
-        can still be computed if its own years do not mix). history_note: same as vm_financials (null, or why fewer earlier years fed the CapEx median behind owner earnings).
+        can still be computed if its own years do not mix); last, new in 0.1.26, "epv_10q_gap" when
+        |epv_latest_10q_balance.equity_change_vs_10k_pct| >= 0.10 (a reading mark, not a tested cut-off;
+        silent when either EPV equity is null, which is common: see the block's reason). history_note: same as vm_financials (null, or why fewer earlier years fed the CapEx median behind owner earnings).
         epv.missing_inputs: [] normally; with reason missing_balance_sheet it lists which of
         "excess_cash" and "debt" could not be read.
         graham: Graham's balance-sheet and price ratios for the latest fiscal year (fiscal_year_end),
@@ -1306,7 +1358,9 @@ def register_numbers(server: MCPServer) -> None:
         margin, margin_reason = mos(r.market_cap, epv.get("equity") if isinstance(epv, dict) else None)
         epv_10q = epv_10q_payload(getattr(r.epv, "operations", None) if not financial else None, cash, debt_10q,
                                   r.market_cap, r.company.latest_10q, FINANCIAL_WARNING if financial else None,
-                                  debt_10k=last_row["debt"])
+                                  debt_10k=last_row["debt"],
+                                  equity_10k=epv.get("equity") if isinstance(epv, dict) else None)
+        warnings += epv_10q_gap_warnings(epv_10q)
         oe0 = to_jsonable(r.oe0)
         if financial and oe0.get("value") is None:
             oe0 = {**oe0, "reason": FINANCIAL_WARNING}     # 0.1.12 : meme raison que l'EPV
@@ -1327,7 +1381,8 @@ def register_numbers(server: MCPServer) -> None:
             "rf_floor_applied": _rf_floor_applied(r.dgs10),
             "dgs10": ({"value": to_jsonable(r.dgs10[0]), "date": to_jsonable(r.dgs10[1])}
                       if r.dgs10 else None),
-            "epv": epv, "epv_detail": epv_detail_payload(r.company.rows, r.rf, FINANCIAL_WARNING if financial else None),
+            "epv": epv, "epv_detail": {**epv_detail_payload(r.company.rows, r.rf, FINANCIAL_WARNING if financial else None),
+                                       **margin_ttm_payload(r.company.quarterly, FINANCIAL_WARNING if financial else None)},
             "oe0": oe0,
             "oe0_detail": oe0_detail_payload(_valuation.owner_earnings_detail(r.company.rows, r.company.history),
                                              FINANCIAL_WARNING if financial and r.oe0.value is None else None),

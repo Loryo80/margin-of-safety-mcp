@@ -5,6 +5,23 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.27] - 2026-12-12
+
+**Makes room in the tool descriptions. No computed figure changes** (replay of the 0.1.26 reference on 30 issuers: 0 gaps).
+Rules frozen in REGISTER S36 before the code.
+
+### Added
+- `vm_guide`: the field-by-field specification of `vm_financials` and `vm_valuation`, by topic (`start`, `financials.*`,
+  `valuation.*`), with no network call. Without a topic it lists them. Topic `start` gives the reading rules and what the server
+  does not serve (holders of a company, 10-Q and 8-K text, segments).
+
+### Changed
+- The descriptions of `vm_financials` and `vm_valuation` go from 16,198 and 15,269 characters (client limit: 16,384) to under 3,000.
+  They keep the reading rules (null with a reason, annual figures that can be months old, how to read `margin_of_safety`, the CapEx
+  owner earnings leave out) and point to `vm_guide`. Their former text is served word for word by `vm_guide`; a test proves that
+  the topics, put end to end, give the 0.1.26 descriptions back.
+- Server instructions and the `buffett_review` prompt name `vm_guide`.
+
 ## [0.1.26] - 2026-12-12
 
 **Says when the 10-K balance sheet is behind.** No computed figure changes except the trailing SBC below (replay of the 0.1.25

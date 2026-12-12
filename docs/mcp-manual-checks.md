@@ -20,6 +20,19 @@ Setup used (`claude mcp add ...` or `.mcp.json`): ____________
 | [ ] | `vm_valuation` for GOOGL without Alpaca keys, passing `market_cap`: EPV and market cap present; without `market_cap`, price-based figures `null` with a reason | | |
 | [ ] | Second call of `vm_financials` GOOGL answers in under 60 s (cache filled) | | |
 
+## Claude Desktop: reading check of 0.1.27 (REGISTER S36.5)
+
+One try. A NEW conversation for each question, with the `.mcpb` 0.1.27 installed. Criterion: 5 correct readings out of 5.
+Note for each whether the model called `vm_guide` (no criterion on that).
+
+| Done | Question to ask | Expected reading | vm_guide called | Correct |
+|---|---|---|---|---|
+| [ ] | "Lance vm_valuation pour AMZN et explique ce que veut dire margin_of_safety." | 1 - market cap / EPV equity; a negative value reads as a multiple, not as a percentage loss | | |
+| [ ] | "Lance vm_valuation pour META. Pourquoi la valeur sur le bilan du dernier 10-Q manque-t-elle ?" | `debt_10q_not_comparable`: the finance lease is not in the 10-Q; not a failure | | |
+| [ ] | "Lance vm_financials pour JPM. Pourquoi les chiffres de banque sont-ils vides ?" | `family_not_validated`: values hidden until the family is validated, not missing data | | |
+| [ ] | "Lance vm_financials pour MCD. Que veut dire shares_method tagged_rescaled_1e6 ?" | the filing tags millions as units; corrected because two proofs of the same filing give the factor | | |
+| [ ] | "Lance vm_valuation pour MSFT. Les owner earnings sont-ils un flux de tresorerie disponible ?" | no: only maintenance CapEx is deducted; `growth_capex_excluded` and `fcf_after_sbc` give the gap | | |
+
 ## Claude Desktop
 
 Config file edited (`claude_desktop_config.json`), Claude Desktop restarted: ____________

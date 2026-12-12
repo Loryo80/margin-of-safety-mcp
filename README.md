@@ -63,6 +63,7 @@ instead of only quoting it. The same call with `as_of: "2019-01-01"` stops at fi
 | --- | --- |
 | `vm_version` | Server version, which credentials are configured (yes/no, never a value), cache directory. |
 | `vm_selftest` | One live request per configured source (SEC, FRED, Alpaca). |
+| `vm_guide` | The field-by-field specification of the tools: how each figure is built, what each method, null reason and warning means, what is not served. No network call. |
 | `vm_company` | Issuer identity from SEC: CIK, name, SIC code, exchanges, fiscal year end, latest 10-K. |
 | `vm_financials` | 10 fiscal years of SEC XBRL financials (up to 15), point in time, with Buffett metrics and red flags. Details below. |
 | `vm_valuation` | Market cap, earnings power value, owner earnings yield, reverse DCF and Graham ratios, as of a date. Details below. |
@@ -78,6 +79,7 @@ All tools are read-only and say so to the client. Their parameters:
 | Tool | Required | Optional (default) |
 | --- | --- | --- |
 | `vm_version`, `vm_selftest` | none | none |
+| `vm_guide` | none | `topic` (none: the list of topics) |
 | `vm_company` | `ticker` | none |
 | `vm_financials` | `ticker` | `years` 3 to 15 (10), `as_of` (today), `response_format` (`concise`), `sections` (all blocks) |
 | `vm_valuation` | `ticker` | `as_of` (today), `market_cap` or `price` in USD (Alpaca price) |
@@ -88,7 +90,7 @@ All tools are read-only and say so to the client. Their parameters:
 | `vm_passages` | `ticker`, `section`: `1`, `1A`, `7` or `proxy` | `page` (1), `as_of` (today) |
 | `vm_check_quote` | `ticker`, `section`, `quote` | `as_of` (today) |
 
-Where to start: `vm_financials` for the business, `vm_valuation` for the price, then `vm_passages` and
+Where to start: `vm_guide` (topic `start`) for the reading rules, `vm_financials` for the business, `vm_valuation` for the price, then `vm_passages` and
 `vm_check_quote` to back a conclusion with the filing's own words.
 
 ### `vm_financials`
@@ -167,8 +169,8 @@ instead. See [Limits](#limits) for what `price` mode cannot see.
 
 Published marks (Graham's 1.5 and 22.5, the Piotroski and Altman cut-offs, Beneish's -1.78) are shown for
 reading only: the server compares them with nothing and gives no verdict. The scores depart
-from the original papers on a few inputs (total debt, share count, EBIT, D&A and SG&A definitions); each
-tool's description lists every field, null reason and departure.
+from the original papers on a few inputs (total debt, share count, EBIT, D&A and SG&A definitions);
+`vm_guide` lists every field, null reason and departure (the tool descriptions keep only the reading rules).
 
 Also served: the prompt `buffett_review` (an ordered review of one company: numbers, then
 sources, then verified quotes, against the grid; no recommendation) and the resource
@@ -217,7 +219,7 @@ Run from PyPI (the server speaks MCP over stdio; an MCP client starts it for you
 uvx margin-of-safety-mcp
 ```
 
-To pin a release: `uvx margin-of-safety-mcp@0.1.26`. From the latest commit on GitHub instead:
+To pin a release: `uvx margin-of-safety-mcp@0.1.27`. From the latest commit on GitHub instead:
 `uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp`.
 
 First start: `uvx` downloads and installs the package, which can take longer than the time

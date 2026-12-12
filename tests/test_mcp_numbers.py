@@ -6,7 +6,6 @@ import re
 from datetime import date
 
 import pytest
-from mcp import Client
 from mcp_helpers import call, err_payload
 from test_financials_10y import _cf
 
@@ -14,7 +13,6 @@ from value_machine import pipeline
 from value_machine.mcp import serialize
 from value_machine.mcp import tools_numbers as tn
 from value_machine.mcp.serialize import MAX_RESPONSE_CHARS, fit
-from value_machine.mcp.server import build_server
 from value_machine.mcp.tools_numbers import CONCISE_FIELDS, DISCLAIMER, mos
 from value_machine.providers.fred import service as fred
 from value_machine.providers.sec_edgar import instance, parsers, service
@@ -1144,11 +1142,8 @@ async def test_financials_52_53_week_issuer_has_no_gap(issuer, fmt):
 
 
 async def test_financials_docstring_describes_the_new_fields(googl_offline):
-    from mcp import Client
-
-    from value_machine.mcp.server import build_server
-    async with Client(build_server()) as c:
-        doc = next(t.description for t in (await c.list_tools()).tools if t.name == "vm_financials")
+    from mcp_helpers import full_spec
+    doc = await full_spec("vm_financials")
     for word in ("notes_payable_checked", "the usual revenue tags", "transition period", "incomplete_quarters", "total_minus_restricted", "proven_total", "goods_net_proven",
                  "unclassified_securities", "history_gaps", "fiscal_year_gap", "revenue_method"):
         assert word in doc, word
@@ -1205,12 +1200,9 @@ async def test_valuation_graham_block_has_net_cash_without_finance_leases(issuer
 # ------------------------------------------------------------------ ecart de page de garde (0.1.20, S28)
 
 async def test_valuation_docstring_names_the_cover_gap_warning(googl_offline):
-    from mcp import Client
-
-    from value_machine.mcp.server import build_server
-    async with Client(build_server()) as c:
-        doc = next(t.description for t in (await c.list_tools()).tools if t.name == "vm_valuation")
-    assert "cover_shares_gap" in doc and len(doc) <= 16_384
+    from mcp_helpers import full_spec
+    doc = await full_spec("vm_valuation")
+    assert "cover_shares_gap" in doc
     assert doc.index("split_unchecked") < doc.index("cover_shares_gap") < doc.index("capex_surge")
 
 
@@ -1269,8 +1261,8 @@ async def test_every_valuation_field_is_named_in_the_tool_description(googl_offl
     for n in ("ALPACA_API_KEY", "ALPACA_SECRET_KEY"):
         monkeypatch.delenv(n, raising=False)
     s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30"})).structured_content
-    async with Client(build_server()) as client:
-        desc = next(t.description for t in (await client.list_tools()).tools if t.name == "vm_valuation")
+    from mcp_helpers import full_spec
+    desc = await full_spec("vm_valuation")
     keys = set(s)
     for block in ("epv_detail", "oe0_detail", "epv_latest_10q_balance"):
         keys |= set(s[block] or {})

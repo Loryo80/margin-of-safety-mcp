@@ -111,17 +111,9 @@ async def test_descriptions_fit_the_client_limit():
 
 
 @pytest.mark.asyncio
-async def test_vm_financials_description_keeps_room():
-    """Marge sous la limite du client (16 384) : la description est la specification (0.1.19 : 15 200 avant, 15 900 apres ses ajouts)."""
-    async with Client(build_server()) as c:
-        tool = next(t for t in (await c.list_tools()).tools if t.name == "vm_financials")
-    assert len(tool.description) <= 16_200, len(tool.description)           # 0.1.23 : bloc financial, avertissements de famille
-
-
-@pytest.mark.asyncio
 async def test_descriptions_name_the_0121_additions():
-    async with Client(build_server()) as c:
-        tools = {t.name: t.description for t in (await c.list_tools()).tools}
+    from mcp_helpers import full_spec
+    tools = {name: await full_spec(name) for name in ("vm_financials", "vm_valuation")}
     for word in ("debt_note", "current_debt_disagrees", "current_debt_conflict", "current_debt_may_include_leases", "sector_unknown",
                  "current_debt_unproven", "finance_lease_location_unclear", "debt_leases_inside"):
         assert word in tools["vm_financials"], word
@@ -131,8 +123,8 @@ async def test_descriptions_name_the_0121_additions():
 
 @pytest.mark.asyncio
 async def test_descriptions_name_the_0123_additions():
-    async with Client(build_server()) as c:
-        tools = {t.name: t.description for t in (await c.list_tools()).tools}
+    from mcp_helpers import full_spec
+    tools = {name: await full_spec(name) for name in ("vm_financials", "vm_valuation")}
     for word in ("financial_bank", "financial_other", "family_not_validated"):
         assert word in tools["vm_financials"], word
     for word in ("financial_bank", "price_to_tbv", "price_to_ffo", "price_to_nav"):
@@ -141,8 +133,8 @@ async def test_descriptions_name_the_0123_additions():
 
 @pytest.mark.asyncio
 async def test_descriptions_name_the_0122_additions():
-    async with Client(build_server()) as c:
-        tools = {t.name: t.description for t in (await c.list_tools()).tools}
+    from mcp_helpers import full_spec
+    tools = {name: await full_spec(name) for name in ("vm_financials", "vm_valuation")}
     for word in ("non_operating_gap", "ttm_check"):
         assert word in tools["vm_financials"], word
     for word in ("cover_shares_basis", "sum_of_classes", "ttm_check", "ttm_differs_from_fiscal_year", "BRK-B"):
@@ -155,6 +147,6 @@ async def test_descriptions_name_the_0122_additions():
 @pytest.mark.asyncio
 async def test_valuation_description_says_what_a_non_confirming_sum_changes():
     """Revue finale 0.1.22 : une somme qui ne confirme pas leve quand meme le refus stale_shares de la 0.1.20 ; un document illisible le garde."""
-    async with Client(build_server()) as c:
-        doc = next(t.description for t in (await c.list_tools()).tools if t.name == "vm_valuation")
+    from mcp_helpers import full_spec
+    doc = await full_spec("vm_valuation")
     assert "0.1.20 refused it" in doc and "over 20 s" in doc and "Up-C" in doc

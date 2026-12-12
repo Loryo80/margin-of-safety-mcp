@@ -18,6 +18,7 @@ from mcp.server import MCPServer
 from value_machine import __version__, credentials
 from value_machine.mcp import cachedir
 from value_machine.mcp.errors import mask, tool_errors
+from value_machine.mcp.guide import register_guide
 from value_machine.mcp.params import read_only
 from value_machine.mcp.prompts import register_prompts
 from value_machine.mcp.serialize import compact_json
@@ -37,7 +38,9 @@ INSTRUCTIONS = (
     "Read-only research data on US-listed companies (SEC filings, FRED macro series, prices): "
     "it computes and quotes, makes no recommendation, rating or class, and the user judges; "
     "for a full company review, start from the buffett_review prompt and follow its order "
-    "(numbers, then sources, then quoted text)."
+    "(numbers, then sources, then quoted text). "
+    "Before interpreting a field, a null reason or a warning of vm_financials or vm_valuation, "
+    "call vm_guide (without a topic it lists them; read topic start once)."
 )
 NOT_CONFIGURED = "not_configured"
 ALPACA_PROBE_SYMBOL = "SPY"
@@ -108,6 +111,7 @@ def build_server() -> MCPServer:
     """Serveur complet. Chaque famille d'outils s'enregistre ici, et seulement ici."""
     server = MCPServer(SERVER_NAME, instructions=INSTRUCTIONS, version=__version__)
     register_core(server)
+    register_guide(server)
     # Familles d'outils (taches suivantes) : une ligne register_<famille>(server) chacune.
     register_numbers(server)
     register_sources(server)

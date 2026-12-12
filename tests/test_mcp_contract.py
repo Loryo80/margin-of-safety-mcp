@@ -24,7 +24,7 @@ from value_machine.providers.sec_edgar import report_text, sections, service
 
 EXPECTED_TOOLS = {"vm_company", "vm_financials", "vm_valuation", "vm_filings", "vm_insiders",
                   "vm_holdings_13f", "vm_passages", "vm_check_quote", "vm_macro", "vm_selftest",
-                  "vm_version"}
+                  "vm_version", "vm_guide"}
 
 FAKE_SECRETS = {
     "SEC_USER_AGENT": "Leakcheck Research ua-SECRET-4711@example.invalid",
@@ -61,7 +61,7 @@ async def test_every_tool_says_it_is_read_only_and_has_a_title():
         hints = t.annotations
         assert hints is not None and hints.read_only_hint is True and hints.destructive_hint is False, t.name
         assert hints.idempotent_hint is True, t.name
-        assert hints.open_world_hint is (t.name != "vm_version"), t.name
+        assert hints.open_world_hint is (t.name not in ("vm_version", "vm_guide")), t.name
     titles = [t.title for t in tools]
     assert all(titles) and len(set(titles)) == len(tools)
 
@@ -148,6 +148,7 @@ def services_offline(monkeypatch, googl_offline):
 
 TOOL_CALLS: dict[str, dict] = {
     "vm_version": {},
+    "vm_guide": {},
     "vm_company": {"ticker": "GOOGL"},
     "vm_financials": {"ticker": "GOOGL", "as_of": "2025-06-30", "years": 5},
     "vm_valuation": {"ticker": "GOOGL", "as_of": "2025-06-30"},
@@ -248,7 +249,8 @@ async def test_vm_macro_description_states_span_fields():
 
 
 async def test_vm_valuation_description_states_up_to_10_years_and_warning_scope():
-    d = (await _descriptions())["vm_valuation"]
+    from mcp_helpers import full_spec
+    d = await full_spec("vm_valuation")
     assert "over up to 10 fiscal years ending that year" in d
     assert "only when you gave market_cap or price" in d and "never for Alpaca prices" in d
     assert "on the last 10-K's share basis" in d

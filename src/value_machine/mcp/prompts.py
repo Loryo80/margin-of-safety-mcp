@@ -19,6 +19,8 @@ SOURCE_GRID = Path(__file__).resolve().parents[3] / "reference" / "buffett_grid.
 BUFFETT_REVIEW = """\
 Review {ticker} with the margin-of-safety tools, in this order:
 
+0. vm_guide: read topic "start" once, then the topic of any field, null reason or warning you
+   are about to interpret.
 1. vm_company: identity of the issuer and its most recent 10-K. If there is no 10-K (for
    example a foreign issuer filing 20-F), stop and say so.
 2. vm_financials: 10 fiscal years of figures (the default, the audited depth), Buffett

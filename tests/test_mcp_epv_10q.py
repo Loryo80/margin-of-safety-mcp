@@ -112,15 +112,12 @@ def test_epv_10q_without_10q_and_for_financials():
 
 
 async def test_valuation_description_explains_the_new_blocks_and_the_margin():
-    from mcp import Client
-
-    from value_machine.mcp.server import build_server
-    async with Client(build_server()) as c:
-        doc = " ".join(next(t.description for t in (await c.list_tools()).tools if t.name == "vm_valuation").split())
+    from mcp_helpers import full_spec
+    doc = await full_spec("vm_valuation")
     for word in ("epv_detail", "oe0_detail", "epv_latest_10q_balance", "cash_method_not_rereadable", "not_in_10q",
                  "debt_10q_not_comparable", "debt_10q_unavailable", "cash_unavailable"):
         assert word in doc, word
-    assert "-6.66" in doc and len(doc) <= 16_384
+    assert "-6.66" in doc
 
 
 # ------------------------------------------------------------------ S34 : preuves du 10-K appliquees au 10-Q

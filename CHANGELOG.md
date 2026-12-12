@@ -5,6 +5,24 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.25] - 2026-12-12
+
+**Makes the valuation readable and dated. No existing value changes** (replay of the 0.1.24 reference on 30 issuers: 0 gaps,
+fields added only). Rules frozen in REGISTER S33 before the code.
+
+### Added
+- `vm_valuation`: `epv_detail` (median EBIT margin, median tax rate, revenue, NOPAT, discount rate) and `oe0_detail` (CapEx counted
+  as maintenance, CapEx left out, free cash flow after SBC of the SAME fiscal year).
+- `vm_valuation`: `epv_latest_10q_balance`: EPV equity with the cash and debt of the latest 10-Q. Example on 2026-12-12: Amazon
+  356.6 billion on the 10-K balance sheet, 234.1 billion on the 10-Q of 2026-09-30.
+- The description now says how to read `margin_of_safety` (-6.66: market cap is 7.66 times EPV equity).
+
+### Known limits
+- The first rule missed its coverage target (REGISTER S33.7: 4 of 10 issuers). The 10-K proofs are now also run on the 10-Q (S34),
+  measured on 10 new issuers: 6 cash values rendered (needed 6), the 6 exact to the dollar against the printed balance sheet.
+  On the 30-issuer reference, 16 give a cash value and 8 an equity value; the others are `null` with a reason.
+- The NOPAT stays annual; debt issued after the 10-Q is not seen.
+
 ## [0.1.24] - 2026-12-12
 
 **Fixes eleven frictions found by a stress test of the five largest US tech issuers on 0.1.23.** No valuation figure changes

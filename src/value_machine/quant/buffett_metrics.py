@@ -109,7 +109,16 @@ def fiscal_years_between(earlier: date, later: date) -> int:
     return round((later - earlier).days / 365.2425)
 
 
-def _maint_capex(rows: Sequence[f10.FinancialYear], r: f10.FinancialYear) -> Ratio:
+@dataclass(frozen=True)
+class MaintParts:
+    """CapEx de maintenance et ce qui le compose (REGISTER 0.1.25, S33.2)."""
+    value: float | None
+    reason: str | None = None
+    median_ratio: float | None = None
+    window_years: int = 0
+
+
+def maint_capex_parts(rows: Sequence[f10.FinancialYear], r: f10.FinancialYear) -> MaintParts:
     """CapEx de maintenance de l'exercice ``r`` : min(capex, mediane(capex/CA, fenetre) x CA).
     Fenetre et exercice melanges (CA corrige et CA douteux, REGISTER 0.1.13) : rien n'est calcule."""
     window = [
@@ -118,10 +127,16 @@ def _maint_capex(rows: Sequence[f10.FinancialYear], r: f10.FinancialYear) -> Rat
         and x["capex"] is not None and x["revenue"] not in (None, 0)
     ]
     if r["capex"] is None or r["revenue"] is None or not window:
-        return Ratio(None, "missing_input")
+        return MaintParts(None, "missing_input")
     if rv.is_mixed([*window, r]):
-        return Ratio(None, rv.MIXED_DEFINITIONS)
-    return Ratio(min(r["capex"], statistics.median(x["capex"] / x["revenue"] for x in window) * r["revenue"]))
+        return MaintParts(None, rv.MIXED_DEFINITIONS)
+    median = statistics.median(x["capex"] / x["revenue"] for x in window)
+    return MaintParts(min(r["capex"], median * r["revenue"]), None, median, len(window))
+
+
+def _maint_capex(rows: Sequence[f10.FinancialYear], r: f10.FinancialYear) -> Ratio:
+    p = maint_capex_parts(rows, r)
+    return Ratio(p.value, p.reason)
 
 
 def maint_capex_year(rows: Sequence[f10.FinancialYear], r: f10.FinancialYear) -> Ratio:

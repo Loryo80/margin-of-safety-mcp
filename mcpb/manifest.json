@@ -2,7 +2,7 @@
   "manifest_version": "0.4",
   "name": "margin-of-safety-mcp",
   "display_name": "Margin of Safety",
-  "version": "0.1.24",
+  "version": "0.1.25",
   "description": "Verified fundamentals, valuation math and filing evidence for value investors. No buy/sell signals.",
   "long_description": "Read-only MCP server for value-investing research: SEC EDGAR fundamentals, FRED macro series and optional Alpaca prices, point in time, every number traceable to its source. The server calls no LLM, places no orders and writes nothing outside its cache. Research tool, not investment advice.",
   "author": {
@@ -65,7 +65,7 @@
     },
     {
       "name": "vm_valuation",
-      "description": "Point-in-time market cap, risk-free rate, earnings power value, owner earnings yield, reverse DCF."
+      "description": "Point-in-time market cap, risk-free rate, earnings power value and owner earnings with their components, the same value on the latest 10-Q balance sheet, reverse DCF."
     },
     {
       "name": "vm_filings",

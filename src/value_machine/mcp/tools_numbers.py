@@ -21,8 +21,9 @@ from value_machine.mcp.params import as_of_date as _as_of
 from value_machine.mcp.params import invalid as _invalid
 from value_machine.mcp.params import response_format as _response_format
 from value_machine.mcp.serialize import compact_json, fit, to_jsonable
-from value_machine.providers.sec_edgar import service
+from value_machine.providers.sec_edgar import calculation, instance, service
 from value_machine.providers.sec_edgar.errors import EdgarError
+from value_machine.quant import balance_structure as _bs
 from value_machine.quant import buffett_metrics as _bm
 from value_machine.quant import capital as _capital
 from value_machine.quant import financial_family as _ffam
@@ -211,6 +212,28 @@ def valuation_assumptions(rf: float | None) -> dict[str, Any]:
     return {"hurdle_rate": _valuation.HURDLE, "terminal_growth": _valuation.TERMINAL_GROWTH,
             "horizon_years": _valuation.HORIZON_YEARS, "epv_premium": _valuation.EPV_PREMIUM,
             "epv_discount_rate": None if rf is None else _valuation.wacc_epv(rf), "rf_floor": _valuation.RF_FLOOR}
+
+
+EPV_DETAIL_FIELDS = ("margin_median", "margin_years", "tax_rate_median", "revenue", "revenue_fiscal_year_end",
+                     "nopat", "discount_rate")
+
+
+def epv_detail_payload(rows: Any, rf: float | None, financial_reason: str | None) -> dict[str, Any]:
+    """S33.1 : composantes de ``epv.operations`` ; tout null avec la raison quand le NOPAT n'est pas calcule."""
+    reason = financial_reason or (None if rf is not None else "missing_dgs10")
+    parts = _valuation.nopat_parts(rows) if reason is None else None
+    if parts is None or parts.value is None:
+        return {**dict.fromkeys(EPV_DETAIL_FIELDS), "reason": reason or parts.reason}
+    values = (parts.margin_median, parts.margin_years, parts.tax_rate_median, parts.revenue,
+              parts.revenue_fiscal_year_end, parts.value, _valuation.wacc_epv(rf))
+    return {**{k: to_jsonable(x) for k, x in zip(EPV_DETAIL_FIELDS, values)}, "reason": None}
+
+
+def oe0_detail_payload(detail: _valuation.OEDetail, financial_reason: str | None) -> dict[str, Any]:
+    """S33.2 : composantes de ``oe0`` ; ``oe0 - fcf_after_sbc = growth_capex_excluded``."""
+    if financial_reason is not None:
+        detail = _valuation.OEDetail(reason=financial_reason)
+    return {f.name: to_jsonable(getattr(detail, f.name)) for f in dataclasses.fields(detail)}
 
 
 def valuation_inputs(rows: Any) -> dict[str, Any] | None:
@@ -523,6 +546,96 @@ def debt_10q_payload(cf: Any, latest_10q: Any, debt_10k: float | None,
             # l'ecart avec le 10-K peut en venir
             "assumed_zero": list(res.assumed_zero),
             "change_vs_10k": to_jsonable(change), "change_vs_10k_pct": to_jsonable(pct), "change_reason": change_reason}
+
+
+CASH_NOT_REREADABLE, NOT_IN_10Q = "cash_method_not_rereadable", "not_in_10q"
+
+
+def cash_10q(cf: Any, latest_10q: Any, last_row: Any) -> tuple[float | None, str | None, str | None]:
+    """S33.3 : ``(tresorerie, methode, raison)`` du dernier 10-Q, sous les balises du 10-K et dans le MEME depot.
+    Aucun repli, aucun zero."""
+    if last_row.securities_method == "tagged" and last_row.cash_method == "tagged":
+        method, fields = "tagged", ("cash", "short_term_securities")
+    elif last_row.securities_method == "cash_and_short_term":
+        method, fields = "cash_and_short_term", ("cash_and_short_term",)
+    else:
+        return None, None, CASH_NOT_REREADABLE
+    if any(f not in last_row.sources for f in fields):
+        return None, None, CASH_NOT_REREADABLE
+    view = _quarter_view(cf, latest_10q.accession)
+    values = []
+    for name in fields:
+        fact = _px.fact_in_filing(view, last_row.sources[name].tag, unit="USD", end=latest_10q.period_end,
+                                  accession=latest_10q.accession, kind="instant")
+        if fact is None:
+            return None, None, NOT_IN_10Q
+        values.append(fact.value)
+    return float(sum(values)), method, None
+
+
+# S34 : voies du 10-K prouvees ; la meme chaine est appliquee au depot du 10-Q
+PROOF_ROUTES = ("none_reported_instance", "balance_structure", "balance_structure_zero")
+SECURITIES_UNPROVEN, UNREADABLE = "securities_unproven_in_10q", "unreadable"
+
+
+async def cash_10q_route(cik: int, cf: Any, latest_10q: Any,
+                         last_row: Any) -> tuple[float | None, str | None, str | None]:
+    """S34 : ``cash_10q`` pour les voies lues ; sinon preuve d'absence des titres sur l'instance du 10-Q,
+    a defaut structure de calcul du 10-Q (la chaine du 10-K)."""
+    if not (last_row.cash_method == "tagged" and last_row.securities_method in PROOF_ROUTES and "cash" in last_row.sources):
+        return cash_10q(cf, latest_10q, last_row)
+    tag, end, accession = last_row.sources["cash"].tag, latest_10q.period_end, latest_10q.accession
+    fact = _px.fact_in_filing(_quarter_view(cf, accession), tag, unit="USD", end=end, accession=accession, kind="instant")
+    if fact is None:
+        return None, None, NOT_IN_10Q
+    try:
+        facts = await instance.fetch_instance(cik, accession)
+        # S34.2 : une instance qui ne porte pas cette tresorerie ne prouve aucune absence
+        covers = facts is not None and any(f.name == tag and f.value == fact.value and f.end == end and f.start is None
+                                           and f.unit == "USD" and not f.dims for f in facts)
+        if not covers:
+            return None, None, UNREADABLE
+        if _nz.no_securities_reported(facts, end, proven_tags=last_row.revenue_method is not None):
+            return fact.value, "none_reported_instance", None
+        roles = await calculation.fetch_calculation(cik, accession)
+    except EdgarError:                                      # champ annexe : jamais une panne de la valorisation
+        return None, None, UNREADABLE
+    if roles is None:
+        return None, None, UNREADABLE
+    out = _bs.current_securities(roles, facts, end, tag, fact.value)
+    if out.value is None:
+        return None, None, SECURITIES_UNPROVEN
+    return fact.value + out.value, out.method, None
+
+
+def epv_10q_payload(operations: float | None, cash: tuple[float | None, str | None, str | None],
+                    debt_10q: Mapping[str, Any] | None, market_cap: float | None, latest_10q: Any,
+                    financial_reason: str | None, debt_10k: float | None = 0.0) -> dict[str, Any] | None:
+    """S33.4 : EPV des fonds propres au bilan du dernier 10-Q (NOPAT annuel inchange) ; ``None`` sans 10-Q."""
+    if latest_10q is None or latest_10q.period_end is None:
+        return None
+    base = {"period_end": latest_10q.period_end.isoformat(), "accession": latest_10q.accession}
+    if financial_reason is not None:
+        return {**base, "excess_cash": None, "excess_cash_method": None, "excess_cash_reason": None, "debt": None,
+                "equity": None, "margin_of_safety": None, "reason": financial_reason}
+    value, method, cash_reason = cash
+    debt = None if debt_10q is None else debt_10q.get("value")
+    equity, margin, reason = None, None, None
+    if operations is None:
+        reason = "missing_epv"
+    elif value is None:
+        reason = "cash_unavailable"
+    elif debt is None:
+        reason = "debt_10q_unavailable"
+    elif debt_10q.get("change_reason") is not None or (                  # S34.5
+            debt_10k is None and "FinanceLeaseLiability" in debt_10q.get("assumed_zero", ())):
+        reason = "debt_10q_not_comparable"
+    else:
+        equity = operations + value - debt
+        margin, reason = mos(market_cap, equity)
+    return {**base, "excess_cash": to_jsonable(value), "excess_cash_method": method, "excess_cash_reason": cash_reason,
+            "debt": to_jsonable(debt), "equity": to_jsonable(equity), "margin_of_safety": to_jsonable(margin),
+            "reason": reason}
 
 
 def debt_age_payload(rows: Any, latest_10q: Any) -> tuple[dict[str, Any], list[str]]:
@@ -1065,7 +1178,9 @@ def register_numbers(server: MCPServer) -> None:
         cover check can be wrong: pass market_cap.
         market_cap_source names the path used ("alpaca", "user_market_cap", "user_price",
         "none") and stays "user_price" when the market cap is null with a reason.
-        Price-based figures without a market cap are null with a reason and a hint.
+        Price-based figures without a market cap are null with a reason and a hint (market_cap_hint).
+        dgs10 is the observed 10-year yield and its date; raw_close the unadjusted close of price_day used
+        in Alpaca mode (null otherwise).
         implied_price = market cap / diluted shares of the last 10-K, so it is on the last 10-K's
         share basis and differs from the quoted price after a split since that 10-K. Warning
         implied_price_below_listing_minimum only when you gave market_cap or price and
@@ -1084,7 +1199,26 @@ def register_numbers(server: MCPServer) -> None:
         Alpaca serves closed sessions only. inputs.debt_as_of is the fiscal year end of the debt read and
         inputs.debt_older_than_latest_10q tells whether a newer 10-Q exists (the debt is NOT re-read from it:
         bonds issued since are missing). debt_latest_10q rereads the debt in that 10-Q with the same definition (value,
-        method, reason, assumed_zero = components counted 0 because untagged in that 10-Q (a 10-Q often has no lease note), change_vs_10k, change_vs_10k_pct; both changes are null with change_reason finance_lease_not_in_10q when a finance lease is counted 0 in the 10-Q only); null without a 10-Q. It does not feed EPV or any other figure. No figure here changes.
+        method, reason, assumed_zero = components counted 0 because untagged in that 10-Q (a 10-Q often has no lease note), change_vs_10k, change_vs_10k_pct; both changes are null with change_reason finance_lease_not_in_10q when a finance lease is counted 0 in the 10-Q only); null without a 10-Q. It does not feed epv, margin_of_safety or graham, which stay on the last 10-K.
+        epv_latest_10q_balance: epv.operations (still the annual NOPAT) with the cash and debt of the last
+        10-Q instead: excess_cash (read in the same 10-Q under the same tags as in the 10-K, never a
+        fallback; when the 10-K securities were proven zero or read from the balance-sheet structure,
+        the same proof is run on the 10-Q filing, excess_cash_method says which; excess_cash_reason:
+        cash_method_not_rereadable, not_in_10q, securities_unproven_in_10q or unreadable),
+        debt = debt_latest_10q.value, equity = operations + excess_cash - debt,
+        margin_of_safety = 1 - market_cap / equity. reason: missing_epv, cash_unavailable,
+        debt_10q_unavailable or debt_10q_not_comparable (lease missing from the 10-Q); when equity is
+        known, reason is the margin_of_safety reason (missing_market_cap, non_positive_epv). null without
+        a 10-Q. Debt issued after the 10-Q is not seen.
+        margin_of_safety reading: 1 - market cap / EPV equity, so -6.66 means market cap is 7.66
+        times EPV equity; it is not a percentage to read as a -666 % loss. margin_of_safety_reason says why
+        it is null.
+        epv_detail: what epv.operations is built from (margin_median of EBIT/revenue over margin_years,
+        tax_rate_median, revenue of revenue_fiscal_year_end, nopat, discount_rate; nopat /
+        discount_rate = operations). oe0_detail: ocf, capex, sbc, maintenance_capex, the median
+        capex/revenue (capex_to_revenue_median over median_years), growth_capex_excluded = capex - maintenance_capex, and
+        fcf_after_sbc = ocf - capex - sbc of the SAME fiscal year, so oe0 - fcf_after_sbc =
+        growth_capex_excluded. Each is all null, with that reason, when epv.operations or oe0 is null.
         warnings, in this order: "sector_unknown" when the SIC code cannot be read; "financial_sector_out_of_model" or a family warning
         (financial_bank ... financial_other, with a financial block of price ratios: price_to_tbv, price_to_ffo, price_to_nav) for SIC 6000-6799 (epv is then
         null with that reason, since operating income of banks and insurers includes interest,
@@ -1147,21 +1281,32 @@ def register_numbers(server: MCPServer) -> None:
         price_lag, lag_warnings = price_lag_payload(r.t, r.price_day, r.market_cap_source)
         debt_age, debt_warnings = debt_age_payload(r.company.rows, r.company.latest_10q)
         debt_10q = None
+        cash = (None, None, "unreadable")
         if r.company.latest_10q is not None and r.company.latest_10q.period_end is not None:
+            facts = None
             try:
-                debt_10q = debt_10q_payload(await pipeline.company_facts(r.company.cik_padded), r.company.latest_10q,
+                facts = await pipeline.company_facts(r.company.cik_padded)
+                debt_10q = debt_10q_payload(facts, r.company.latest_10q,
                                             last_row["debt"], getattr(last_row.debt, "assumed_zero", ()))
             except (_px.XbrlError, EdgarError):         # champ annexe : jamais une panne de toute la valorisation
                 debt_10q = {"period_end": r.company.latest_10q.period_end.isoformat(),
                             "accession": r.company.latest_10q.accession, "value": None, "method": None,
                             "reason": "unreadable", "assumed_zero": [], "change_vs_10k": None, "change_vs_10k_pct": None,
                             "change_reason": None}
+            if facts is not None:                       # lecture a part : son echec ne touche pas debt_latest_10q
+                try:
+                    cash = await cash_10q_route(int(r.company.cik_padded), facts, r.company.latest_10q, last_row)
+                except _px.XbrlError:
+                    cash = (None, None, "unreadable")
         warnings = [*sector, *r.warnings, *capex_warnings(r.company.flags), *ttm_warnings(ttm_check),
                     *listing_warnings(price_implied, exchanges, r.market_cap_source),
                     *mixed_revenue_warnings(r.company), *oe0_warnings(oe0_val, fcf_after),
                     *lag_warnings, *debt_warnings]
         epv = financial_epv() if financial else to_jsonable(r.epv)
         margin, margin_reason = mos(r.market_cap, epv.get("equity") if isinstance(epv, dict) else None)
+        epv_10q = epv_10q_payload(getattr(r.epv, "operations", None) if not financial else None, cash, debt_10q,
+                                  r.market_cap, r.company.latest_10q, FINANCIAL_WARNING if financial else None,
+                                  debt_10k=last_row["debt"])
         oe0 = to_jsonable(r.oe0)
         if financial and oe0.get("value") is None:
             oe0 = {**oe0, "reason": FINANCIAL_WARNING}     # 0.1.12 : meme raison que l'EPV
@@ -1182,10 +1327,13 @@ def register_numbers(server: MCPServer) -> None:
             "rf_floor_applied": _rf_floor_applied(r.dgs10),
             "dgs10": ({"value": to_jsonable(r.dgs10[0]), "date": to_jsonable(r.dgs10[1])}
                       if r.dgs10 else None),
-            "epv": epv, "oe0": oe0,
+            "epv": epv, "epv_detail": epv_detail_payload(r.company.rows, r.rf, FINANCIAL_WARNING if financial else None),
+            "oe0": oe0,
+            "oe0_detail": oe0_detail_payload(_valuation.owner_earnings_detail(r.company.rows, r.company.history),
+                                             FINANCIAL_WARNING if financial and r.oe0.value is None else None),
             "assumptions": valuation_assumptions(r.rf),
             "inputs": ({**valuation_inputs(r.company.rows), **debt_age} if r.company.rows else None),
-            "debt_latest_10q": debt_10q, "ttm_check": ttm_check, "oe0_vs_fcf_after_sbc": oe0_vs_fcf_payload(oe0_val, fcf_after),
+            "debt_latest_10q": debt_10q, "epv_latest_10q_balance": epv_10q, "ttm_check": ttm_check, "oe0_vs_fcf_after_sbc": oe0_vs_fcf_payload(oe0_val, fcf_after),
             "history_note": r.company.history_note,
             "latest_10q": to_jsonable(r.company.latest_10q),
             "latest_10q_reason": r.company.latest_10q_reason,

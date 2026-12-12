@@ -12,6 +12,7 @@ Setup used (`claude mcp add ...` or `.mcp.json`): ____________
 
 | Done | Check | Date | Result |
 |---|---|---|---|
+| [ ] | `vm_valuation` AMZN, META, MSFT, AAPL (0.1.25) | AMZN: `epv_latest_10q_balance` filled; META: reason `debt_10q_not_comparable`; MSFT: `oe0_detail.growth_capex_excluded`; AAPL: block `null` (no 10-Q after the 10-K) | | |
 | [ ] | `claude mcp list` shows `margin-of-safety` as connected | | |
 | [ ] | `vm_selftest`: SEC ok, FRED ok, Alpaca ok or "not configured" | | |
 | [ ] | `vm_financials` for GOOGL: 10 fiscal years, no error | | |

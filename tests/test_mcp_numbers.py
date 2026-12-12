@@ -2,9 +2,11 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import date
 
 import pytest
+from mcp import Client
 from mcp_helpers import call, err_payload
 from test_financials_10y import _cf
 
@@ -12,6 +14,7 @@ from value_machine import pipeline
 from value_machine.mcp import serialize
 from value_machine.mcp import tools_numbers as tn
 from value_machine.mcp.serialize import MAX_RESPONSE_CHARS, fit
+from value_machine.mcp.server import build_server
 from value_machine.mcp.tools_numbers import CONCISE_FIELDS, DISCLAIMER, mos
 from value_machine.providers.fred import service as fred
 from value_machine.providers.sec_edgar import instance, parsers, service
@@ -261,6 +264,8 @@ async def test_valuation_without_price_keys(googl_offline, dgs10, monkeypatch):
     assert s["t"] == "2025-06-30" and s["dgs10"] == {"value": 4.0, "date": "2025-06-27"}
     assert s["rf"] == pytest.approx(0.04) and s["disclaimer"] == DISCLAIMER
     assert {"price_day", "raw_close", "shares", "oe0"} <= set(s)
+    d = s["epv_detail"]
+    assert d["reason"] is None and d["nopat"] / d["discount_rate"] == pytest.approx(s["epv"]["operations"])
     json.dumps(s, allow_nan=False)
 
 
@@ -1233,3 +1238,41 @@ async def test_valuation_payload_carries_the_cover_gap_warning(googl_offline, dg
     out = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30"})).structured_content
     assert "cover_shares_gap" in out["warnings"] and out["market_cap"] is not None
     assert out["cover_shares"] == pytest.approx(s * 1.173)
+
+
+async def test_valuation_10q_balance_block_and_unreadable_cash(googl_offline, dgs10, monkeypatch):
+    """S33.3 et S33.4 : bloc au bilan du 10-Q ; un champ annexe illisible ne change aucun champ existant."""
+    from value_machine.mcp import tools_numbers as tn
+    from value_machine.providers.sec_edgar import history
+    q = {"accession": "0001652044-25-000043", "form": "10-Q", "filing_date": "2025-04-25", "report_date": "2025-03-31"}
+
+    async def hist(cik, since):
+        return history.FilingHistory(cik, since, (q,), True, ("p-001.json",))
+    monkeypatch.setattr(history, "filing_history", hist)
+    args = {"ticker": "GOOGL", "as_of": "2025-06-30", "market_cap": 2.0e12}
+    before = (await call("vm_valuation", args)).structured_content
+    block = before["epv_latest_10q_balance"]
+    assert block["excess_cash"] == 23264000000 + 72064000000 and block["excess_cash_method"] == "tagged"
+    assert block["debt"] == before["debt_latest_10q"]["value"]
+    assert block["equity"] == pytest.approx(before["epv"]["operations"] + block["excess_cash"] - block["debt"])
+
+    def broken(*a, **k):
+        raise tn._px.XbrlError("boom")
+    monkeypatch.setattr(tn, "cash_10q", broken)
+    after = (await call("vm_valuation", args)).structured_content
+    assert after["debt_latest_10q"] == before["debt_latest_10q"]
+    block = after["epv_latest_10q_balance"]
+    assert block["excess_cash_reason"] == "unreadable" and block["equity"] is None
+
+
+async def test_every_valuation_field_is_named_in_the_tool_description(googl_offline, dgs10, monkeypatch):
+    for n in ("ALPACA_API_KEY", "ALPACA_SECRET_KEY"):
+        monkeypatch.delenv(n, raising=False)
+    s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30"})).structured_content
+    async with Client(build_server()) as client:
+        desc = next(t.description for t in (await client.list_tools()).tools if t.name == "vm_valuation")
+    keys = set(s)
+    for block in ("epv_detail", "oe0_detail", "epv_latest_10q_balance"):
+        keys |= set(s[block] or {})
+    obvious = {"ticker", "name", "cik", "disclaimer"}
+    assert sorted(k for k in keys - obvious if not re.search(rf"\b{k}\b", desc)) == []

@@ -16,6 +16,7 @@ from __future__ import annotations
 import statistics
 from collections.abc import Sequence
 from dataclasses import dataclass
+from datetime import date
 
 from value_machine.quant import buffett_metrics as bm
 from value_machine.quant import financials_10y as f10
@@ -52,21 +53,39 @@ def wacc_epv(rf: float) -> float:
 
 # ------------------------------------------------------------------ EPV
 
-def nopat_normalized(rows: Sequence[f10.FinancialYear]) -> Value:
+@dataclass(frozen=True)
+class NopatParts:
+    """NOPAT normalise et ce qui le compose (REGISTER 0.1.25, S33.1)."""
+    value: float | None
+    reason: str | None = None
+    margin_median: float | None = None
+    margin_years: int = 0
+    tax_rate_median: float | None = None
+    revenue: float | None = None
+    revenue_fiscal_year_end: date | None = None
+
+
+def nopat_parts(rows: Sequence[f10.FinancialYear]) -> NopatParts:
     ordered = sorted(rows, key=lambda r: r.fiscal_year_end)
     if not ordered:
-        return Value(None, "no_rows")
+        return NopatParts(None, "no_rows")
     used = [r for r in ordered if r["ebit"] is not None and r["revenue"] is not None and r["revenue"] > 0]
     margins = [r["ebit"] / r["revenue"] for r in used]
     if len(margins) < MIN_MARGIN_YEARS:
-        return Value(None, "too_few_margin_years")
+        return NopatParts(None, "too_few_margin_years")
     taxes = [r["tax_rate_normalized"] for r in ordered if r["tax_rate_normalized"] is not None]
     revenue = ordered[-1]["revenue"]
     if revenue is None or revenue <= 0 or not taxes:
-        return Value(None, "missing_input")
+        return NopatParts(None, "missing_input")
     if rv.is_mixed([*used, ordered[-1]]):      # marge mediane d'une definition x CA d'une autre : jamais
-        return Value(None, rv.MIXED_DEFINITIONS)
-    return Value(statistics.median(margins) * revenue * (1 - statistics.median(taxes)))
+        return NopatParts(None, rv.MIXED_DEFINITIONS)
+    margin, tax = statistics.median(margins), statistics.median(taxes)
+    return NopatParts(margin * revenue * (1 - tax), None, margin, len(margins), tax, revenue, ordered[-1].fiscal_year_end)
+
+
+def nopat_normalized(rows: Sequence[f10.FinancialYear]) -> Value:
+    p = nopat_parts(rows)
+    return Value(p.value, p.reason)
 
 
 @dataclass(frozen=True)
@@ -100,6 +119,33 @@ def owner_earnings_base(rows: Sequence[f10.FinancialYear],
         return Value(None, "no_rows")
     oe = bm.owner_earnings_year([*history, *ordered], ordered[-1])
     return Value(oe.value, oe.reason)
+
+
+@dataclass(frozen=True)
+class OEDetail:
+    """Composantes de OE_0 sur le MEME exercice (REGISTER 0.1.25, S33.2) ; tout None si OE_0 l'est."""
+    fiscal_year_end: date | None = None
+    ocf: float | None = None
+    capex: float | None = None
+    sbc: float | None = None
+    maintenance_capex: float | None = None
+    capex_to_revenue_median: float | None = None
+    median_years: int | None = None
+    growth_capex_excluded: float | None = None
+    fcf_after_sbc: float | None = None
+    reason: str | None = None
+
+
+def owner_earnings_detail(rows: Sequence[f10.FinancialYear],
+                          history: Sequence[f10.FinancialYear] = ()) -> OEDetail:
+    base = owner_earnings_base(rows, history)
+    if base.value is None:
+        return OEDetail(reason=base.reason)
+    ordered = sorted(rows, key=lambda r: r.fiscal_year_end)
+    last = ordered[-1]
+    parts = bm.maint_capex_parts([*history, *ordered], last)
+    return OEDetail(last.fiscal_year_end, last["ocf"], last["capex"], last["sbc"], parts.value, parts.median_ratio,
+                    parts.window_years, last["capex"] - parts.value, bm.fcf_ex_sbc_conservative(last))
 
 
 @dataclass(frozen=True)

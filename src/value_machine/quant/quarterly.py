@@ -381,31 +381,46 @@ def quarters(cf: px.CompanyFacts, *, fiscal_years: Sequence[tuple[date, date]],
 # ------------------------------------------------------------------ signaux (REGISTER 0.1.22, S30.4 et S30.5)
 NON_OPERATING_GAP = "non_operating_gap"
 TTM_DIFFERS = "ttm_differs_from_fiscal_year"
-TTM_DIFFERS_RATIO = 0.25          # S30.5, choisi avant toute mesure : ecart >= 25 % de |ocf| de l'exercice
+TTM_DIFFERS_RATIO = 0.25          # S32.1 (0.1.24) : ecart >= 25 % du plus grand des deux |fcf| (S30.5 : 25 % de |ocf|)
+NON_OPERATING_RATIO = 1.25        # S32.2 (0.1.24) : resultat net > 1,25 x resultat operationnel (S30.4 : aucun seuil)
+
+
+def non_operating_ratio(net_income: float | None, operating_income: float | None) -> float | None:
+    """S32.2 : resultat net / resultat operationnel ; ``None`` si un terme est inconnu ou si l'operationnel est <= 0."""
+    if net_income is None or operating_income is None or operating_income <= 0:
+        return None
+    return net_income / operating_income
 
 
 def non_operating_gap(net_income: float | None, operating_income: float | None) -> bool | None:
-    """S30.4 : resultat operationnel > 0 et resultat net au-dessus. Aucun seuil libre ; une perte ne declenche rien.
-    ``None`` si un terme est inconnu. Signal "regarder" : un gain d'impot exceptionnel ou une activite cedee le declenche aussi."""
+    """S32.2 : resultat operationnel > 0 et resultat net > ``NON_OPERATING_RATIO`` x l'operationnel. Une perte ne declenche
+    rien ; ``None`` si un terme est inconnu. Signal "regarder" : un gain d'impot exceptionnel ou une activite cedee le declenche aussi."""
     if net_income is None or operating_income is None:
         return None
-    return operating_income > 0 and net_income > operating_income
+    return operating_income > 0 and net_income > NON_OPERATING_RATIO * operating_income
 
 
-def ttm_differs(fcf_ttm: float | None, fcf_year: float | None, ocf_year: float | None) -> bool | None:
-    """S30.5 : flux libre des 12 derniers mois contre ``ocf - capex`` du dernier exercice : signes opposes, ou ecart
-    >= ``TTM_DIFFERS_RATIO`` x |ocf| de l'exercice. ``None`` si un terme manque ou si ``ocf`` de l'exercice est nul."""
-    if fcf_ttm is None or fcf_year is None or ocf_year is None or ocf_year == 0:
+def ttm_differs(fcf_ttm: float | None, fcf_year: float | None) -> bool | None:
+    """S32.1 : flux libre des 12 derniers mois contre ``ocf - capex`` du dernier exercice : signes opposes, ou ecart
+    >= ``TTM_DIFFERS_RATIO`` x le plus grand des deux |fcf|. ``None`` si un terme manque ; deux flux nuls : faux."""
+    if fcf_ttm is None or fcf_year is None:
         return None
     if fcf_ttm * fcf_year < 0:
         return True
-    return abs(fcf_ttm - fcf_year) >= TTM_DIFFERS_RATIO * abs(ocf_year)
+    biggest = max(abs(fcf_ttm), abs(fcf_year))
+    return biggest > 0 and abs(fcf_ttm - fcf_year) >= TTM_DIFFERS_RATIO * biggest
 
 
 def quarter_gap(values: Mapping[str, QValue]) -> bool | None:
     """``non_operating_gap`` d'un trimestre ou du TTM, depuis ses valeurs ``net_income`` et ``operating_income``."""
     ni, oi = values.get("net_income"), values.get("operating_income")
     return non_operating_gap(ni.value if ni is not None else None, oi.value if oi is not None else None)
+
+
+def quarter_ratio(values: Mapping[str, QValue]) -> float | None:
+    """``non_operating_ratio`` d'un trimestre ou du TTM (S32.2)."""
+    ni, oi = values.get("net_income"), values.get("operating_income")
+    return non_operating_ratio(ni.value if ni is not None else None, oi.value if oi is not None else None)
 
 
 def gap_warnings(quarters_gap: Sequence[bool | None], ttm_gap: bool | None) -> tuple[str, ...]:

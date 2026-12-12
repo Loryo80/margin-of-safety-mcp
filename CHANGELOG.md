@@ -5,6 +5,35 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.24] - 2026-12-12
+
+**Fixes eleven frictions found by a stress test of the five largest US tech issuers on 0.1.23.** No valuation figure changes
+(EPV, owner earnings, margin of safety, scores already computed): the changes are signals, new fields and fields that were null.
+Rules are frozen in REGISTER S32 before the code; two thresholds (ttm_check, non_operating_gap) were chosen after seeing META and MSFT
+and are not validated on a fresh sample.
+
+### Added
+- `vm_valuation`: `debt_latest_10q` (the debt reread in the latest 10-Q with the same definition: `value`, `method`, `reason`, `assumed_zero`,
+  `change_vs_10k`, `change_vs_10k_pct`, `change_reason`); the change is null when a finance lease is counted 0 only in the 10-Q. It feeds no figure.
+  `inputs.debt_as_of` and `inputs.debt_older_than_latest_10q`.
+- `vm_valuation`: `ttm_check.sbc_ttm`, `sbc_ttm_method` (`ttm` or `sum_of_4_quarters_mixed_tags`), `fcf_after_sbc_ttm`; `oe0_vs_fcf_after_sbc`; warning
+  `oe0_above_fcf_after_sbc` (owner earnings above 1.5 times the free cash flow after SBC, or that flow not positive).
+- `vm_valuation`: `price_lag_days` and warning `price_not_latest_session` (Alpaca serves closed sessions only; market holidays are not modelled).
+- `vm_financials`: `quarterly.*.non_operating_ratio`; `interest_expense` and `interest_expense_reason` on every concise row; `ppe_method` on detailed rows.
+- `vm_insiders`: parameter `max_filings` (1 to 120, default 40); the description now carries the full list of exclusions.
+
+### Changed
+- `ttm_check.differs`: signs opposite, or the gap is 25% or more of the larger of the two free cash flows (it was 25% of the year's operating cash flow); META is now flagged.
+- `non_operating_gap`: net income above 1.25 times operating income (it fired as soon as net income was above, e.g. MSFT at 0.5%).
+- Beneish: net property and equipment also read from the tag that includes finance-lease right-of-use assets, labelled by `ppe_method`; two years with different
+  definitions are never compared (`mixed_methods`). META's M-score is computable for five years. AMZN stays unknown (no SG&A line published).
+- `capital_return` reasons name the missing field: `dividends_not_reported`, `buybacks_not_reported` (never a zero).
+- `vm_insiders` `summary.basis` is a short sentence on each call.
+
+### Known limits
+- Debt issued after the latest 10-Q (8-K only) is invisible. `price_not_latest_session` can fire after a market holiday. Form 4 coverage over 24 months is partial for very active
+  filers (META: about 9.5 months with 120 filings; `covered_since` and `complete` say so).
+
 ## [0.1.23] - 2026-12-12
 
 **Banks, insurers, REITs and BDCs get their own accounting figures instead of one blanket "out of model" warning.** Nothing is

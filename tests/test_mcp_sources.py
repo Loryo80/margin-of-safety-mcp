@@ -77,14 +77,14 @@ async def test_insiders_passes_arguments_and_returns_service_payload(monkeypatch
                                    "response_format": "detailed"})
     assert not r.is_error and r.structured_content == _INSIDERS
     assert seen == [(("GOOGL",), {"months": 6, "open_market_only": True,
-                                  "response_format": "detailed", "page": 1})]
+                                  "response_format": "detailed", "page": 1, "max_filings": 40})]
 
 
 async def test_insiders_defaults(monkeypatch):
     seen = _recorder(monkeypatch, service, "insider_transactions", _INSIDERS)
     await call("vm_insiders", {"ticker": "GOOGL"})
     assert seen == [(("GOOGL",), {"months": 12, "open_market_only": False,
-                                  "response_format": "concise", "page": 1})]
+                                  "response_format": "concise", "page": 1, "max_filings": 40})]
 
 
 async def test_insiders_exposes_covered_since_and_no_max_filings(monkeypatch):

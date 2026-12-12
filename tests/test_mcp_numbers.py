@@ -135,7 +135,7 @@ async def test_financials_concise_is_small(googl_offline):
                                                       "revenue_method", "excess_cash_reason", "revenue_doubtful", "securities_method", "securities_note", "shares_method", "diluted_shares_latest_basis_reason", "capex_method", "capex_note", "capex_reason", "debt_reason",
                                                       "total_assets_reason", "retained_earnings_reason",
                                                       "gross_profit_reason", "ebit_reason", "nopat_reason", "net_income_reason",
-                                                      "ocf_reason", "sbc_reason", "equity_reason", *CONCISE_FIELDS}
+                                                      "ocf_reason", "sbc_reason", "equity_reason", "interest_expense_reason", *CONCISE_FIELDS}
     assert set(s["rows"][0]) >= {"fiscal_year_end", "original_filing_date", "revenue"}
     assert {"ticker", "name", "cik", "buffett", "flags", "source"} <= set(s)
     assert s["cik"] == 1652044
@@ -205,7 +205,7 @@ async def test_financials_full_window_has_no_years_note(googl_offline, fmt):
 
 def test_concise_fields_are_used_by_metrics():
     # 0.1.8 : + total_assets, retained_earnings, gross_profit (entrees des scores)
-    assert 10 <= len(CONCISE_FIELDS) <= 17
+    assert 10 <= len(CONCISE_FIELDS) <= 18      # S32.8 : + interest_expense
     assert {"revenue", "ocf", "capex", "sbc", "net_income", "equity", "debt"} <= set(CONCISE_FIELDS)
 
 
@@ -434,7 +434,8 @@ async def test_valuation_shows_its_assumptions_and_inputs(googl_offline, dgs10, 
         "epv_premium": val.EPV_PREMIUM, "epv_discount_rate": val.wacc_epv(s["rf"]), "rf_floor": val.RF_FLOOR}
     f = (await call("vm_financials", {**base, "years": 3})).structured_content["rows"][-1]
     i = s["inputs"]
-    assert set(i) == {"fiscal_year_end", "accession", "filed", "excess_cash", "debt", "debt_accession"}
+    assert set(i) == {"fiscal_year_end", "accession", "filed", "excess_cash", "debt", "debt_accession",
+                      "debt_as_of", "debt_older_than_latest_10q"}
     assert (i["fiscal_year_end"], i["filed"]) == (f["fiscal_year_end"], f["original_filing_date"])
     assert i["debt"] == f["debt"] and i["excess_cash"] == f["excess_cash"] and i["debt"] is not None
     assert i["accession"] and i["debt_accession"]
@@ -446,7 +447,8 @@ async def test_valuation_ttm_check_compares_the_ttm_with_the_fiscal_year(googl_o
     f = (await call("vm_financials", {**base, "years": 3})).structured_content
     row, ttm = f["rows"][-1], f["quarterly"]["ttm"]
     c = s["ttm_check"]
-    assert list(c) == ["fcf_ttm", "fcf_fiscal_year", "period_end", "differs", "reason"]
+    assert list(c) == ["fcf_ttm", "fcf_fiscal_year", "period_end", "differs", "reason",
+                       "sbc_ttm", "sbc_ttm_method", "fcf_after_sbc_ttm"]
     assert c["fcf_ttm"] == ttm["fcf"] and c["period_end"] == ttm["period_end"] == "2025-03-31"
     assert c["fcf_fiscal_year"] == row["ocf"] - row["capex"]
     assert (c["differs"], c["reason"]) == (False, None) and "ttm_differs_from_fiscal_year" not in s["warnings"]
@@ -1178,11 +1180,11 @@ def test_row_reasons_name_the_cause_of_each_gap():
                                               "net_income": None, "equity": None})
     reasons = tn.row_reasons(r)
     assert reasons["ebit_reason"] == "no_interest_expense" and reasons["nopat_reason"] == "missing_ebit"
-    assert {reasons[f"{k}_reason"] for k in ("ocf", "sbc", "net_income", "equity")} == {"not_reported"}
+    assert {reasons[f"{k}_reason"] for k in ("ocf", "sbc", "net_income", "equity", "interest_expense")} == {"not_reported"}
     r.note_conflicts(["sbc"])
     assert tn.row_reasons(r)["sbc_reason"] == "tag_conflict"
     known = tn.row_reasons(f10.FinancialYear(date(2025, 5, 31), {"ebit": 1.0, "nopat": 1.0, "ocf": 2.0, "sbc": 3.0,
-                                                                "net_income": 4.0, "equity": 5.0}))
+                                                                "net_income": 4.0, "equity": 5.0, "interest_expense": 6.0}))
     assert set(known.values()) == {None}
 
 

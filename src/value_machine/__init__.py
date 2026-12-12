@@ -13,7 +13,7 @@ def _read_version() -> str:
             return metadata.version(name)
         except metadata.PackageNotFoundError:
             continue
-    return "0.1.23"  # source checkout, not installed
+    return "0.1.24"  # source checkout, not installed
 
 
 __version__ = _read_version()

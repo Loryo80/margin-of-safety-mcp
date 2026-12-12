@@ -170,10 +170,10 @@ async def test_keys_no_dividend_tag(issuer_offline):
     c = (await _tool("vm_valuation", {"ticker": "KEYS", "as_of": "2026-06-30",
                                       "market_cap": cap}))["capital_return"]
     assert c["fiscal_year_end"] == "2025-10-31"
-    assert c["dividend_yield"] == {"value": None, "reason": "missing_input"}
+    assert c["dividend_yield"] == {"value": None, "reason": "dividends_not_reported"}     # S32.6
     assert c["buyback_yield"] == {"value": pytest.approx(375_000_000 / cap), "reason": None}
     assert c["shareholder_yield"]["value"] is None
-    assert c["shareholder_yield"]["reason"] == "missing_input"
+    assert c["shareholder_yield"]["reason"] == "dividends_not_reported"
 
 
 # ------------------------------------------------------------------ point in time
@@ -232,7 +232,7 @@ async def test_existing_blocks_and_row_keys_unchanged(ticker, issuer_offline, go
     for r in c["rows"]:
         # 0.1.8 : entrees des scores et leurs raisons en forme concise, ajout seul
         # 0.1.13 : methode du CA et raison de excess_cash inconnu, ajout seul
-        assert set(r) == (OLD_CONCISE_ROW_KEYS | NEW_ROW_KEYS | SCORE_ROW_KEYS
+        assert set(r) == (OLD_CONCISE_ROW_KEYS | NEW_ROW_KEYS | SCORE_ROW_KEYS | {"interest_expense", "interest_expense_reason"}
                           | {"revenue_method", "excess_cash_reason", "revenue_doubtful",
                              "securities_method", "securities_note", "shares_method", "diluted_shares_latest_basis_reason", "capex_method", "capex_note", "capex_reason", "debt_reason", "debt_note", "debt_leases_inside",
                              "ebit_reason", "nopat_reason", "net_income_reason", "ocf_reason", "sbc_reason", "equity_reason"})                    # 0.1.15 et 0.1.19, ajout seul
@@ -242,7 +242,7 @@ async def test_existing_blocks_and_row_keys_unchanged(ticker, issuer_offline, go
         assert set(r) == OLD_DETAILED_ROW_KEYS | {"dividends_paid_reason", "buybacks_reason",
                                                   "gross_profit_method", "total_assets_reason",
                                                   "retained_earnings_reason", "gross_profit_reason",
-                                                  "ebit_reason", "nopat_reason", "net_income_reason", "ocf_reason", "sbc_reason", "equity_reason", "diluted_shares_latest_basis_reason",
+                                                  "ebit_reason", "nopat_reason", "net_income_reason", "ocf_reason", "sbc_reason", "equity_reason", "interest_expense_reason", "ppe_method", "diluted_shares_latest_basis_reason",
                                                   "capex_zero_proven",                                    # 0.1.19
                                                   # 0.1.9 : methodes des replis Beneish et raisons
                                                   # des entrees Beneish, ajout seul

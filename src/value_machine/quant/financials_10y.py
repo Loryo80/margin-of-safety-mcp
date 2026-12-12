@@ -80,7 +80,10 @@ CONCEPTS: dict[str, tuple[list[str], str, px.Kind]] = {
     # M-score de Beneish (REGISTER 0.1.9, point 1). Immobilisations : la balise qui inclut les
     # droits d'usage des locations-financement n'est pas dans la chaine (autre definition).
     "receivables": (["AccountsReceivableNetCurrent", "ReceivablesNetCurrent"], "USD", "instant"),
-    "ppe_net": (["PropertyPlantAndEquipmentNet"], "USD", "instant"),
+    "ppe_net": (["PropertyPlantAndEquipmentNet",
+                 # S32.9 (0.1.24) : META, GOOGL 2025+, AMZN : immobilisations PLUS droits d'usage des locations-financement
+                 "PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization"],
+                "USD", "instant"),
     "depreciation": (["Depreciation"], "USD", "flow"),
     "sga": (["SellingGeneralAndAdministrativeExpense"], "USD", "flow"),
     # Champs de service des replis, jamais rendus : D&A (si la depreciation n'est pas taguee),
@@ -104,6 +107,11 @@ BENEISH_FIELDS: tuple[str, ...] = ("receivables", "ppe_net", "depreciation", "sg
 # les creances, deux perimetres que DSRI ne compare jamais entre eux.
 _RECEIVABLES_METHODS = {"AccountsReceivableNetCurrent": "accounts_receivable",
                         "ReceivablesNetCurrent": "receivables_total"}
+
+# S32.9 : deux perimetres d'immobilisations nettes que AQI et DEPI ne comparent jamais entre eux.
+_PPE_METHODS = {"PropertyPlantAndEquipmentNet": "ppe_net",
+                "PropertyPlantAndEquipmentAndFinanceLeaseRightOfUseAssetAfterAccumulatedDepreciationAndAmortization":
+                    "ppe_net_incl_finance_lease_rou"}
 
 # Champs de service des replis Beneish : lus, jamais rendus par aucune sortie.
 SERVICE_FIELDS: tuple[str, ...] = ("depreciation_and_amortization", "selling_marketing", "general_admin")
@@ -131,6 +139,7 @@ class FinancialYear:
     gross_profit_method: str | None = None  # "tagged" | "revenue_minus_cost" (REGISTER 0.1.8)
     depreciation_method: str | None = None  # "depreciation" | "depreciation_and_amortization" (0.1.9)
     sga_method: str | None = None           # "tagged" | "selling_plus_ga" (REGISTER 0.1.9)
+    ppe_method: str | None = None           # "ppe_net" | "ppe_net_incl_finance_lease_rou" (S32.9)
     receivables_method: str | None = None   # "accounts_receivable" | "receivables_total" (0.1.9 precision)
     revenue_method: str | None = None       # "chain" | "proven_total" | "goods_net_proven" (0.1.13) ; None = regles coupees
     cash_method: str | None = None          # "tagged" | "total_minus_restricted" (0.1.13) ; None = inconnue ou regles coupees
@@ -268,6 +277,13 @@ def build_financials(
         raise px.XbrlError("years must be >= 1")
     def resolve(name: str) -> dict[date, px.Fact]:
         tags, unit, kind = CONCEPTS[name]
+        if name == "ppe_net":
+            # S32.9 : priorite par BALISE, pas par date de depot : la balise etroite gagne chaque fois qu'elle existe
+            # pour l'exercice ; la longue ne comble que les exercices sans balise etroite (pas de bascule de definition)
+            merged: dict[date, px.Fact] = {}
+            for tag in reversed(tags):
+                merged.update(px.resolve_chain(cf, [tag], unit=unit, kind=kind, policy=policy, as_of=as_of))
+            return dict(sorted(merged.items()))
         return px.resolve_chain(cf, tags, unit=unit, kind=kind, policy=policy, as_of=as_of)
 
     series = {name: resolve(name) for name in CONCEPTS if name not in _ISOLATED_CONFLICT_FIELDS}
@@ -397,6 +413,8 @@ def build_financials(
         # Balise retenue des creances (REGISTER 0.1.9, precision) : deux perimetres differents.
         rec = sources.get("receivables") if values["receivables"] is not None else None
         receivables_method = None if rec is None else _RECEIVABLES_METHODS[rec.tag]
+        ppe = sources.get("ppe_net") if values["ppe_net"] is not None else None
+        ppe_method = None if ppe is None else _PPE_METHODS.get(ppe.tag)
 
         conflicts: list[str] = [*isolated_conflicts, *added_conflicts.get(end, ())]
         net_income_method = "chain" if values["net_income"] is not None else None
@@ -443,7 +461,7 @@ def build_financials(
                                  eps_split_factor=eps_factor, conflicts=tuple(dict.fromkeys(conflicts)),
                                  gross_profit_method=gross_profit_method,
                                  depreciation_method=depreciation_method, sga_method=sga_method,
-                                 receivables_method=receivables_method,
+                                 receivables_method=receivables_method, ppe_method=ppe_method,
                                  revenue_method=revenue_methods.get(end), cash_method=cash_method,
                                  excess_cash_reason=excess_cash_reason, securities_method=securities_method,
                                  capex_method="tagged" if values["capex"] is not None else None,

@@ -764,10 +764,13 @@ def test_other_flows_keep_summing_across_tags():                                
 @pytest.mark.parametrize(("net_income", "operating_income", "expected"), [
     (112.2, 40.8, True),          # GOOGL T2 2026 (Md$)
     (62.6, 27.5, True),           # AMZN T2
-    (26.8, 22.9, True),           # META T1
+    (30.255, 23.852, True),       # AMZN T1 2026 : 1,27x
+    (26.8, 22.9, False),          # META T1 2026 : 1,17x, sous le seuil S32.2
+    (38.458, 38.275, False),      # MSFT T2 2026 : 0,5 % d'ecart, faux positif de S30.4
     (30.0, 40.0, False),          # resultat net sous le resultat operationnel
     (40.0, 40.0, False),          # egalite : pas un ecart
-    (40.01, 40.0, True),
+    (50.0, 40.0, False),          # exactement 1,25x : pas au-dessus
+    (50.01, 40.0, True),
     (-5.0, -10.0, False),         # perte : net > operationnel mais operationnel negatif
     (10.0, 0.0, False),           # resultat operationnel nul
     (10.0, -1.0, False),
@@ -779,30 +782,39 @@ def test_non_operating_gap(net_income, operating_income, expected):
     assert q.non_operating_gap(net_income, operating_income) is expected
 
 
-@pytest.mark.parametrize(("fcf_ttm", "fcf_year", "ocf_year", "expected"), [
-    (-46.9, 7.7, 139.5, True),     # AMZN : signes opposes
-    (10.0, -10.0, 100.0, True),
-    (-10.0, 10.0, 100.0, True),
-    (90.0, 100.0, 120.0, False),   # ecart 10 sur 30
-    (70.0, 100.0, 120.0, True),    # ecart de 30 = exactement 25 % de 120
-    (70.5, 100.0, 120.0, False),   # 29,5 : sous le seuil
-    (130.0, 100.0, 120.0, True),
-    (100.0, 100.0, 120.0, False),
-    (-5.0, -10.0, 50.0, False),    # meme signe, ecart 5 sur 12,5
-    (-5.0, -30.0, 50.0, True),     # meme signe, ecart 25 sur 12,5
-    (0.0, 5.0, 100.0, False),      # zero n'est pas un signe oppose
-    (90.0, 100.0, -120.0, False),  # ocf negatif : abs()
-    (None, 100.0, 120.0, None),
-    (90.0, None, 120.0, None),
-    (90.0, 100.0, None, None),
-    (90.0, 100.0, 0.0, None),      # denominateur nul : inconnu, jamais vrai par defaut
+@pytest.mark.parametrize(("net_income", "operating_income", "expected"), [
+    (50.0, 40.0, 1.25), (30.0, 40.0, 0.75), (10.0, 0.0, None), (10.0, -1.0, None), (None, 40.0, None), (40.0, None, None),
 ])
-def test_ttm_differs(fcf_ttm, fcf_year, ocf_year, expected):
-    assert q.ttm_differs(fcf_ttm, fcf_year, ocf_year) is expected
+def test_non_operating_ratio(net_income, operating_income, expected):
+    assert q.non_operating_ratio(net_income, operating_income) == expected
+
+
+@pytest.mark.parametrize(("fcf_ttm", "fcf_year", "expected"), [
+    (-46.9, 7.7, True),            # AMZN : signes opposes
+    (10.0, -10.0, True),
+    (-10.0, 10.0, True),
+    (28.649, 46.109, True),        # META 2026 : -38 %, non signale par S30.5
+    (59.957, 66.987, False),       # MSFT : -10 %
+    (19.747, 73.266, True),        # GOOGL
+    (136.056, 136.056, False),     # AAPL
+    (90.0, 100.0, False),          # ecart 10 sur 100
+    (75.0, 100.0, True),           # ecart de 25 = exactement 25 % du plus grand
+    (75.5, 100.0, False),          # 24,5 : sous le seuil
+    (100.0, 75.0, True),           # symetrique
+    (-5.0, -10.0, True),           # meme signe, ecart 5 sur 10 (50 %)
+    (-9.0, -10.0, False),
+    (0.0, 5.0, True),              # zero n'est pas un signe oppose, mais l'ecart est de 100 %
+    (0.0, 0.0, False),             # deux flux nuls
+    (None, 100.0, None),
+    (90.0, None, None),
+])
+def test_ttm_differs(fcf_ttm, fcf_year, expected):
+    assert q.ttm_differs(fcf_ttm, fcf_year) is expected
 
 
 def test_signal_constants_frozen():
     assert q.TTM_DIFFERS_RATIO == 0.25
+    assert q.NON_OPERATING_RATIO == 1.25
     assert q.NON_OPERATING_GAP == "non_operating_gap"
     assert q.TTM_DIFFERS == "ttm_differs_from_fiscal_year"
 
@@ -817,9 +829,9 @@ def _gap_quarters(pairs, shares=(None, None, None, None)):
 
 
 def test_block_warnings_the_ttm_alone_can_trigger_the_gap():
-    # un trimestre en perte operationnelle ne declenche pas, mais la somme des 12 mois oui : 25 contre 20
+    # un trimestre en perte operationnelle ne declenche pas, mais la somme des 12 mois oui : 26 contre 20 (S32.2 : > 1,25x)
     qs = _gap_quarters([(-5.0, -10.0), (10.0, 10.0), (10.0, 10.0), (10.0, 10.0)])
-    ttm = {"net_income": q.QValue(25.0, None, "sum_of_4_quarters", ()), "operating_income": q.QValue(20.0, None, "sum_of_4_quarters", ())}
+    ttm = {"net_income": q.QValue(26.0, None, "sum_of_4_quarters", ()), "operating_income": q.QValue(20.0, None, "sum_of_4_quarters", ())}
     assert q.block_warnings(qs, ttm) == ("non_operating_gap",)
 
 

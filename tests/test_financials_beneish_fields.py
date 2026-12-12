@@ -41,7 +41,7 @@ def test_beneish_fields_and_concepts():
     assert f10.BENEISH_FIELDS == ("receivables", "ppe_net", "depreciation", "sga")
     assert f10.CONCEPTS["receivables"] == (["AccountsReceivableNetCurrent", "ReceivablesNetCurrent"],
                                            "USD", "instant")
-    assert f10.CONCEPTS["ppe_net"] == (["PropertyPlantAndEquipmentNet"], "USD", "instant")
+    assert f10.CONCEPTS["ppe_net"] == (["PropertyPlantAndEquipmentNet", ROU_TAG], "USD", "instant")      # S32.9
     assert f10.CONCEPTS["depreciation"] == (["Depreciation"], "USD", "flow")
     assert f10.CONCEPTS["sga"] == (["SellingGeneralAndAdministrativeExpense"], "USD", "flow")
     assert f10.CONCEPTS["depreciation_and_amortization"] == (
@@ -182,10 +182,22 @@ def test_sga_conflict_skips_fallback():
     assert all(f10.field_reason(r, "sga") == "tag_conflict" for r in rows)
 
 
-def test_ppe_ignores_finance_lease_rou_tag():
+def test_ppe_reads_the_finance_lease_rou_tag_with_its_own_method():
+    # S32.9 : l'ancienne regle (0.1.9) ignorait cette balise ; elle est lue, etiquetee, jamais melangee a l'etroite
     rows = f10.build_financials(_cf({**REV, **_instant(ROU_TAG, 70, 80)}), years=2)
-    for r in rows:
-        assert r["ppe_net"] is None and f10.field_reason(r, "ppe_net") == "not_reported"
+    assert [(r["ppe_net"], r.ppe_method) for r in rows] == [(70, "ppe_net_incl_finance_lease_rou"),
+                                                            (80, "ppe_net_incl_finance_lease_rou")]
+
+
+def test_ppe_narrow_tag_wins_at_equal_filing_and_is_labelled():
+    rows = f10.build_financials(_cf({**REV, **_instant("PropertyPlantAndEquipmentNet", 60, 65),
+                                     **_instant(ROU_TAG, 70, 80)}), years=2)
+    assert [(r["ppe_net"], r.ppe_method) for r in rows] == [(60, "ppe_net"), (65, "ppe_net")]
+
+
+def test_ppe_absent_stays_not_reported():
+    rows = f10.build_financials(_cf({**REV}), years=2)
+    assert all(r["ppe_net"] is None and r.ppe_method is None and f10.field_reason(r, "ppe_net") == "not_reported" for r in rows)
 
 
 _CONFLICTS = {
@@ -280,3 +292,32 @@ def test_receivables_conflict_gives_null_method():
     for r in f10.build_financials(_cf({**BASE, **conflict}), years=2):
         assert r["receivables"] is None and r.receivables_method is None
         assert f10.field_reason(r, "receivables") == "tag_conflict"
+
+
+def test_beneish_never_compares_two_ppe_definitions():
+    # S32.9 : un exercice a l'immobilisation etroite, le suivant a la balise longue -> mixed_methods
+    from types import SimpleNamespace as NS
+
+    from value_machine.quant import scores
+    narrow = NS(ppe_method="ppe_net", depreciation_method="depreciation")
+    wide = NS(ppe_method="ppe_net_incl_finance_lease_rou", depreciation_method="depreciation")
+
+    def ratio(_r):
+        return 2.0, None
+    mixed = scores._change(wide, narrow, ratio, method="ppe_method")
+    assert mixed.value is None and mixed.reason == "mixed_methods"
+    same = scores._change(wide, wide, ratio, method="ppe_method")
+    assert same.value == 1.0 and same.reason is None
+    # DEPI : les deux methodes comptent ; une seule qui differe suffit
+    dep = scores._change(wide, NS(ppe_method="ppe_net_incl_finance_lease_rou", depreciation_method="other"), ratio,
+                         prior_on_top=True, method=("depreciation_method", "ppe_method"))
+    assert dep.reason == "mixed_methods"
+
+
+def test_ppe_priority_is_by_tag_not_by_filing_date():
+    # S32.9 : la balise longue vient d'un depot PLUS ANCIEN (F1) que l'etroite de E2 (F2) : l'etroite gagne quand meme en E2
+    narrow_e2 = {"PropertyPlantAndEquipmentNet": [(65, E2, F2[0], None, F2[2])]}
+    older_rou_e2 = {ROU_TAG: [(70, E1, F1[0], None, F1[2]), (80, E2, "2026-01-05", None, "k25-early")]}
+    cf = _cf({**REV, **narrow_e2, **older_rou_e2})
+    rows = f10.build_financials(cf, years=2)
+    assert [(r["ppe_net"], r.ppe_method) for r in rows] == [(70, "ppe_net_incl_finance_lease_rou"), (65, "ppe_net")]

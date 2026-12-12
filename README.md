@@ -82,7 +82,7 @@ All tools are read-only and say so to the client. Their parameters:
 | `vm_financials` | `ticker` | `years` 3 to 15 (10), `as_of` (today), `response_format` (`concise`), `sections` (all blocks) |
 | `vm_valuation` | `ticker` | `as_of` (today), `market_cap` or `price` in USD (Alpaca price) |
 | `vm_filings` | `ticker` | `forms` (all), `months` 1 to 60 (12), `response_format` (`concise`), `page` (1) |
-| `vm_insiders` | `ticker` | `months` 1 to 24 (12), `open_market_only` (false), `response_format` (`concise`), `page` (1) |
+| `vm_insiders` | `ticker` | `months` 1 to 24 (12), `open_market_only` (false), `response_format` (`concise`), `page` (1), `max_filings` 1 to 120 (40) |
 | `vm_holdings_13f` | `cik` of the manager | `quarters` 1 to 8 (2), `min_value_usd` (0), `response_format` (`concise`) |
 | `vm_macro` | none | `groups` among `rates`, `inflation`, `employment` (all three) |
 | `vm_passages` | `ticker`, `section`: `1`, `1A`, `7` or `proxy` | `page` (1), `as_of` (today) |
@@ -215,7 +215,7 @@ Run from PyPI (the server speaks MCP over stdio; an MCP client starts it for you
 uvx margin-of-safety-mcp
 ```
 
-To pin a release: `uvx margin-of-safety-mcp@0.1.23`. From the latest commit on GitHub instead:
+To pin a release: `uvx margin-of-safety-mcp@0.1.24`. From the latest commit on GitHub instead:
 `uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp`.
 
 First start: `uvx` downloads and installs the package, which can take longer than the time

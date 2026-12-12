@@ -44,7 +44,7 @@ OLD_CONCISE_ROW_KEYS = {"fiscal_year_end", "original_filing_date", "debt_compone
                         "buybacks", "buybacks_reason"}
 SCORE_ROW_KEYS = {"total_assets", "total_assets_reason", "retained_earnings",
                   "retained_earnings_reason", "gross_profit", "gross_profit_reason"}
-DETAILED_ROW_KEYS = {"fiscal_year_end", "values", "sources", "shares", "split_factor", "debt",
+DETAILED_ROW_KEYS = {"interest_expense_reason", "ppe_method", "fiscal_year_end", "values", "sources", "shares", "split_factor", "debt",
                      "original", "ebit_method", "zero_from_instance", "net_income_method",
                      "liabilities_method", "eps_split_factor", "conflicts", "dividends_paid_reason",
                      "buybacks_reason", "gross_profit_method", "total_assets_reason",
@@ -62,7 +62,7 @@ SCORE_REASON_KEYS = ("total_assets_reason", "retained_earnings_reason", "gross_p
 FINANCIALS_TOP_KEYS = {"ticker", "name", "cik", "buffett", "flags", "rows", "source", "history_note",
                        "latest_10q", "latest_10q_reason", "quarterly", "capital_allocation",
                        "trends", "warnings", "years_requested", "years_returned"}
-VALUATION_TOP_KEYS = {"ticker", "name", "cik", "t", "price_day", "raw_close", "shares",
+VALUATION_TOP_KEYS = {"ticker", "name", "cik", "t", "price_day", "price_lag_days", "debt_latest_10q", "oe0_vs_fcf_after_sbc", "raw_close", "shares",
                       "shares_filed", "shares_basis", "cover_shares", "cover_shares_filed", "cover_shares_basis",
                       "split_factor",
                       "implied_price", "market_cap", "market_cap_reason", "market_cap_hint",
@@ -329,10 +329,10 @@ async def test_blocks_and_row_keys(issuer_offline):
         assert {"buffett", "flags", "quarterly", "capital_allocation", "trends", "scores"} <= set(s)
     assert c["scores"] == d["scores"]
     for r in c["rows"]:
-        assert set(r) == OLD_CONCISE_ROW_KEYS | SCORE_ROW_KEYS | {"revenue_method", "excess_cash_reason",
+        assert set(r) == OLD_CONCISE_ROW_KEYS | SCORE_ROW_KEYS | {"interest_expense", "interest_expense_reason"} | {"revenue_method", "excess_cash_reason",
                                                                          "revenue_doubtful",   # 0.1.13
                                                                          "securities_method", "securities_note", "shares_method", "diluted_shares_latest_basis_reason", "capex_method", "capex_note", "capex_reason", "debt_reason", "debt_note", "debt_leases_inside",
-                                                                         "ebit_reason", "nopat_reason", "net_income_reason", "ocf_reason", "sbc_reason", "equity_reason"}  # 0.1.15, 0.1.19
+                                                                         "ebit_reason", "nopat_reason", "net_income_reason", "ocf_reason", "sbc_reason", "equity_reason", "interest_expense_reason"}  # 0.1.15, 0.1.19
     for r in d["rows"]:
         assert set(r) == DETAILED_ROW_KEYS
         assert {"total_assets", "retained_earnings", "gross_profit", "cost_of_revenue"} <= set(r["values"])

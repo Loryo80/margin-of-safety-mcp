@@ -136,13 +136,15 @@ def register_sources(server: MCPServer) -> None:
                 description="Show only open-market buys and sells; the summary still covers every row read.")] = False,
             response_format: ResponseFormat = "concise",
             page: Page = 1,
+            max_filings: Annotated[int, Field(
+                description="Form 4 filings to read, 1 to 120 (default 40): more covers a longer window, slower.")] = 40,
     ) -> dict[str, Any]:
         """Form 4 insider transactions of one issuer, as filed, with a summary computed over
         every row read (open-market buys and sells, distinct buyers, dollar totals).
         months: 1..24. open_market_only filters the rows shown, not the summary.
         concise: 25 rows per page; detailed: 100, plus holdings lines. page: >= 1, pages gives the
         count; a page past the last is empty with reason page_out_of_range. Pages cover the rows
-        READ (the 40 most recent Form 4 at most), and the summary is the same on every page;
+        READ (the max_filings most recent Form 4, 40 by default, 120 at most), and the summary is the same on every page;
         holdings lines are not paged: each page repeats them all. A Form 4 filed between two
         calls, or unreadable in only one of them, shifts the pages: if filings_matched or
         unreadable_filings differ, start again at page 1.
@@ -152,11 +154,19 @@ def register_sources(server: MCPServer) -> None:
         summary.coverage repeats the bounds next to the totals: {covered_since, filings_matched,
         filings_examined, complete}; complete is true only when covered_since is null, the
         read was not truncated and every filing was readable (unreadable_filings is empty), so
-        the summary totals then describe the whole window."""
+        the summary totals then describe the whole window.
+        summary.basis: only open-market P and S rows of the NON-DERIVATIVE table count (grants,
+        exercises, tax withholding and derivative-table rows are excluded). Three further
+        exclusions are reported with their DOLLARS: exercise-and-sell rows (an S matched to a
+        same-accession exercise: compensation converted, not a decision to reduce); rows whose
+        reporting person has no director/officer/10%-owner role (UNATTRIBUTED, never assumed to
+        be insiders); rows on a security other than the dominant one (a Form 4 filed by an issuer
+        as holder of ANOTHER company)."""
         m, p = _bounded("months", months, INSIDER_MONTHS), page_number(page)
         fmt = _response_format(response_format)
         return fit(to_jsonable(await service.insider_transactions(
-            ticker, months=m, open_market_only=open_market_only, response_format=fmt, page=p)),
+            ticker, months=m, open_market_only=open_market_only, response_format=fmt, page=p,
+            max_filings=int(_bounded("max_filings", max_filings, (1, 120))))),
             hint=HINT_INSIDERS)
 
     @server.tool(**read_only("Manager holdings (13F)"))

@@ -327,12 +327,13 @@ def _beneish_leverage(r: FY) -> Val:
 
 
 def _change(t: FY, prev: FY | None, ratio: Callable[[FY], Val], prior_on_top: bool = False,
-            method: str | None = None, reads_revenue: bool = False) -> Index:
+            method: str | tuple[str, ...] | None = None, reads_revenue: bool = False) -> Index:
     """Indice de variation : ratio(t) / ratio(t-1), ou l'inverse (GMI, DEPI). `current` reste
     le ratio de t ; denominateur <= 0 a chaque etage -> non_positive_denominator."""
     (c, rc), (p, rp) = ratio(t), _need(prev, ratio)
     mixed = _mixed_revenue(t, prev) if reads_revenue else None
-    if method is not None and prev is not None and getattr(t, method) != getattr(prev, method):
+    names = (method,) if isinstance(method, str) else (method or ())
+    if prev is not None and any(getattr(t, m) != getattr(prev, m) for m in names):
         mixed = MIXED_METHODS    # jamais une comparaison entre deux definitions
     why = _first_reason(rc, rp, mixed)
     if why is None:
@@ -356,9 +357,9 @@ def beneish(t: FY, prev: FY | None) -> Beneish:
         "dsri": _change(t, prev, _receivables_ratio, method="receivables_method", reads_revenue=True),
         "gmi": _change(t, prev, _gross_margin, prior_on_top=True, method="gross_profit_method",
                        reads_revenue=True),
-        "aqi": _change(t, prev, _soft_assets),
+        "aqi": _change(t, prev, _soft_assets, method="ppe_method"),
         "sgi": _change(t, prev, _sales, reads_revenue=True),
-        "depi": _change(t, prev, _dep_rate, prior_on_top=True, method="depreciation_method"),
+        "depi": _change(t, prev, _dep_rate, prior_on_top=True, method=("depreciation_method", "ppe_method")),
         "sgai": _change(t, prev, _sga_ratio, method="sga_method", reads_revenue=True),
         "lvgi": _change(t, prev, _beneish_leverage),
         "tata": _tata(t),

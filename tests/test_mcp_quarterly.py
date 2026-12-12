@@ -67,6 +67,7 @@ def test_payload_shape_and_fiscal_year_end():
     assert list(first)[:5] == ["fiscal_year_start", "fiscal_year_end", "fiscal_quarter",
                                "period_start", "period_end"]
     assert list(first)[-2:] == ["diluted_shares_latest_basis", "diluted_shares_latest_basis_reason"]
+    assert list(first)[-4:-2] == ["non_operating_gap", "non_operating_ratio"]
     assert first["fiscal_year_end"] == "2024-12-31" and first["fiscal_quarter"] == "Q4"
     assert first["revenue"] == 10.0 and first["revenue_method"] == "ytd_difference"
     assert first["revenue_sources"] == ["a-1", "a-2"] and first["revenue_reason"] is None
@@ -76,7 +77,8 @@ def test_payload_shape_and_fiscal_year_end():
     assert p["quarters"][1]["diluted_shares_latest_basis"] == 5.0
     assert p["quarters"][1]["diluted_shares_latest_basis_reason"] is None
     assert list(p["ttm"]) == ["period_start", "period_end",
-                              *[f"{f}{s}" for f in FIELDS for s in ("", "_reason", "_method")], "non_operating_gap"]
+                              *[f"{f}{s}" for f in FIELDS for s in ("", "_reason", "_method")], "non_operating_gap",
+                              "non_operating_ratio"]
     assert json.dumps(p)
 
 
@@ -119,10 +121,11 @@ async def test_msft_four_quarters_to_december(issuer_offline):
     issuer_offline("MSFT")
     # 10-Q du trimestre clos le 2025-12-31 depose le 2026-01-28
     b = (await _fin({"ticker": "MSFT", "as_of": "2026-02-15"}))["quarterly"]
-    # S30.4 : le T2 de l'exercice 2026 a un resultat net (38,458 Md$) au-dessus du resultat operationnel (38,275)
-    assert b["reason"] is None and b["warnings"] == ["non_operating_gap"] and b["basis"] == BASIS
+    # S32.2 : le T2 de l'exercice 2026 a un resultat net (38,458 Md$) juste au-dessus de l'operationnel (38,275) : 1,005x, pas un ecart
+    assert b["reason"] is None and b["warnings"] == [] and b["basis"] == BASIS
     qs = b["quarters"]
-    assert [x["non_operating_gap"] for x in qs] == [False, False, False, True] and b["ttm"]["non_operating_gap"] is False
+    assert [x["non_operating_gap"] for x in qs] == [False, False, False, False] and b["ttm"]["non_operating_gap"] is False
+    assert qs[3]["non_operating_ratio"] == pytest.approx(38.458 / 38.275, abs=1e-3)
     assert [(x["fiscal_quarter"], x["period_start"], x["period_end"]) for x in qs] == [
         ("Q3", "2025-01-01", "2025-03-31"), ("Q4", "2025-04-01", "2025-06-30"),
         ("Q1", "2025-07-01", "2025-09-30"), ("Q2", "2025-10-01", "2025-12-31")]
@@ -318,9 +321,10 @@ def test_payload_shows_non_operating_gap_per_quarter_and_in_the_ttm():
     p = tools_numbers.quarterly_payload(_gap_block((112.2, 40.8), (30.0, 40.0), ("non_operating_gap",)))
     assert p["quarters"][0]["non_operating_gap"] is True and p["ttm"]["non_operating_gap"] is False
     assert p["warnings"] == ["non_operating_gap"]
-    assert list(p["quarters"][0])[-3:] == ["non_operating_gap", "diluted_shares_latest_basis",
+    assert list(p["quarters"][0])[-4:] == ["non_operating_gap", "non_operating_ratio", "diluted_shares_latest_basis",
                                            "diluted_shares_latest_basis_reason"]
-    assert list(p["ttm"])[-1] == "non_operating_gap"
+    assert list(p["ttm"])[-2:] == ["non_operating_gap", "non_operating_ratio"]
+    assert p["quarters"][0]["non_operating_ratio"] == pytest.approx(112.2 / 40.8)
     unknown = tools_numbers.quarterly_payload(_gap_block((None, 40.8), (30.0, None), ()))
     assert unknown["quarters"][0]["non_operating_gap"] is None and unknown["ttm"]["non_operating_gap"] is None
 
@@ -340,10 +344,12 @@ def test_block_warning_when_any_quarter_or_the_ttm_has_a_gap(quarters_gap, ttm_g
     assert (quarterly.NON_OPERATING_GAP in quarterly.gap_warnings(quarters_gap, ttm_gap)) is warns
 
 
-async def test_googl_first_quarter_2025_has_a_non_operating_gap(googl_offline):
+async def test_googl_first_quarter_2025_is_below_the_s32_2_threshold(googl_offline):
     b = (await _fin({"ticker": "GOOGL", "as_of": "2025-06-30"}))["quarterly"]
-    assert [q["non_operating_gap"] for q in b["quarters"]] == [False, False, False, True]    # 34,5 contre 30,6 Md$
-    assert b["ttm"]["non_operating_gap"] is False and b["warnings"] == ["non_operating_gap"]
+    # 34,5 contre 30,6 Md$ : 1,13x, sous 1,25x (S32.2) ; le signal de la 0.1.23 (S30.4) etait vrai ici
+    assert [q["non_operating_gap"] for q in b["quarters"]] == [False, False, False, False]
+    assert b["quarters"][3]["non_operating_ratio"] == pytest.approx(1.13, abs=0.01)
+    assert b["ttm"]["non_operating_gap"] is False and b["warnings"] == []
 
 
 # ttm_check (vm_valuation) : fcf des 12 derniers mois contre ocf - capex de l'exercice
@@ -358,7 +364,7 @@ def _ttm_block(fcf, reason=None):
 def test_ttm_check_amazon_case():
     c = tools_numbers.ttm_check_payload(_ttm_block(-46.9e9), 139.5e9, 131.8e9)
     assert c == {"fcf_ttm": -46.9e9, "fcf_fiscal_year": pytest.approx(7.7e9), "period_end": "2026-03-31",
-                 "differs": True, "reason": None}
+                 "differs": True, "reason": None, "sbc_ttm": None, "sbc_ttm_method": None, "fcf_after_sbc_ttm": None}
     assert tools_numbers.ttm_warnings(c) == ["ttm_differs_from_fiscal_year"]
 
 
@@ -375,12 +381,16 @@ def test_ttm_check_close_figures_do_not_warn():
     (_ttm_block(None, None), 100.0, 10.0, "missing_input"),
     (_ttm_block(50.0), None, 10.0, "missing_input"),
     (_ttm_block(50.0), 100.0, None, "missing_input"),
-    (_ttm_block(50.0), 0.0, 0.0, "zero_denominator"),
 ])
 def test_ttm_check_unknown_gives_a_reason_and_no_warning(block, ocf, capex, reason):
     c = tools_numbers.ttm_check_payload(block, ocf, capex)
     assert c["differs"] is None and c["reason"] == reason
     assert tools_numbers.ttm_warnings(c) == []
+
+
+def test_ttm_check_two_null_flows_is_false_not_unknown():
+    c = tools_numbers.ttm_check_payload(_ttm_block(0.0), 0.0, 0.0)     # S32.1 : deux flux nuls
+    assert (c["differs"], c["reason"]) == (False, None) and tools_numbers.ttm_warnings(c) == []
 
 
 async def test_financial_issuer_never_warns_on_the_gap_through_vm_financials(googl_offline, monkeypatch):

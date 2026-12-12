@@ -36,7 +36,8 @@ _THIRTEEN_F_WHOLE_DOLLARS_FROM = date(2023, 1, 3)
 # How many ownership documents one call may fetch. Each is a small paced request, so
 # the cap is a LATENCY bound, not a correctness one — and it is surfaced on every
 # response so a truncated sweep can never read as a complete one.
-_MAX_OWNERSHIP_DOCS = 40
+_MAX_OWNERSHIP_DOCS = 120          # S32.11 (0.1.24) : plafond ; vm_insiders lit 40 par defaut, `max_filings` va jusqu'a 120
+_DEFAULT_OWNERSHIP_DOCS = 40
 
 # How many info-table documents a holdings comparison may fetch. Two quarters is the
 # useful default (current + prior = the delta); more is rarely worth the wait.
@@ -316,7 +317,7 @@ async def insider_transactions(
     ticker: str,
     months: float = 3.0,
     open_market_only: bool = False,
-    max_filings: int = _MAX_OWNERSHIP_DOCS,
+    max_filings: int = _DEFAULT_OWNERSHIP_DOCS,
     response_format: str = "concise",
     max_rows: Any = "cap",
     page: int = 1,
@@ -634,17 +635,9 @@ def _insider_summary(transactions: list[dict[str, Any]]) -> dict[str, Any]:
         return round(sum(r[field] or 0 for r in rows), 2)
 
     return {
-        "basis": "open-market only (Form 4 codes P and S) on the NON-DERIVATIVE table; grants, "
-                 "exercises and tax-withholding disposals are excluded deliberately, and so are "
-                 "derivative-table P/S rows, which are priced in premiums/strikes over contract "
-                 "shares and would overstate money actually spent on the equity. THREE FURTHER "
-                 "EXCLUSIONS, each reported with the DOLLARS it removed and not merely a row "
-                 "count: exercise-and-sell rows (an S matched to a same-accession non-derivative "
-                 "M exercise, i.e. compensation being converted rather than a decision to "
-                 "reduce); rows whose reporting person carries no director/officer/10%-owner "
-                 "role for this issuer, which are UNATTRIBUTED and never assumed to be insiders; "
-                 "and rows on a security other than the dominant one, since a Form 4 filed by an "
-                 "issuer as a holder of ANOTHER company is indexed under its own CIK",
+        # S32.7 : texte court ; le detail (trois exclusions, dollars) est dans la description de vm_insiders
+        "basis": "open-market P and S rows on the NON-DERIVATIVE table only; exercise-and-sell, no-role (unattributed owner) "
+                 "and off-security rows are excluded and their dollars shown below (see vm_insiders description)",
         "derivative_open_market_rows_excluded": derivative_ps_rows,
         # ⚠ A COUNT IS NOT ENOUGH, AND THAT IS THE LESSON THIS BLOCK ENCODES. The
         # `derivative_open_market_rows_excluded` counter above had the right shape and the

@@ -64,8 +64,9 @@ async def test_jpm_bank_has_book_value_but_no_epv(issuer_offline):
     issuer_offline("JPM")
     # 10-Q du trimestre clos le 2026-09-30 depose le 2026-11-03
     v = await _tool("vm_valuation", {"ticker": "JPM", "as_of": "2026-11-20", "market_cap": 8.0e11})
-    assert "financial_sector_out_of_model" in v["warnings"]
-    assert v["epv"]["equity"] is None
+    # S31.2 : la fixture JPM est un extrait de 26 tags sans Deposits ni InterestIncomeExpenseNet : financial_other
+    assert "financial_other" in v["warnings"] and "financial_sector_out_of_model" not in v["warnings"]
+    assert v["epv"]["reason"] == "financial_sector_out_of_model" and v["epv"]["equity"] is None
     g = v["graham"]
     assert g["pb"] is not None
     _null_has_reason(g)

@@ -102,6 +102,7 @@ cash flow, ROIC, dividends paid, buybacks), the result carries these blocks:
 | `quarterly` | Last 4 fiscal quarters and their trailing-twelve-month sum (revenue, operating income, net income, operating cash flow, capex, stock-based compensation `sbc`, free cash flow `fcf`, diluted shares). `fcf` = operating cash flow - capex of the same quarter, stock-based compensation not deducted (`fcf_method` `ocf_minus_capex`); `null` with `missing_input` when one of the two is unknown, or `capex_not_confirmed` when the latest fiscal year's capex is not `tagged` without a note (the quarterly capex is not checked against its printed label). Unaudited; feeds no metric. |
 | `capital_allocation` | Per fiscal year: payout ratio, (dividends + buybacks) / free cash flow, and buybacks / free cash flow. |
 | `trends` | First half against last half of the period for revenue, operating margin and ROIC, year-over-year declines, revenue CAGR. |
+| `financial` | Only for banks, insurers, REITs and BDCs: the figures of the issuer's family, each `{value, reason}` (see below). Absent for every other issuer. |
 | `scores` | Per fiscal year: the nine Piotroski F criteria and their score, Altman Z'' with its ratios, and the Beneish M-score with its eight indices. Summarized by default (see below). Not computed for financial issuers. |
 
 By default every block is returned, with a summary of `scores`: each score, its reason when it is
@@ -114,7 +115,7 @@ By default every block is returned, with a summary of `scores`: each score, its 
 | `sections=["rows", "flags"]` | Only these two blocks. |
 | `response_format="detailed"` | All blocks in full, every field with its source filing (above 150,000 characters: the concise form, marked `truncated`). |
 
-The blocks are `rows`, `buffett`, `flags`, `quarterly`, `capital_allocation`, `trends` and `scores`.
+The blocks are `rows`, `buffett`, `flags`, `quarterly`, `capital_allocation`, `trends`, `scores` and `financial`.
 Those left out are named in `sections_omitted`: left out, not missing. Identity, warnings and
 history gaps are always returned.
 
@@ -214,7 +215,7 @@ Run from PyPI (the server speaks MCP over stdio; an MCP client starts it for you
 uvx margin-of-safety-mcp
 ```
 
-To pin a release: `uvx margin-of-safety-mcp@0.1.22`. From the latest commit on GitHub instead:
+To pin a release: `uvx margin-of-safety-mcp@0.1.23`. From the latest commit on GitHub instead:
 `uvx --from git+https://github.com/Loryo80/margin-of-safety-mcp margin-of-safety-mcp`.
 
 First start: `uvx` downloads and installs the package, which can take longer than the time
@@ -368,9 +369,17 @@ The codes you are most likely to meet:
   `capex` that includes capitalized software (WM Technology, Helen of Troy) can become `null`. `capex` from
   `PaymentsToAcquirePropertyPlantAndEquipment` is not checked against its label.
 - A 13F is up to about 4.5 months old when filed; Form 4 and 13F rows are shown as filed.
-- Banks, insurers and real estate (SIC 6000-6799) are outside the valuation model: figures
-  are returned with `warnings: ["financial_sector_out_of_model"]` in `vm_financials` and
-  `vm_valuation`.
+- Banks, insurers, real estate and BDCs are outside the valuation model (`epv`, `oe0`, margin of safety and scores are
+  `null`, reason `financial_sector_out_of_model`). Each gets a family warning instead of one blanket one: `financial_bank`,
+  `financial_insurer`, `financial_reit`, `financial_bdc`, `financial_other` (RYAN, BRK-B), read from the latest 10-K (a BDC is
+  recognized by its NAV tag, whatever its SIC code). The `financial` block of `vm_financials` gives the family's accounting
+  figures (bank: tangible common equity, tangible book value per share, return on tangible equity, efficiency ratio; insurer:
+  equity with and without AOCI, return on equity, losses to premiums; REIT: Nareit FFO and per share, dividends per share; BDC:
+  NAV per share, net investment income); `vm_valuation` adds observed price ratios (`price_to_tbv`, `price_to_ffo`,
+  `price_to_nav`), never a target. A missing item is `null` with a reason, never zero unless the XBRL document proves it absent.
+  Only the insurer family passed the pre-registered trial (REGISTER S31.10): the others show `null`, reason
+  `family_not_validated`, until a later version. The ratios the filings do not carry (`combined_ratio`, `cet1_ratio`, `affo`,
+  `nav`, `embedded_value`) are `null` with the reason `not_in_xbrl_facts`, `not_standardized` or `not_computable_from_xbrl`.
 - `price` mode of `vm_valuation`:
   - `price` must be the price actually traded at `as_of`, not adjusted for later splits (many
     sites show adjusted history). A split after `as_of` cannot be detected.

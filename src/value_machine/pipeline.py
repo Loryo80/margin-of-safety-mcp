@@ -10,7 +10,7 @@ import dataclasses
 import json
 import logging
 import math
-from collections.abc import Mapping, Sequence
+from collections.abc import Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from itertools import pairwise
@@ -28,6 +28,7 @@ from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
 from value_machine.quant import balance_structure as bs
 from value_machine.quant import buffett_metrics as bm
 from value_machine.quant import capex_structure as cs
+from value_machine.quant import financial_family as ffam
 from value_machine.quant import financials_10y as f10
 from value_machine.quant import normalizer as nz
 from value_machine.quant import parser_xbrl as px
@@ -72,6 +73,8 @@ class CompanyReport:
     # Bloc SEPARE des exercices audites (REGISTER 0.1.6) : None si son calcul a echoue (point 9).
     # Rien n'en est lu par rows, buffett, flags ni la valorisation.
     quarterly: qt.QuarterlyBlock | None = None
+    # Famille d'une financiere (REGISTER 0.1.23, S31.1) : None hors financieres ou si la detection a echoue.
+    family: str | None = None
 
 
 # Exercices lus en plus de la fenetre pour que chaque annee affichee ait MAINT_CAPEX_WINDOW_YEARS
@@ -493,6 +496,17 @@ def quarterly_or_none(cf: px.CompanyFacts, rows: Sequence[f10.FinancialYear], *,
         return None
 
 
+async def issuer_family(ticker: str, cf: px.CompanyFacts, as_of: date | None) -> str | None:
+    """Famille de l'emetteur (S31.1) ; toute erreur de lecture du profil ou de detection -> None, journal ticker et type
+    (un simple avis ne fait jamais echouer l'outil)."""
+    try:
+        profile = await service.company_profile(ticker)
+        return ffam.detect_family(cf, profile.get("sic"), as_of=as_of)
+    except Exception as exc:  # noqa: BLE001 - avis facultatif : on degrade, on journalise
+        log.warning("family detection failed for %s: %s", ticker, type(exc).__name__)
+        return None
+
+
 async def company_report(ticker: str, *, years: int = 10, as_of: date | None = None,
                          amendment5: bool = True, proven_tags: bool = True,
                          balance_structure: bool = True, capex_structure: bool = True) -> CompanyReport:
@@ -540,8 +554,9 @@ async def company_report(ticker: str, *, years: int = 10, as_of: date | None = N
     found = latest_10q(hist.filings, last_annual_filed=rows[-1].original_filing_date,
                        last_fiscal_year_end=rows[-1].fiscal_year_end, t=t)
     quarterly = quarterly_or_none(cf, (*earlier, *rows), t=t, ticker=ident["ticker"])
+    family = await issuer_family(ident["ticker"], cf, as_of)
     return CompanyReport(ident["ticker"], ident["name"], cik, rows, buffett, flags, hist.pages_read, earlier,
-                         history_note, found, latest_10q_reason(found, rows[-1].original_form), quarterly)
+                         history_note, found, latest_10q_reason(found, rows[-1].original_form), quarterly, family)
 
 
 # ------------------------------------------------------------------ valorisation (Phase 2)
@@ -607,6 +622,61 @@ async def read_class_sum(ticker: str, cik: int, accession: str) -> share_check.C
         log.warning("class sum skipped for %s: %s", ticker, type(exc).__name__)
         return None
     return share_check.sum_of_classes(facts) if facts else None
+
+
+ABSENCE_READ_TIMEOUT_SECONDS = 20
+
+
+async def prove_absent(ticker: str, cik: int, accession: str, names: Sequence[str],
+                       ends: Collection[date]) -> dict[str, bool | None]:
+    """Preuve d'absence (S31.4, S31.12.1) de chaque champ de ``names`` (cles de ``ffam.ABSENT_PREFIXES``) dans le document
+    XBRL du depot ``accession`` : True (aucun fait non nul), False (un fait non nul d'un concept de meme famille), None
+    (inconnu : document illisible, absent, vide ou plus de 20 s). Jamais d'erreur (journal : ticker et type)."""
+    unknown: dict[str, bool | None] = dict.fromkeys(names)
+    try:
+        facts = await asyncio.wait_for(instance.fetch_instance(cik, accession), timeout=ABSENCE_READ_TIMEOUT_SECONDS)
+    except Exception as exc:  # noqa: BLE001 - la lecture du document ne fait jamais echouer l'outil
+        log.warning("absence proof skipped for %s: %s", ticker, type(exc).__name__)
+        return unknown
+    if not facts:
+        return unknown
+    return {n: ffam.absent_in_instance(facts, ffam.ABSENT_PREFIXES[n][0], ends, flow=ffam.ABSENT_PREFIXES[n][1])
+            for n in names}
+
+
+@dataclass(frozen=True)
+class FamilyBlock:
+    """Chiffres bruts d'une famille de financieres pour le dernier exercice connu (S31). ``figures`` vide pour ``financial_other``."""
+    family: str
+    fiscal_year_end: date
+    accession: str
+    figures: dict[str, ffam.Figure]
+
+
+UNKNOWN_SUFFIX = "_unknown"
+
+
+async def family_block(ticker: str, cik: int, cf: px.CompanyFacts, family: str | None, as_of: date | None) -> FamilyBlock | None:
+    """Chiffres de la famille lus dans companyfacts (dernier 10-K connu a ``as_of`` et son comparatif), puis, SEULEMENT si un
+    poste manque sans preuve (raison ``<champ>_unknown``), la preuve d'absence lue dans le document XBRL (S31.4). None hors
+    famille ou sans 10-K lisible. Jamais d'erreur reseau : la preuve inconnue laisse la raison."""
+    if family is None:
+        return None
+    found = ffam.last_annual(cf, as_of)
+    if found is None:
+        return None
+    accession, end = found
+    prior = ffam.prior_year_end(cf, accession, end)
+    figures = ffam.family_figures(family, cf, end, accession, prior, {})
+    if figures is None:
+        return FamilyBlock(family, end, accession, {})
+    wanted = ({f.reason[:-len(UNKNOWN_SUFFIX)] for f in figures.values() if f.reason and f.reason.endswith(UNKNOWN_SUFFIX)}
+              & ffam.ABSENT_PREFIXES.keys())
+    if wanted:
+        ends = tuple(d for d in (end, prior) if d is not None)
+        absent = await prove_absent(ticker, cik, accession, sorted(wanted), ends)
+        figures = ffam.family_figures(family, cf, end, accession, prior, absent)
+    return FamilyBlock(family, end, accession, figures)
 
 
 async def read_share_check(company: CompanyReport, t: date, report_shares: float | None, *,

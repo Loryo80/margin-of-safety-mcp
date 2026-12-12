@@ -5,6 +5,35 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.23] - 2026-12-12
+
+**Banks, insurers, REITs and BDCs get their own accounting figures instead of one blanket "out of model" warning.** Nothing is
+valued new (no target price, no class, no recommendation): the figures are read from the filings, and a family is shown only when
+its figures held in a single pre-registered trial on 19 new companies (REGISTER S31.9, S31.10). No figure of a non-financial issuer changes.
+
+### Added
+- `vm_financials` and `vm_valuation`: the financial family of the issuer (`bank`, `insurer`, `reit`, `bdc`, `financial_other`), read from the
+  latest 10-K. The warning `financial_sector_out_of_model` is replaced by `financial_bank`, `financial_insurer`, `financial_reit`,
+  `financial_bdc` or `financial_other` (the `epv`, `oe0` and scores reasons keep the old code). A BDC is recognized whatever its SIC code.
+- `vm_financials` block `financial` (a `sections` choice): the family's figures, each `{value, reason}`: tangible common equity, tangible book
+  value per share, return on tangible equity, efficiency ratio (bank); equity with and without AOCI, return on equity, losses to premiums
+  (insurer); Nareit FFO, FFO per share, dividends per share (REIT); NAV per share, net investment income (BDC). An unproven absence
+  (preferred stock, goodwill, intangibles, gain on sale, real-estate impairment) never counts as zero: the XBRL instance document is read for
+  it, and without that proof the figure is null with a reason (`preferred_unknown`, `tag_conflict`, `missing_prior_year`, ...).
+  `vm_valuation` block `financial`: observed price ratios (`price_to_tbv`, `price_to_ffo`, `price_to_nav`), never a target.
+- `vm_financials` of a BDC without annual revenue returns the `financial` block with `rows` empty and `reason` `no_annual_revenue`
+  instead of the error `NO_ANNUAL_FINANCIALS`.
+
+### Changed
+- A BDC (recognized by its NAV tag, any SIC code) is now treated as a financial: its `epv`, `oe0`, margin of safety and scores are null with the reason
+  `financial_sector_out_of_model`, as for banks, where 0.1.22 computed them under `sector_unknown`. No BDC is in the 30-issuer reference.
+
+### Trial result (REGISTER S31.10)
+- Insurer: 15 of 15 comparisons held, so its figures are shown. Bank (18 of 32), REIT (3 of 6) and BDC (3 of 6) fell short of 80 %:
+  their values are null with the reason `family_not_validated` (REGISTER S31.10 lists every failing case). The causes are known (intangibles and
+  preferred stock read from a tag that does not carry the printed amount, missing net-income-to-common tags, FFO without the
+  noncontrolling-interest adjustments) and are left for a later version with a new trial.
+
 ## [0.1.22] - 2026-12-11
 
 **One share-count check, now able to read issuers with several share classes, and two signals that say "look".** Before 0.1.22, an

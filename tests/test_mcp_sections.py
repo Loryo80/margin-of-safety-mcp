@@ -54,7 +54,7 @@ async def test_default_stays_small(msft):
 async def test_sections_keep_only_the_blocks_asked_and_name_the_others(msft, fmt):
     whole = await _tool(ticker="MSFT", response_format=fmt)
     some = await _tool(ticker="MSFT", response_format=fmt, sections=["flags", "rows"])
-    assert some.pop("sections_omitted") == ["buffett", "quarterly", "capital_allocation", "trends", "scores"]
+    assert some.pop("sections_omitted") == ["buffett", "quarterly", "capital_allocation", "trends", "scores", "financial"]
     assert some == {k: v for k, v in whole.items() if k not in BLOCKS or k in ("flags", "rows")}
     assert {"ticker", "name", "cik" if fmt == "concise" else "cik_padded", "source", "warnings", "history_gaps", "years_requested",
             "years_returned", "latest_10q", "latest_10q_reason", "history_note"} <= set(some)
@@ -70,7 +70,7 @@ async def test_sections_are_read_leniently(msft):
         ticker="MSFT", sections=["rows", "flags"])
     for empty in ([], ["", "  "], None):
         assert await _tool(ticker="MSFT", sections=empty) == await _tool(ticker="MSFT")
-    assert (await _tool(ticker="MSFT", sections=list(BLOCKS)))["sections_omitted"] == []
+    assert (await _tool(ticker="MSFT", sections=[*BLOCKS, "financial"]))["sections_omitted"] == []
 
 
 async def test_unknown_section_is_refused_with_the_valid_names(msft):
@@ -115,7 +115,7 @@ async def test_vm_financials_description_keeps_room():
     """Marge sous la limite du client (16 384) : la description est la specification (0.1.19 : 15 200 avant, 15 900 apres ses ajouts)."""
     async with Client(build_server()) as c:
         tool = next(t for t in (await c.list_tools()).tools if t.name == "vm_financials")
-    assert len(tool.description) <= 15_900, len(tool.description)
+    assert len(tool.description) <= 16_200, len(tool.description)           # 0.1.23 : bloc financial, avertissements de famille
 
 
 @pytest.mark.asyncio
@@ -126,6 +126,16 @@ async def test_descriptions_name_the_0121_additions():
                  "current_debt_unproven", "finance_lease_location_unclear", "debt_leases_inside"):
         assert word in tools["vm_financials"], word
     for word in ("sector_unknown", "assumptions", "inputs"):
+        assert word in tools["vm_valuation"], word
+
+
+@pytest.mark.asyncio
+async def test_descriptions_name_the_0123_additions():
+    async with Client(build_server()) as c:
+        tools = {t.name: t.description for t in (await c.list_tools()).tools}
+    for word in ("financial_bank", "financial_other", "family_not_validated"):
+        assert word in tools["vm_financials"], word
+    for word in ("financial_bank", "price_to_tbv", "price_to_ffo", "price_to_nav"):
         assert word in tools["vm_valuation"], word
 
 

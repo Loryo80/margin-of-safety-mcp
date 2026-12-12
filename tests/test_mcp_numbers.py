@@ -375,8 +375,9 @@ def _with_sic(monkeypatch, sic):
 
 
 @pytest.mark.parametrize(("sic", "expected"), [
-    ("6022", ["financial_sector_out_of_model"]), ("6000", ["financial_sector_out_of_model"]),
-    ("6799", ["financial_sector_out_of_model"]), ("6800", []), ("5999", []),
+    # 0.1.23, S31.2 : l'avertissement de la famille ; les faits de GOOGL ne portent aucun tag de banque, d'assureur ni de BDC
+    ("6022", ["financial_other"]), ("6000", ["financial_other"]),
+    ("6799", ["financial_other"]), ("6800", []), ("5999", []),
     ("3571", []), (None, ["sector_unknown"]), ("", ["sector_unknown"]), ("n/a", ["sector_unknown"]),
 ])
 async def test_financial_sector_warning(googl_offline, dgs10, monkeypatch, sic, expected):
@@ -1124,7 +1125,7 @@ async def test_financials_gap_warning_comes_after_the_sector_warning(issuer, mon
     issuer(NEE_LIKE)
     _with_sic(monkeypatch, "6022")
     s = (await call("vm_financials", {"ticker": "X", "years": 5, "response_format": fmt})).structured_content
-    assert s["warnings"] == ["financial_sector_out_of_model", "fiscal_year_gap"]
+    assert s["warnings"] == ["financial_other", "fiscal_year_gap"]
     assert s["scores"]["reason"] == "financial_issuer"
 
 

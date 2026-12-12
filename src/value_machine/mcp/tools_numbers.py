@@ -23,8 +23,10 @@ from value_machine.mcp.serialize import compact_json, fit, to_jsonable
 from value_machine.providers.sec_edgar import service
 from value_machine.quant import buffett_metrics as _bm
 from value_machine.quant import capital as _capital
+from value_machine.quant import financial_family as _ffam
 from value_machine.quant import financials_10y as _f10
 from value_machine.quant import graham_metrics as _graham
+from value_machine.quant import parser_xbrl as _px
 from value_machine.quant import quarterly as _quarterly
 from value_machine.quant import revenue as _revenue
 from value_machine.quant import scores as _scores
@@ -84,7 +86,7 @@ CONCISE_FIELDS: tuple[str, ...] = (
 
 # Blocs de vm_financials que ``sections`` choisit, dans l'ordre de la documentation ; le reste de la
 # reponse (identite, avertissements, trous, couverture) est toujours rendu.
-BLOCKS: tuple[str, ...] = ("rows", "buffett", "flags", "quarterly", "capital_allocation", "trends", "scores")
+BLOCKS: tuple[str, ...] = ("rows", "buffett", "flags", "quarterly", "capital_allocation", "trends", "scores", "financial")
 HINT_FINANCIALS = "ask for fewer blocks (sections), fewer years or the concise format."
 # Ce que le resume garde de chaque score d'un exercice ; le detail est rendu sur demande.
 SCORE_SUMMARY: dict[str, tuple[str, ...]] = {
@@ -258,6 +260,96 @@ async def _profile_warnings(ticker: str) -> tuple[list[str], list[str]]:
 async def _warnings(ticker: str) -> list[str]:
     """Avertissements de secteur (voir ``_profile_warnings``)."""
     return (await _profile_warnings(ticker))[0]
+
+
+FAMILY_NOT_VALIDATED = "family_not_validated"                # REGISTER 0.1.23, S31.9
+
+
+def _figure_out(fig: Any, shown: bool, detailed: bool) -> dict[str, Any]:
+    if not shown:
+        return {"value": None, "reason": FAMILY_NOT_VALIDATED}
+    out: dict[str, Any] = {"value": to_jsonable(fig.value), "reason": fig.reason}
+    if detailed:
+        out["tags"], out["method"] = list(fig.tags), fig.method
+    return out
+
+
+def financial_payload(block: Any, validated: Mapping[str, bool], *, detailed: bool) -> dict[str, Any] | None:
+    """Bloc ``financial`` (S31.5 a S31.8) : famille, exercice, depot et chiffres ``{value, reason}`` ; une famille non validee
+    (S31.9) rend chaque valeur null avec ``family_not_validated``. ``None`` sans bloc (hors financieres)."""
+    if block is None:
+        return None
+    shown = bool(validated.get(block.family))
+    out: dict[str, Any] = {"family": block.family, "fiscal_year_end": block.fiscal_year_end.isoformat(),
+                           "accession": block.accession, "validated": shown,
+                           "figures": {name: _figure_out(fig, shown, detailed) for name, fig in block.figures.items()}}
+    if not block.figures:
+        out["reason"] = "no_family_figures"
+    return out
+
+
+# famille -> (ratio, chiffre au denominateur, base du numerateur, raison d'un denominateur nul ou negatif)
+_PRICE_RATIOS = {"bank": ("price_to_tbv", "tce", "market_cap", "non_positive_tce"),
+                 "reit": ("price_to_ffo", "ffo_per_share", "price", "non_positive_ffo"),
+                 "bdc": ("price_to_nav", "nav_per_share", "price", "non_positive_nav")}
+
+
+def price_ratios_payload(block: Any, market_cap: float | None, price: float | None,
+                         validated: Mapping[str, bool]) -> dict[str, Any]:
+    """Ratios de prix observes d'une famille (P/TBV, P/FFO, P/NAV), jamais une valeur cible ; ``price`` = prix implicite."""
+    out: dict[str, Any] = {"family": block.family, "ratios": {}}
+    spec = _PRICE_RATIOS.get(block.family)
+    if spec is None:
+        return out
+    name, figure, basis, non_positive = spec
+    value: float | None = None
+    fig = block.figures.get(figure)
+    numerator = market_cap if basis == "market_cap" else price
+    if not validated.get(block.family):
+        reason: str | None = FAMILY_NOT_VALIDATED
+    elif numerator is None:
+        reason = "missing_market_cap" if basis == "market_cap" else "missing_price"
+    elif fig is None or fig.value is None:
+        reason = fig.reason if fig is not None else "not_reported"
+    elif fig.value <= 0:
+        reason = non_positive
+    else:
+        value, reason = numerator / fig.value, None
+    out["ratios"][name] = {"value": to_jsonable(value), "reason": reason}
+    return out
+
+
+async def _family_block(report: pipeline.CompanyReport, as_of: date | None) -> Any:
+    """Bloc de la famille de ``report`` ; toute erreur -> None, journal ticker et type (un avis ne fait jamais echouer l'outil)."""
+    if report.family is None:
+        return None
+    try:
+        cf = await pipeline.company_facts(report.cik_padded)
+        return await pipeline.family_block(report.ticker, int(report.cik_padded), cf, report.family, as_of)
+    except Exception as exc:  # noqa: BLE001 - bloc facultatif : on degrade, on journalise
+        log.warning("family block skipped for %s: %s", report.ticker, type(exc).__name__)
+        return None
+
+
+async def _financial_only(ticker: str, years: int, as_of: date | None) -> dict[str, Any] | None:
+    """Reponse de ``vm_financials`` d'une financiere sans chiffre d'affaires annuel (BDC, S31.8) : le bloc ``financial`` seul.
+    None si l'emetteur n'est d'aucune famille ou si rien ne se lit : l'appelant garde alors son erreur."""
+    try:
+        ident = await service.resolve_ticker(ticker)
+        cf = await pipeline.company_facts(ident["cik_padded"])
+        family = _ffam.detect_family(cf, (await service.company_profile(ticker)).get("sic"), as_of=as_of)
+        if family != "bdc":                                     # S31.8 : seule une BDC remplace l'erreur
+            return None
+        block = await pipeline.family_block(ident["ticker"], ident["cik"], cf, family, as_of)
+    except Exception as exc:  # noqa: BLE001 - repli facultatif : on garde l'erreur d'origine
+        log.warning("financial-only reading skipped for %s: %s", ticker, type(exc).__name__)
+        return None
+    if block is None:
+        return None
+    return {"ticker": ident["ticker"], "name": ident["name"], "cik": int(ident["cik"]), "rows": [],
+            "reason": "no_annual_revenue", "warnings": _ffam.family_warning(family),
+            "financial": financial_payload(block, _ffam.FAMILY_VALIDATED, detailed=False),
+            "years_requested": years, "years_returned": 0, "disclaimer": DISCLAIMER}
 
 
 def years_note(returned: int, as_of: Any) -> str:
@@ -551,7 +643,7 @@ def register_numbers(server: MCPServer) -> None:
             response_format: ResponseFormat = "concise",
             sections: Annotated[list[str] | None, Field(
                 description="Blocks to return, among rows, buffett, flags, quarterly, capital_allocation, trends, "
-                            "scores. Default: all, with scores summarized.")] = None,
+                            "scores, financial. Default: all, with scores summarized.")] = None,
     ) -> dict[str, Any]:
         """SEC XBRL financials with Buffett metrics and red flags: 10 fiscal years by default.
         One more year is read for the opening balance of the first ROIC,
@@ -623,8 +715,8 @@ def register_numbers(server: MCPServer) -> None:
         say why capex or debt is null (values: README); ebit_reason, nopat_reason, net_income_reason, ocf_reason, sbc_reason and
         equity_reason do the same for those fields (no_interest_expense: pre-tax result known, no interest expense to rebuild EBIT); detailed rows add capex_lines.
         warnings: "sector_unknown" (first) when the SIC code cannot be read, no figure changes;
-        ["financial_sector_out_of_model"] for banks, insurers and real estate
-        (SIC 6000-6799); "fiscal_year_gap" (listed after it) when two consecutive fiscal years
+        a family warning (financial_bank, financial_insurer, financial_reit, financial_bdc, financial_other) replaces "financial_sector_out_of_model" for SIC
+        6000-6799 or a BDC; the block financial gives that family's figures ({value, reason}; null "family_not_validated" until validated; README); "fiscal_year_gap" (listed after it) when two consecutive fiscal years
         returned end more than 400 days apart; "mixed_revenue_definitions" (last) when the years
         read, returned or earlier, include both a proven_total and a doubtful year; else []. history_gaps lists such pairs as
         {after, before} year-end dates, [] if none: either at least one fiscal year is missing
@@ -722,16 +814,27 @@ def register_numbers(server: MCPServer) -> None:
         concise rows omit them."""
         n, t, fmt = _years(years), _as_of(as_of), _response_format(response_format)
         chosen = _sections(sections)
-        report = await pipeline.company_report(ticker, years=n, as_of=t)
+        try:
+            report = await pipeline.company_report(ticker, years=n, as_of=t)
+        except _px.XbrlError as exc:
+            only = await _financial_only(ticker, n, t) if exc.code == _px.NO_ANNUAL_FINANCIALS else None
+            if only is None:
+                raise
+            return fit(only, hint=HINT_FINANCIALS)
+        block = await _family_block(report, t)
         sector = await _warnings(report.ticker)                 # avertissements de secteur : seuls a piloter la logique financiere
+        financial = FINANCIAL_WARNING in sector or report.family is not None
+        sector = _ffam.family_sector_warnings(sector, report.family)       # S31.2 : l'avertissement de la famille
         gaps = pipeline.history_gaps(report.rows)
         warnings = [*sector, *(["fiscal_year_gap"] if gaps else []),
                     *mixed_revenue_warnings(report)]
-        scores = scores_payload(report.rows, report.history, FINANCIAL_WARNING in sector)
-        concise = {**_concise_report(report, gaps, FINANCIAL_WARNING in sector),
+        scores = scores_payload(report.rows, report.history, financial)
+        concise = {**_concise_report(report, gaps, financial),
                    "scores": scores_summary(scores) if chosen is None else scores,
                    "warnings": warnings, "years_requested": n,
                    "years_returned": len(report.rows)}
+        if block is not None:
+            concise["financial"] = financial_payload(block, _ffam.FAMILY_VALIDATED, detailed=False)
         if len(report.rows) < n:
             concise["years_note"] = years_note(len(report.rows), t)
         coverage = {k: concise[k] for k in ("years_requested", "years_returned", "years_note") if k in concise}
@@ -767,6 +870,8 @@ def register_numbers(server: MCPServer) -> None:
         detailed["capital_allocation"] = concise["capital_allocation"]
         detailed["trends"] = concise["trends"]
         detailed["scores"] = scores
+        if block is not None:
+            detailed["financial"] = financial_payload(block, _ffam.FAMILY_VALIDATED, detailed=True)
         return fit(select_blocks(detailed, chosen), concise=lambda: select_blocks(concise, chosen),
                    hint=HINT_FINANCIALS)
 
@@ -865,7 +970,8 @@ def register_numbers(server: MCPServer) -> None:
         fcf_ttm (the four last quarters of vm_financials) with fcf_fiscal_year (ocf - capex of the last fiscal
         year): differs when signs are opposite or the gap is 25% or more of that year's |ocf|; null with a reason
         if unknown. No figure here changes.
-        warnings, in this order: "sector_unknown" when the SIC code cannot be read; "financial_sector_out_of_model" for SIC 6000-6799 (epv is then
+        warnings, in this order: "sector_unknown" when the SIC code cannot be read; "financial_sector_out_of_model" or a family warning
+        (financial_bank ... financial_other, with a financial block of price ratios: price_to_tbv, price_to_ffo, price_to_nav) for SIC 6000-6799 (epv is then
         null with that reason, since operating income of banks and insurers includes interest,
         so margin_of_safety is null too); "share_count_unchecked" then "split_unchecked" (both
         above); "cover_shares_gap" (the cover page of the latest 10-K or 10-Q, filed after the last 10-K and within 120 days, counts 10% or more shares than the last 10-K's diluted count (split-adjusted in Alpaca mode): the market cap is kept but may be too low, check it; with price it applies below the 1.2 refusal, with Alpaca prices there is no upper limit; a smaller cover count is not flagged; cover_shares and cover_shares_filed show it); "capex_surge" when the latest fiscal year's CapEx/revenue is well above its median
@@ -913,18 +1019,21 @@ def register_numbers(server: MCPServer) -> None:
         r = await pipeline.valuation_report(ticker, as_of=t, missing_prices_ok=True,
                                             market_cap=market_cap, price=price)
         sector, exchanges = await _profile_warnings(r.company.ticker)
+        block = await _family_block(r.company, t)
+        financial = FINANCIAL_WARNING in sector or r.company.family is not None
+        sector = _ffam.family_sector_warnings(sector, r.company.family)    # S31.2 : l'avertissement de la famille
         price_implied = implied_price(r.market_cap, r.shares)
         last_row = r.company.rows[-1]
         ttm_check = ttm_check_payload(r.company.quarterly, last_row["ocf"], last_row["capex"])
         warnings = [*sector, *r.warnings, *capex_warnings(r.company.flags), *ttm_warnings(ttm_check),
                     *listing_warnings(price_implied, exchanges, r.market_cap_source),
                     *mixed_revenue_warnings(r.company)]
-        epv = financial_epv() if FINANCIAL_WARNING in sector else to_jsonable(r.epv)
+        epv = financial_epv() if financial else to_jsonable(r.epv)
         margin, margin_reason = mos(r.market_cap, epv.get("equity") if isinstance(epv, dict) else None)
         oe0 = to_jsonable(r.oe0)
-        if FINANCIAL_WARNING in sector and oe0.get("value") is None:
+        if financial and oe0.get("value") is None:
             oe0 = {**oe0, "reason": FINANCIAL_WARNING}     # 0.1.12 : meme raison que l'EPV
-        return fit({
+        out = {
             "ticker": r.company.ticker, "name": r.company.name, "cik": int(r.company.cik_padded),
             "t": to_jsonable(r.t), "price_day": to_jsonable(r.price_day),
             "raw_close": to_jsonable(r.raw_close), "shares": to_jsonable(r.shares),
@@ -951,8 +1060,11 @@ def register_numbers(server: MCPServer) -> None:
             "capital_return": capital_return_payload(r.company.rows, r.market_cap,
                                                      r.market_cap_reason),
             "altman_z": altman_z_payload(r.company.rows, r.market_cap, r.market_cap_reason,
-                                         FINANCIAL_WARNING in sector),
+                                         financial),
             "oe_yield": to_jsonable(r.oe_yield), "implied_growth": to_jsonable(r.implied_growth),
             "margin_of_safety": to_jsonable(margin), "margin_of_safety_reason": margin_reason,
             "warnings": warnings, "disclaimer": DISCLAIMER,
-        })
+        }
+        if block is not None:
+            out["financial"] = price_ratios_payload(block, r.market_cap, price_implied, _ffam.FAMILY_VALIDATED)
+        return fit(out)

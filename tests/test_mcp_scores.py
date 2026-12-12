@@ -232,7 +232,8 @@ async def test_jpm_financial_issuer_not_scored(issuer_offline):
     for fmt in ("concise", "detailed"):
         f = await _tool("vm_financials", {"ticker": "JPM", "as_of": "2026-11-20",
                                           "response_format": fmt})
-        assert "financial_sector_out_of_model" in f["warnings"]
+        # S31.2 : extrait de 26 tags sans tag de banque (fixture) -> financial_other
+        assert "financial_other" in f["warnings"] and "financial_sector_out_of_model" not in f["warnings"]
         s = f["scores"]
         assert set(s) == SCORES_KEYS
         assert s["reason"] == "financial_issuer" and s["years"] == []

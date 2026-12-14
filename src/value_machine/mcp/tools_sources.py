@@ -188,7 +188,13 @@ def register_sources(server: MCPServer) -> None:
         left after min_value_usd, while counts counts all changes. concise: 20 rows per list.
         A 13F is up to ~4.5 months old when filed. Amendments (13F-HR/A) are merged into
         their quarter: a restatement replaces it, new holdings are added; filings lists
-        every document used. changes compares the two most recent quarters."""
+        every document used. changes compares the two most recent quarters. value_units (per
+        period and per filing): dollars; thousands_by_date (filed before 2023-01-03);
+        thousands_detected (median value per share under 1 USD on 5+ share lines, confirmed by
+        the closes at the report date: values x 1000, warning thirteen_f_thousands_detected); or
+        dollars_unconfirmed (that median, but the closes could not confirm the unit: values left
+        as filed, maybe 1000x too small, warning thirteen_f_units_unconfirmed). A checked filing
+        carries unit_check (verdict, median_ratio of value per share to close, priced, reason)."""
         q = int(_bounded("quarters", quarters, THIRTEEN_F_QUARTERS))
         if not min_value_usd >= 0:
             raise _invalid(f"min_value_usd must be >= 0, got {min_value_usd}.")

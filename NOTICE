@@ -23,4 +23,8 @@ Alpaca
   user's own Alpaca agreement. No price series or price-derived data is distributed with
   this project.
 
-Not affiliated with the SEC, the Federal Reserve Bank of St. Louis or Alpaca.
+OpenFIGI
+  CUSIP-to-ticker mapping is requested at run time from the OpenFIGI API (https://www.openfigi.com/api),
+  without a key, under its terms of service. No mapping data is distributed with this project.
+
+Not affiliated with the SEC, the Federal Reserve Bank of St. Louis, Alpaca or OpenFIGI.

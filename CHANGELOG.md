@@ -5,6 +5,26 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.30] - 2026-12-14
+
+Versions 0.1.28 and 0.1.29 were never published.
+
+Rule frozen in REGISTER S39.1 before the code; measured per S39.4 (S39.5: passed).
+
+### Fixed
+- `vm_holdings_13f`: a 13F filed after 2023-01-03 that still reports its values in thousands (Baupost, 2026) was served
+  1000x too low. A median value per share under 1 USD on at least 5 share lines now triggers a market check (the median
+  alone is no proof: a dollar filing made mostly of warrants and rights has one too, DuPont Capital 2026). The 10 largest
+  share lines are priced (CUSIP to ticker by OpenFIGI, no key; raw Alpaca close of the last session on or before the
+  report date): median value per share / close between 0.0005 and 0.002 -> values x 1000, `value_units`
+  `thousands_detected`, warning `thirteen_f_thousands_detected`; between 0.5 and 2 -> `dollars`; otherwise, or fewer than
+  3 lines priced (no Alpaca key, no ticker, provider down) -> left as filed, `dollars_unconfirmed`, warning
+  `thirteen_f_units_unconfirmed`. Each checked filing carries `unit_check`. `value_units` now takes the values `dollars`,
+  `thousands_by_date`, `thousands_detected` and `dollars_unconfirmed` (it was a sentence), per period and per filing.
+  Same rule as capital-flow-mcp.
+- New outside service: for a filing under check, the CUSIPs of its 10 largest share lines are sent to OpenFIGI
+  (`api.openfigi.com`, no key, nothing about the user), cached 30 days.
+
 ## [0.1.27] - 2026-12-12
 
 **Makes room in the tool descriptions. No computed figure changes** (replay of the 0.1.26 reference on 30 issuers: 0 gaps).

@@ -193,11 +193,14 @@ response, a log, an error or a file.
 | --- | --- | --- |
 | `SEC_USER_AGENT` (your name and e-mail) | SEC | SEC tools refuse with a message saying what to set. |
 | `FRED_API_KEY` | FRED | The public fredgraph CSV is read instead, chosen by configuration (never as a fallback after an error); `units` is `null`. |
-| `ALPACA_API_KEY`, `ALPACA_SECRET_KEY` | Alpaca | Pass `market_cap` or `price` to `vm_valuation`; otherwise price-based figures are `null` with a reason. With `price`, the split check is skipped (`split_unchecked`). Fundamentals stay available. |
+| `ALPACA_API_KEY`, `ALPACA_SECRET_KEY` | Alpaca | Pass `market_cap` or `price` to `vm_valuation`; otherwise price-based figures are `null` with a reason. With `price`, the split check is skipped (`split_unchecked`). Fundamentals stay available. Without them, a 13F whose values look like thousands cannot be confirmed (`dollars_unconfirmed`). |
 
 Alpaca: use **paper-trading** API keys. They work for Alpaca's market-data API and cannot
 place real orders. The server only calls the market-data endpoint
 (`data.alpaca.markets`: daily bars and corporate actions) and never places orders.
+
+OpenFIGI (no key): only when `vm_holdings_13f` meets a filing whose values look like thousands, the CUSIPs of its 10
+largest share lines are sent to `api.openfigi.com` to find their tickers. Nothing about you is sent.
 
 Optional: `VALUE_MACHINE_CACHE` sets the cache directory (default: the system user cache,
 e.g. `%LOCALAPPDATA%\margin-of-safety-mcp\Cache`, `~/.cache/margin-of-safety-mcp`,

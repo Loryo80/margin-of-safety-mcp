@@ -925,3 +925,167 @@ async def test_min_value_concise_cut_applies_to_the_filtered_lists(patched_fetch
     assert len(ch["new_positions"]) == 20
     assert ch["truncated_lists"]["new_positions"] == {"shown": 20, "total": 30}
     assert ch["counts"]["new"] == 35
+
+
+# ------------------ 13F unit detection (REGISTER S38.1, 0.1.29)
+#
+# Found live on 2026-12-13: Baupost's 13F for 2026-06-30 and 2026-09-30 (filed after the 2023 switch to dollars) still
+# reports the value column in THOUSANDS; the date-only rule served Amazon at 932,781 USD for 3,743,854 shares.
+
+def _thousands_routes(n_lines: int, *, put_call_line: bool = False) -> dict[str, str]:
+    rows = [("13F-HR", "0001234567-26-000002", "2026-11-14", "2026-09-30")]
+    lines = [(f"ISSUER{i}", f"00000000{i}", 25_000 + i, 100_000) for i in range(n_lines)]  # 0.25 USD per share as filed
+    table = _infotable(*lines)
+    if put_call_line:   # an option line priced at 50 USD a share, ignored by the rule
+        table = table.replace("</informationTable>",
+                              "<infoTable><nameOfIssuer>OPT</nameOfIssuer><titleOfClass>CALL</titleOfClass>"
+                              "<cusip>000000099</cusip><value>5000000</value><shrsOrPrnAmt><sshPrnamt>100000</sshPrnamt>"
+                              "<sshPrnamtType>SH</sshPrnamtType></shrsOrPrnAmt><putCall>Call</putCall></infoTable>"
+                              "</informationTable>")
+    return {"submissions/CIK0001234567.json": _submissions_13f(rows),
+            "00012345672600000" + "2/index.json": _IDX,
+            "00012345672600000" + "2/form13fInfoTable.xml": table}
+
+
+def _closes(monkeypatch, closes, reason=None):
+    """Market closes from a table instead of OpenFIGI + Alpaca (REGISTER S39.1); records the calls."""
+    calls = []
+
+    async def fake(cusips, day):
+        calls.append((list(cusips), day))
+        return {c: closes[c] for c in cusips if c in closes}, reason
+    monkeypatch.setattr(service, "_thirteen_f_market_closes", fake)
+    return calls
+
+
+async def test_thirteen_f_in_thousands_after_2023_is_detected_and_converted(patched_fetch, monkeypatch):
+    """S39.1: the median only triggers; the closes at the report date (250 USD vs 0.25 as filed) confirm thousands."""
+    calls = _closes(monkeypatch, {f"00000000{i}": 250.0 for i in range(5)})
+    patched_fetch(_thousands_routes(5, put_call_line=True))
+    result = await service.institution_holdings("1234567", quarters=1, response_format="detailed")
+    period = result["periods"][0]
+    assert period["value_units"] == "thousands_detected"
+    f = period["filings"][0]
+    assert f["value_units"] == "thousands_detected"
+    assert f["unit_check"]["verdict"] == "thousands" and f["unit_check"]["priced"] == 5
+    assert f["unit_check"]["median_ratio"] == pytest.approx(0.001, rel=1e-3)
+    by_cusip = {p["cusip"]: p for p in period["positions"]}
+    assert by_cusip["000000000"]["value_usd"] == 25_000_000
+    assert by_cusip["000000099"]["value_usd"] == 5_000_000_000, "the whole document is in thousands"
+    assert result["warnings"] == ["thirteen_f_thousands_detected"]
+    assert calls == [([f"00000000{i}" for i in (4, 3, 2, 1, 0)], date(2026, 9, 30))], "largest share lines, report date"
+
+
+async def test_thirteen_f_low_median_stays_in_dollars_when_the_market_says_dollars(patched_fetch, monkeypatch):
+    """Found in measure S38.5 (DuPont Capital, 2026-09-30): a dollar filing made mostly of warrants and rights priced
+    under 1 USD has a median under 1 USD; S38.1 multiplied the whole book by 1000. The closes equal the implied prices."""
+    _closes(monkeypatch, {f"00000000{i}": (25_000 + i) / 100_000 for i in range(5)})
+    patched_fetch(_thousands_routes(5))
+    result = await service.institution_holdings("1234567", quarters=1, response_format="detailed")
+    period = result["periods"][0]
+    assert period["value_units"] == "dollars"
+    assert period["filings"][0]["unit_check"]["verdict"] == "dollars"
+    assert {p["value_usd"] for p in period["positions"]} == {25_000 + i for i in range(5)}
+    assert "warnings" not in result
+
+
+async def test_thirteen_f_low_median_without_confirmation_is_left_as_filed(patched_fetch, monkeypatch):
+    """No close (no Alpaca key, no ticker, provider down): left as filed, never x1000 on the median alone, and said."""
+    _closes(monkeypatch, {"000000000": 250.0}, reason="alpaca_not_configured")    # 1 priced line, 3 needed
+    patched_fetch(_thousands_routes(5))
+    result = await service.institution_holdings("1234567", quarters=1, response_format="detailed")
+    period = result["periods"][0]
+    assert period["value_units"] == "dollars_unconfirmed"
+    check = period["filings"][0]["unit_check"]
+    assert check["verdict"] == "undetermined" and check["priced"] == 1 and check["reason"] == "alpaca_not_configured"
+    assert {p["value_usd"] for p in period["positions"]} == {25_000 + i for i in range(5)}
+    assert result["warnings"] == ["thirteen_f_units_unconfirmed"]
+
+
+@pytest.mark.parametrize(("ratios", "verdict"), [
+    ([1.0] * 3, "dollars"), ([0.5] * 3, "dollars"), ([2.0] * 3, "dollars"),
+    ([0.001] * 3, "thousands"), ([0.0005] * 3, "thousands"), ([0.002] * 3, "thousands"),
+    ([0.49] * 3, "undetermined"), ([2.01] * 3, "undetermined"), ([0.0021] * 3, "undetermined"),
+    ([0.00049] * 3, "undetermined"), ([1.0, 1.0], "undetermined"), ([], "undetermined"),
+    ([0.001, 0.001, 1.0], "thousands"), ([0.001, 1.0, 1.0], "dollars"),
+    ([1.0, 0.001, 0.001, 1.0], "dollars"),             # even count: mean of the two middle ratios, 0.5005
+    ([3.0, 0.001, 0.001, 3.0], "dollars"),             # 1.5005, while the upper middle alone (3.0) is out of band
+])
+def test_thirteen_f_unit_verdict_bands(ratios, verdict):
+    assert service._thirteen_f_unit_verdict(ratios)[0] == verdict
+
+
+async def test_thirteen_f_with_four_share_lines_stays_in_dollars(patched_fetch):
+    patched_fetch(_thousands_routes(4))
+    result = await service.institution_holdings("1234567", quarters=1, response_format="detailed")
+    period = result["periods"][0]
+    assert period["value_units"] == "dollars"
+    assert {p["value_usd"] for p in period["positions"]} == {25_000 + i for i in range(4)}
+    assert "warnings" not in result
+
+
+async def test_thirteen_f_units_by_date_before_2023(patched_fetch):
+    routes = _thousands_routes(5)
+    routes["submissions/CIK0001234567.json"] = _submissions_13f(
+        [("13F-HR", "0001234567-26-000002", "2022-11-14", "2022-09-30")])
+    patched_fetch(routes)
+    result = await service.institution_holdings("1234567", quarters=1, response_format="detailed")
+    period = result["periods"][0]
+    assert period["value_units"] == "thousands_by_date"
+    assert period["positions"][0]["value_usd"] == 25_004_000
+    assert "warnings" not in result, "the date rule is the documented one, no warning"
+
+
+def test_thirteen_f_unit_rule_boundaries():
+    filed = date(2026, 11, 14)
+    row = lambda v, s, t="SH", pc=None: {"value_raw": v, "shares": s, "shares_type": t, "put_call": pc}
+    just_below = [row(99, 100)] * 5           # 0.99 USD
+    at_one = [row(100, 100)] * 5              # 1.00 USD: not strictly below
+    assert service._thirteen_f_unit(just_below, filed) == "market_check"
+    assert service._thirteen_f_unit(at_one, filed) == "dollars"
+    assert service._thirteen_f_unit([row(1, 100, "PRN")] * 5, filed) == "dollars", "principal lines are not shares"
+    assert service._thirteen_f_unit([row(1, 100, None)] * 5, filed) == "dollars", "a line without a type is not priced"
+    assert service._thirteen_f_unit([row(1, 100, pc="Put")] * 5, filed) == "dollars", "options are ignored"
+    assert service._thirteen_f_unit([row(0, 100)] * 5, filed) == "dollars", "zero values are ignored"
+    assert service._thirteen_f_unit(just_below, date(2022, 11, 14)) == "thousands_by_date"
+    assert service._thirteen_f_unit(just_below, None) is None
+
+
+async def test_thirteen_f_market_closes_skips_refused_symbols_and_stops_on_auth(monkeypatch):
+    """One symbol Alpaca refuses (DuPont: an OpenFIGI warrant ticker) loses only its own close; missing credentials stop
+    the check with a reason; the close is the last session on or before the report date."""
+    from value_machine.providers import openfigi
+    from value_machine.providers.prices import alpaca
+    from value_machine.providers.prices.pit import Bar, PriceError
+
+    async def figi(cusips):
+        return {"C1": "LYNX", "C2": "GCTS.WS", "C3": "SNEX", "C4": "SNEX", "C5": "BAD UNIT"}, None
+
+    async def bars(symbol, start, end):
+        assert (start, end) == (date(2026, 9, 20), date(2026, 9, 30))
+        if symbol == "GCTS.WS":
+            raise PriceError("Alpaca /v2/stocks/GCTS.WS/bars: HTTP 404")
+        return [Bar(date(2026, 9, 29), 11.0, 1.0, 0.0), Bar(date(2026, 9, 30), 12.34 if symbol == "LYNX" else 64.64, 1.0, 0.0),
+                Bar(date(2026, 10, 1), 999.0, 1.0, 0.0)]                  # after the report date: never used
+    monkeypatch.setattr(openfigi, "tickers", figi)
+    monkeypatch.setattr(alpaca, "fetch_bars", bars)
+    closes, reason = await service._thirteen_f_market_closes(["C1", "C2", "C3", "C4", "C5"], date(2026, 9, 30))
+    assert closes == {"C1": 12.34, "C3": 64.64, "C4": 64.64} and reason is None
+
+    async def refused(symbol, start, end):
+        raise alpaca.PriceAuthError("ALPACA_API_KEY / ALPACA_SECRET_KEY are not set")
+    monkeypatch.setattr(alpaca, "fetch_bars", refused)
+    assert await service._thirteen_f_market_closes(["C1"], date(2026, 9, 30)) == ({}, "alpaca_not_configured_or_refused")
+
+    async def no_figi(cusips):
+        return {}, "openfigi_http_429"
+    monkeypatch.setattr(openfigi, "tickers", no_figi)
+    assert await service._thirteen_f_market_closes(["C1"], date(2026, 9, 30)) == ({}, "openfigi_http_429")
+
+
+def test_openfigi_ticker_is_the_single_distinct_one():
+    from value_machine.providers import openfigi
+    assert openfigi.ticker_of({"data": [{"ticker": "BRK/B"}, {"ticker": "BRK/B"}]}) == "BRK.B"
+    assert openfigi.ticker_of({"data": [{"ticker": "AAA"}, {"ticker": "BBB"}]}) is None
+    assert openfigi.ticker_of({"warning": "No identifier found."}) is None
+    assert openfigi.ticker_of(None) is None

@@ -1084,6 +1084,100 @@ def _thirteen_f_value_usd(value_raw: int | None, filed: date | None) -> int | No
     return value_raw if filed >= _THIRTEEN_F_WHOLE_DOLLARS_FROM else value_raw * 1000
 
 
+# REGISTER S38.1 / S39.1 (0.1.29): some filers kept reporting THOUSANDS after the 2023 switch (Baupost 2026: Amazon at
+# 932,781 USD for 3,743,854 shares). The date alone cannot see it. A median implied price under 1 USD only TRIGGERS a
+# market check: a dollar filing made mostly of warrants and rights has one too (DuPont Capital 2026-09-30, multiplied by
+# 1000 by the median alone in measure S38.5). Same rule and bounds as capital-flow-mcp.
+THIRTEEN_F_THOUSANDS_MEDIAN_PRICE = 1.0     # median value / shares strictly below -> market check
+THIRTEEN_F_THOUSANDS_MIN_ROWS = 5           # share lines needed before the median is trusted
+THIRTEEN_F_CHECK_LINES = 10                 # largest share lines priced against the market
+THIRTEEN_F_CHECK_MIN_PRICED = 3
+THIRTEEN_F_DOLLARS_RATIO = (0.5, 2.0)       # implied price / close
+THIRTEEN_F_THOUSANDS_RATIO = (0.0005, 0.002)
+THIRTEEN_F_CLOSE_LOOKBACK_DAYS = 10
+
+
+def _thirteen_f_share_lines(rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    return [r for r in rows if (r.get("shares_type") or "").upper() == "SH" and not r.get("put_call")
+            and (r.get("value_raw") or 0) > 0 and (r.get("shares") or 0) > 0]
+
+
+def _thirteen_f_unit(rows: list[dict[str, Any]], filed: date | None) -> str | None:
+    """First pass on one information table: ``dollars``, ``thousands_by_date``, ``market_check`` (median implied price
+    under 1 USD on 5+ share lines: the market decides); None when the filing date is unknown."""
+    if filed is None:
+        return None
+    if filed < _THIRTEEN_F_WHOLE_DOLLARS_FROM:
+        return "thousands_by_date"
+    prices = sorted(r["value_raw"] / r["shares"] for r in _thirteen_f_share_lines(rows))
+    if len(prices) < THIRTEEN_F_THOUSANDS_MIN_ROWS:
+        return "dollars"
+    mid = len(prices) // 2
+    median = prices[mid] if len(prices) % 2 else (prices[mid - 1] + prices[mid]) / 2
+    return "market_check" if median < THIRTEEN_F_THOUSANDS_MEDIAN_PRICE else "dollars"
+
+
+def _thirteen_f_unit_verdict(ratios: list[float]) -> tuple[str, float | None]:
+    """("dollars" | "thousands" | "undetermined", median ratio) from implied price / close per priced line."""
+    if len(ratios) < THIRTEEN_F_CHECK_MIN_PRICED:
+        return "undetermined", None
+    s = sorted(ratios)
+    mid = len(s) // 2
+    median = s[mid] if len(s) % 2 else (s[mid - 1] + s[mid]) / 2
+    if THIRTEEN_F_DOLLARS_RATIO[0] <= median <= THIRTEEN_F_DOLLARS_RATIO[1]:
+        return "dollars", median
+    if THIRTEEN_F_THOUSANDS_RATIO[0] <= median <= THIRTEEN_F_THOUSANDS_RATIO[1]:
+        return "thousands", median
+    return "undetermined", median
+
+
+async def _thirteen_f_market_closes(cusips: list[str], day: date) -> tuple[dict[str, float], str | None]:
+    """({cusip: raw close of the last session on or before ``day``}, reason): OpenFIGI then Alpaca (sip, raw).
+    Alpaca is asked one symbol at a time, so a symbol it refuses loses only its own close. Never raises."""
+    from value_machine.providers import openfigi
+    from value_machine.providers.prices import alpaca
+    from value_machine.providers.prices.pit import PriceError
+
+    tickers, reason = await openfigi.tickers(cusips)
+    if not tickers:
+        return {}, reason or "figi_no_ticker"
+    closes: dict[str, float] = {}
+    by_ticker: dict[str, float | None] = {}
+    for cusip, ticker in tickers.items():
+        if ticker not in by_ticker:
+            by_ticker[ticker] = None
+            if not ticker.replace(".", "").isalnum():
+                continue                                   # not a symbol Alpaca can serve (e.g. a unit with a space)
+            try:
+                bars = await alpaca.fetch_bars(ticker, day - timedelta(days=THIRTEEN_F_CLOSE_LOOKBACK_DAYS), day)
+            except alpaca.PriceAuthError:
+                return closes, "alpaca_not_configured_or_refused"
+            except alpaca.PriceProviderError:
+                return closes, "alpaca_unavailable"
+            except PriceError:
+                continue                                   # unknown symbol or inconsistent series: no close
+            bars = [b for b in bars if b.day <= day]
+            if bars and bars[-1].raw_close > 0:
+                by_ticker[ticker] = bars[-1].raw_close
+        if by_ticker[ticker] is not None:
+            closes[cusip] = by_ticker[ticker]
+    return closes, reason
+
+
+async def _thirteen_f_check_units(rows: list[dict[str, Any]], report_date: date | None) -> dict[str, Any]:
+    """S39.1 market check of a table the median flagged: the 10 largest share lines, implied price / close."""
+    top = sorted(_thirteen_f_share_lines(rows), key=lambda r: -r["value_raw"])[:THIRTEEN_F_CHECK_LINES]
+    if report_date is None:
+        return {"verdict": "undetermined", "median_ratio": None, "priced": 0, "lines_checked": len(top),
+                "reason": "report_date_unknown"}
+    cusips = list(dict.fromkeys(r["cusip"] for r in top if r.get("cusip")))
+    closes, reason = await _thirteen_f_market_closes(cusips, report_date)
+    ratios = [r["value_raw"] / r["shares"] / closes[r["cusip"]] for r in top if closes.get(r.get("cusip") or "")]
+    verdict, median = _thirteen_f_unit_verdict(ratios)
+    return {"verdict": verdict, "median_ratio": median, "priced": len(ratios), "lines_checked": len(top),
+            "reason": reason}
+
+
 async def _info_table(cik: int, filing: dict[str, Any]) -> list[dict[str, Any]]:
     """Fetch and parse one 13F-HR information table.
 
@@ -1216,13 +1310,21 @@ async def _quarter_positions(
                 "cannot be rebuilt.",
             )
         filed = _parse_iso_date(doc.get("filing_date"))
+        table = await _info_table(cik, doc)
+        unit = _thirteen_f_unit(table, filed)
+        if unit == "market_check":
+            check = await _thirteen_f_check_units(table, _parse_iso_date(doc.get("report_date")))
+            entry["unit_check"] = check
+            unit = {"thousands": "thousands_detected", "dollars": "dollars"}.get(check["verdict"], "dollars_unconfirmed")
+        entry["value_units"] = unit
+        scale = 1000 if unit in ("thousands_by_date", "thousands_detected") else 1
         converted = [{
             "issuer": row["issuer"],
             "cusip": row["cusip"],
             "class": row["class"],
             "shares": row["shares"],
-            "value_usd": _thirteen_f_value_usd(row["value_raw"], filed),
-        } for row in await _info_table(cik, doc)]
+            "value_usd": None if unit is None or row["value_raw"] is None else row["value_raw"] * scale,
+        } for row in table]
         # An original or a RESTATEMENT is the whole quarter; NEW HOLDINGS appends.
         rows = rows + converted if kind == "NEW HOLDINGS" else converted
     return rows or []
@@ -1319,11 +1421,14 @@ async def institution_holdings(
             # seeing `reported: 500, shown: 20` cannot tell whether 21 or 480 qualified.
             "positions_filtered": len(positions),
             "positions_shown": len(positions),
+            # S38.1: per document (an amendment carries its own filing date and table).
             "value_units": (
-                "whole dollars (filed on/after 2023-01-03)"
-                if filed and filed >= _THIRTEEN_F_WHOLE_DOLLARS_FROM
-                else "converted from thousands (filed before 2023-01-03)"
+                "thousands_detected" if any(f.get("value_units") == "thousands_detected" for f in filings)
+                else "dollars_unconfirmed" if any(f.get("value_units") == "dollars_unconfirmed" for f in filings)
+                else "dollars" if filed and filed >= _THIRTEEN_F_WHOLE_DOLLARS_FROM
+                else "thousands_by_date"
             ),
+            "value_units_all": {f.get("value_units") for f in filings},   # internal, removed before return
             "positions": positions,
             # Internal, stripped before the payload is returned — the delta compares these so a
             # threshold crossing cannot masquerade as a trade.
@@ -1356,6 +1461,14 @@ async def institution_holdings(
         "periods": periods,
         "note": _LATENCY_NOTE,
     }
+
+    warnings = [w for units, w in (("thousands_detected", "thirteen_f_thousands_detected"),
+                                   ("dollars_unconfirmed", "thirteen_f_units_unconfirmed"))
+                if any(units in p.get("value_units_all", ()) for p in periods)]
+    for p in periods:
+        p.pop("value_units_all", None)
+    if warnings:
+        payload["warnings"] = warnings
 
     if len(periods) >= 2 and not periods[0].get("error") and not periods[1].get("error"):
         payload["changes"] = _holdings_delta(periods[0], periods[1])

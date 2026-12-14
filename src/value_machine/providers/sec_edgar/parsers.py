@@ -29,7 +29,7 @@ against the next one — returning, of course, an empty list.
 $400M position as $400,000 — a number that is wrong by 1000x, entirely plausible,
 and would never raise. This module deliberately returns the RAW value and leaves
 the units conversion to :mod:`.service`, which knows the filing date; see
-``_THIRTEEN_F_WHOLE_DOLLARS_FROM``. Splitting it that way keeps the parser dumb, but
+``_THIRTEEN_F_WHOLE_DOLLARS_FROM`` (and ``_thirteen_f_unit``: some filers kept thousands after 2023, REGISTER S38.1). Splitting it that way keeps the parser dumb, but
 the trap is documented in both places because getting it wrong is invisible.
 """
 from __future__ import annotations
@@ -603,6 +603,7 @@ def parse_information_table(xml_text: str) -> list[dict[str, Any]]:
             "value_raw": _to_int(_text(node, "value")),
             "shares": _to_int(_text(shares_node, "sshPrnamt") if shares_node is not None else None),
             "shares_type": _text(shares_node, "sshPrnamtType") if shares_node is not None else None,
+            "put_call": _text(node, "putCall"),
             "investment_discretion": _text(node, "investmentDiscretion"),
             "voting_sole": _to_int(_text(voting, "Sole") if voting is not None else None),
         })

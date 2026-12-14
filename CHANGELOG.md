@@ -21,7 +21,6 @@ Rule frozen in REGISTER S39.1 before the code; measured per S39.4 (S39.5: passed
   3 lines priced (no Alpaca key, no ticker, provider down) -> left as filed, `dollars_unconfirmed`, warning
   `thirteen_f_units_unconfirmed`. Each checked filing carries `unit_check`. `value_units` now takes the values `dollars`,
   `thousands_by_date`, `thousands_detected` and `dollars_unconfirmed` (it was a sentence), per period and per filing.
-  Same rule as capital-flow-mcp.
 - New outside service: for a filing under check, the CUSIPs of its 10 largest share lines are sent to OpenFIGI
   (`api.openfigi.com`, no key, nothing about the user), cached 30 days.
 

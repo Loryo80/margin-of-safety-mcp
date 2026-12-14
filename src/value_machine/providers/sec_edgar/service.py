@@ -1087,7 +1087,7 @@ def _thirteen_f_value_usd(value_raw: int | None, filed: date | None) -> int | No
 # REGISTER S38.1 / S39.1 (0.1.29): some filers kept reporting THOUSANDS after the 2023 switch (Baupost 2026: Amazon at
 # 932,781 USD for 3,743,854 shares). The date alone cannot see it. A median implied price under 1 USD only TRIGGERS a
 # market check: a dollar filing made mostly of warrants and rights has one too (DuPont Capital 2026-09-30, multiplied by
-# 1000 by the median alone in measure S38.5). Same rule and bounds as capital-flow-mcp.
+# 1000 by the median alone in measure S38.5).
 THIRTEEN_F_THOUSANDS_MEDIAN_PRICE = 1.0     # median value / shares strictly below -> market check
 THIRTEEN_F_THOUSANDS_MIN_ROWS = 5           # share lines needed before the median is trusted
 THIRTEEN_F_CHECK_LINES = 10                 # largest share lines priced against the market

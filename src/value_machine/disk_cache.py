@@ -19,6 +19,7 @@ from __future__ import annotations
 import gzip
 import hashlib
 import os
+import threading
 import time
 import zlib
 from pathlib import Path
@@ -35,10 +36,18 @@ def enabled() -> bool:
     return os.environ.get(ENV_DISABLE, "1") != "0"
 
 
+COMPRESS_LEVEL = 6          # moitie du temps du niveau 9 pour 4 % de taille en plus (instances XBRL, 0.1.31)
+
+
+def pack(data: bytes) -> bytes:
+    """gzip sans date : memes octets pour un meme contenu."""
+    return gzip.compress(data, compresslevel=COMPRESS_LEVEL, mtime=0)
+
+
 def write_atomic(path: Path, data: bytes) -> bool:
     """Ecrit ``data`` (deja compresse si voulu) de facon atomique. Fichier temporaire
-    propre au processus : deux executions simultanees ne s'ecrasent pas. Echec -> False."""
-    tmp = path.with_name(f"{path.name}.{os.getpid()}.tmp")
+    propre au processus et au fil : deux ecritures simultanees ne s'ecrasent pas. Echec -> False."""
+    tmp = path.with_name(f"{path.name}.{os.getpid()}.{threading.get_ident()}.tmp")
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         tmp.write_bytes(data)
@@ -74,4 +83,4 @@ def get(namespace: str, key: str, max_age_s: float) -> tuple[str, float] | None:
 
 def put(namespace: str, key: str, text: str) -> None:
     if enabled():
-        write_atomic(_path(namespace, key), gzip.compress(text.encode("utf-8"), mtime=0))
+        write_atomic(_path(namespace, key), pack(text.encode("utf-8")))

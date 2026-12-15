@@ -93,7 +93,7 @@ async def document_text(cik: int, d: SourceDoc) -> str:
         fresh_ttl=provider.TTL_ARCHIVE_DOC, store=False)
     text = parsers.html_to_text(html)                 # valide AVANT d'ecrire le cache
     if disk_cache.enabled():
-        disk_cache.write_atomic(path, gzip.compress(text.encode("utf-8"), mtime=0))
+        disk_cache.write_atomic(path, disk_cache.pack(text.encode("utf-8")))
     return text
 
 

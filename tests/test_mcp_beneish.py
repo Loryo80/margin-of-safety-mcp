@@ -9,13 +9,12 @@ MSFT epinglees sont recalculees a la main depuis les faits annuels us-gaap bruts
 msft_companyfacts.json.gz (premier depot 10-K de chaque exercice), sans passer par le module des
 scores.
 """
-import json
 from datetime import date
 
 import pytest
 from mcp_helpers import call
 
-from value_machine.mcp.serialize import MAX_RESPONSE_CHARS
+from value_machine.mcp.serialize import MAX_RESPONSE_CHARS, json_text
 from value_machine.mcp.tools_numbers import BLOCKS
 from value_machine.providers.fred import service as fred
 
@@ -244,6 +243,6 @@ async def test_no_judgement_words_in_beneish(issuer_offline):
 async def test_fifteen_years_fit_with_beneish(ticker, fmt, issuer_offline):
     issuer_offline(ticker)
     s = await _tool("vm_financials", {"ticker": ticker, "years": 15, "response_format": fmt})
-    assert "truncated" not in s and len(json.dumps(s)) < MAX_RESPONSE_CHARS
+    assert "truncated" not in s and len(json_text(s)) < MAX_RESPONSE_CHARS      # la mesure de fit
     assert len(s["scores"]["years"]) == len(s["rows"])
     assert all("current" in y["beneish"]["indices"]["dsri"] for y in s["scores"]["years"])

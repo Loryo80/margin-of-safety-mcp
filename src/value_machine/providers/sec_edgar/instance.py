@@ -11,18 +11,26 @@ un XML illisible -> EdgarError PARSE_FAILED.
 from __future__ import annotations
 
 import gzip
+import hashlib
+import html
+import inspect
 import io
 import json
+import marshal
 import os
 import re
+from collections import OrderedDict
+from collections.abc import Iterable
 from dataclasses import dataclass
 from datetime import date
+from functools import partial
 from pathlib import Path
 from xml.etree import ElementTree
 
 from value_machine import disk_cache
-from value_machine.providers.sec_edgar import provider
+from value_machine.providers.sec_edgar import off_loop, provider
 from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
+from value_machine.providers.sec_edgar.filing_lock import one_reader
 
 CACHE_ENV = "VALUE_MACHINE_CACHE"
 # Version de l'extraction (parse_instance + format du cache de faits). A INCREMENTER a
@@ -57,14 +65,21 @@ def _qualify(qname: str, prefixes: dict[str, str]) -> str:
     return f"{_taxonomy(prefixes.get(prefix, prefix))}:{local}"
 
 
+def _events(xml: bytes) -> list[tuple[str, object]]:
+    try:
+        return list(ElementTree.iterparse(io.BytesIO(xml), events=("start-ns", "end")))
+    except ElementTree.ParseError as exc:
+        raise EdgarError(ErrorCode.PARSE_FAILED, f"instance XBRL illisible : {exc}") from exc
+
+
 def parse_instance(xml: bytes) -> list[InstanceFact]:
     """Faits numeriques (contexte + unite) d'une instance XBRL. Les faits nil ou non
     numeriques sont ignores ; un contexte ou une unite manquants -> erreur."""
+    return _facts(_events(xml))
+
+
+def _facts(events: Iterable[tuple[str, object]]) -> list[InstanceFact]:
     prefixes: dict[str, str] = {}
-    try:
-        events = list(ElementTree.iterparse(io.BytesIO(xml), events=("start-ns", "end")))
-    except ElementTree.ParseError as exc:
-        raise EdgarError(ErrorCode.PARSE_FAILED, f"instance XBRL illisible : {exc}") from exc
     contexts: dict[str, tuple[date | None, date, tuple]] = {}
     units: dict[str, str] = {}
     candidates = []
@@ -134,22 +149,56 @@ def _line_name(token: str, prefixes: dict[str, str]) -> str:
 def parse_lease_locations(xml: bytes) -> dict[str, tuple[str, ...] | None] | None:
     """{"current"|"noncurrent"|"total": lignes nommees} ; une liste dont les contextes divergent -> None.
     XML illisible -> None (aucune correction)."""
-    prefixes: dict[str, str] = {}
-    seen: dict[str, set[tuple[str, ...]]] = {}
     try:
-        for kind, item in ElementTree.iterparse(io.BytesIO(xml), events=("start-ns", "end")):
-            if kind == "start-ns":
-                prefixes.setdefault(item[0], item[1])
-                continue
-            uri, _, local = item.tag[1:].partition("}")
-            part = LEASE_LOCATION_LISTS.get(local)
-            if part is None or _taxonomy(uri) != "us-gaap" or item.get("contextRef") is None:
-                continue
-            lines = tuple(sorted(_line_name(t, prefixes) for t in (item.text or "").split()))
-            seen.setdefault(part, set()).add(lines)
+        return _locations(ElementTree.iterparse(io.BytesIO(xml), events=("start-ns", "end")))
     except ElementTree.ParseError:
         return None
+
+
+def _locations(events: Iterable[tuple[str, object]]) -> dict[str, tuple[str, ...] | None]:
+    prefixes: dict[str, str] = {}
+    seen: dict[str, set[tuple[str, ...]]] = {}
+    for kind, item in events:
+        if kind == "start-ns":
+            prefixes.setdefault(item[0], item[1])
+            continue
+        uri, _, local = item.tag[1:].partition("}")
+        part = LEASE_LOCATION_LISTS.get(local)
+        if part is None or _taxonomy(uri) != "us-gaap" or item.get("contextRef") is None:
+            continue
+        lines = tuple(sorted(_line_name(t, prefixes) for t in (item.text or "").split()))
+        seen.setdefault(part, set()).add(lines)
     return {part: (next(iter(v)) if len(v) == 1 else None) for part, v in seen.items()}
+
+
+# ------------------------------------------------------------------ notes qui parlent de location
+_NOTE = re.compile(r"capital(?:ized)?\W+lease|capital (?:and financ|or financ)|financ\w+ lease", re.IGNORECASE)
+
+
+def parse_lease_notes(xml: bytes) -> tuple[str, ...] | None:
+    """REGISTER S44ter.1 : textes (sans balises HTML) des notes ``*TextBlock`` qui nomment une location-financement ;
+    un bloc repris dans un plus grand est omis. XML illisible -> None."""
+    texts = []
+    try:
+        depth = 0
+        for event, item in ElementTree.iterparse(io.BytesIO(xml), events=("start", "end")):
+            depth += 1 if event == "start" else -1
+            if event == "start":
+                continue
+            if item.tag.endswith("TextBlock") and (raw := "".join(item.itertext())):
+                text = html.unescape(re.sub(r"<[^>]+>", " ", html.unescape(raw)))
+                text = re.sub(r"\s+", " ", text)
+                if _NOTE.search(text):
+                    texts.append(text)
+            if depth == 1:                            # fait lu (enfant de la racine) : memoire rendue ; jamais un
+                item.clear()                          # element interieur, son texte sert encore au bloc qui le contient
+    except ElementTree.ParseError:
+        return None
+    kept: list[str] = []
+    for text in sorted(texts, key=len, reverse=True):
+        if not any(text[:200] in larger for larger in kept):
+            kept.append(text)
+    return tuple(kept)
 
 
 # ------------------------------------------------------------------ localisation + cache
@@ -186,7 +235,7 @@ def _dump_facts(path: Path, facts: list[InstanceFact]) -> bool:
     rows = [[f.name, f.taxonomy, f.value, f.unit, f.start.isoformat() if f.start else None,
              f.end.isoformat(), [list(d) for d in f.dims]] for f in facts]
     payload = {"version": FACTS_VERSION, "facts": rows}
-    return disk_cache.write_atomic(path, gzip.compress(json.dumps(payload).encode("utf-8"), mtime=0))
+    return disk_cache.write_atomic(path, disk_cache.pack(json.dumps(payload).encode("utf-8")))
 
 
 def _load_facts(path: Path) -> list[InstanceFact] | None:
@@ -211,19 +260,122 @@ def _load_xml(path: Path) -> bytes | None:
         return None
 
 
+# Emplacements ("leaseloc") et notes ("leasenotes") de location deja extraits du XML de l'instance. Leur version est
+# tiree des regles memes (code des fonctions, listes et motifs) : toute modification d'une regle ecarte les valeurs
+# gardees. Une valeur gardee ne vaut que pour le XML en cache de la meme taille et de la meme date ; XML absent : ignoree.
+def _rule_text(rule) -> str:
+    if callable(rule):
+        try:
+            return inspect.getsource(rule)
+        except (OSError, TypeError):                  # sans source (paquet compile) : le code lui-meme
+            return marshal.dumps(rule.__code__).hex()
+    if isinstance(rule, re.Pattern):
+        return f"{rule.pattern}|{rule.flags}"
+    return repr(sorted(rule.items()) if isinstance(rule, dict) else rule)
+
+
+def lease_rules(kind: str) -> tuple:
+    """Regles d'ou vient chaque valeur gardee (lues a l'appel : un remplacement compte)."""
+    return {"leaseloc": (_locations, _line_name, _taxonomy, LEASE_LOCATION_LISTS),
+            "leasenotes": (parse_lease_notes, _NOTE)}[kind]
+
+
+def lease_version(kind: str) -> str:
+    return hashlib.sha256("\n".join(map(_rule_text, lease_rules(kind))).encode("utf-8")).hexdigest()[:16]
+
+
+def _lease_path(cik: int, accession: str, kind: str) -> Path:
+    return cache_dir() / "sec_instances" / str(cik) / f"{accession}.{kind}.json.gz"
+
+
+def _xml_state(cik: int, accession: str) -> list[int] | None:
+    try:
+        stat = _cache_path(cik, accession).stat()
+    except OSError:
+        return None
+    return [stat.st_size, stat.st_mtime_ns]
+
+
+def _dump_lease(cik: int, accession: str, kind: str, value: dict | tuple) -> None:
+    """Gardee seulement a cote de son XML en cache (sinon rien n'est ecrit)."""
+    if (state := _xml_state(cik, accession)) is not None:
+        payload = {"version": lease_version(kind), "xml": state, "value": value}
+        disk_cache.write_atomic(_lease_path(cik, accession, kind), disk_cache.pack(json.dumps(payload).encode("utf-8")))
+
+
+def _load_lease(cik: int, accession: str, kind: str, shape: type) -> dict | list | None:
+    """Valeur gardee ; absente, corrompue, d'un autre type, d'une autre version ou d'un autre XML -> None (relue)."""
+    try:
+        payload = json.loads(gzip.decompress(_lease_path(cik, accession, kind).read_bytes()))
+        if (isinstance(payload, dict) and payload.get("version") == lease_version(kind)
+                and payload.get("xml") == _xml_state(cik, accession) is not None and isinstance(payload["value"], shape)):
+            return payload["value"]
+    except disk_cache.READ_ERRORS:
+        pass
+    return None
+
+
+# Faits des derniers depots lus, en memoire : plusieurs regles relisent la meme instance. Cle : le fichier de faits et son
+# etat (date, taille) ; un fichier change ou retire est relu.
+KEEP_FACTS = 6
+_recent_facts: OrderedDict[tuple, list[InstanceFact]] = OrderedDict()
+
+
+def _facts_key(path: Path) -> tuple | None:
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    return str(path), FACTS_VERSION, stat.st_mtime_ns, stat.st_size
+
+
+def _remember(path: Path, facts: list[InstanceFact]) -> None:
+    if (key := _facts_key(path)) is not None and path.is_file():
+        _recent_facts[key] = list(facts)
+        while len(_recent_facts) > KEEP_FACTS:
+            _recent_facts.popitem(last=False)
+
+
+def _cached_facts(path: Path) -> list[InstanceFact] | None:
+    key = _facts_key(path)
+    if key is None or not path.is_file():
+        return None
+    if key in _recent_facts:
+        _recent_facts.move_to_end(key)
+        return list(_recent_facts[key])
+    facts = _load_facts(path)
+    if facts is not None:
+        _remember(path, facts)
+    return facts
+
+
+def _read_xml(cik: int, accession: str, xml: bytes, *, keep_xml: bool) -> list[InstanceFact]:
+    """Faits de l'instance et, de la meme analyse, emplacements de location ; gardes sur disque, avec le XML si ``keep_xml``.
+
+    Peut finir dans le fil d'analyse apres l'abandon de l'appel (exercice abandonne) : ses fichiers sont alors ecrits plus
+    tard, chacun entier (``write_atomic``) et identique a ce qu'une nouvelle analyse du meme XML ecrirait ; sans danger."""
+    events = _events(xml)
+    facts = _facts(events)                            # valide AVANT d'ecrire un cache
+    if keep_xml:
+        disk_cache.write_atomic(_cache_path(cik, accession), disk_cache.pack(xml))
+    _dump_facts(_facts_path(cik, accession), facts)
+    _dump_lease(cik, accession, "leaseloc", _locations(events))
+    return facts
+
+
+@one_reader
 async def fetch_instance(cik: int, accession: str) -> list[InstanceFact] | None:
     """Faits de l'instance du depot ``accession``, ou None si le depot n'en a pas."""
     path, fpath = _cache_path(cik, accession), _facts_path(cik, accession)
-    if fpath.is_file() and (cached := _load_facts(fpath)) is not None:
+    if (cached := _cached_facts(fpath)) is not None:
         return cached
     if path.is_file() and (xml := _load_xml(path)) is not None:
         try:
-            facts = parse_instance(xml)
-        except EdgarError:
-            facts = None                              # XML en cache illisible : re-telecharger
-        if facts is not None:
-            _dump_facts(fpath, facts)
+            facts = await off_loop.run(partial(_read_xml, cik, accession, xml, keep_xml=False))
+            _remember(fpath, facts)
             return facts
+        except EdgarError:
+            pass                                      # XML en cache illisible : re-telecharger
     p = provider.get_provider()
     folder = f"Archives/edgar/data/{cik}/{accession.replace('-', '')}"
     try:
@@ -236,19 +388,44 @@ async def fetch_instance(cik: int, accession: str) -> list[InstanceFact] | None:
     if name is None:
         return None
     raw = (await p.fetch(f"{folder}/{name}", host="www", fresh_ttl=0, store=False)).encode("utf-8")
-    facts = parse_instance(raw)                       # valide AVANT d'ecrire le cache
-    disk_cache.write_atomic(path, gzip.compress(raw, mtime=0))
-    _dump_facts(fpath, facts)
+    facts = await off_loop.run(partial(_read_xml, cik, accession, raw, keep_xml=True))
+    _remember(fpath, facts)
     return facts
 
 
-async def fetch_lease_locations(cik: int, accession: str) -> dict[str, tuple[str, ...] | None] | None:
-    """S29.11.2 : emplacement de la location-financement lu dans l'instance du depot (cache disque).
-    XML deja en cache : aucune autre lecture. Instance absente ou XML non conserve -> None."""
+async def _raw_instance(cik: int, accession: str) -> bytes | None:
+    """XML de l'instance, du cache disque s'il y est. Instance absente ou XML non conserve -> None."""
     path = _cache_path(cik, accession)
     xml = _load_xml(path) if path.is_file() else None
     if xml is None:
         if await fetch_instance(cik, accession) is None:
             return None
         xml = _load_xml(path) if path.is_file() else None
-    return None if xml is None else parse_lease_locations(xml)
+    return xml
+
+
+async def fetch_lease_locations(cik: int, accession: str) -> dict[str, tuple[str, ...] | None] | None:
+    """S29.11.2 : emplacement de la location-financement lu dans l'instance du depot (cache disque).
+    Deja extrait ou XML deja en cache : aucune autre lecture. Instance absente ou XML non conserve -> None."""
+    kept = _load_lease(cik, accession, "leaseloc", dict)
+    if kept is None:
+        xml = await _raw_instance(cik, accession)     # une instance lue ici garde ses emplacements
+        kept = None if xml is None else _load_lease(cik, accession, "leaseloc", dict)
+        if kept is None:
+            found = None if xml is None else await off_loop.run(parse_lease_locations, xml)
+            if found is not None:                     # illisible : inconnu, jamais garde
+                _dump_lease(cik, accession, "leaseloc", found)
+            return found
+    return {part: None if lines is None else tuple(lines) for part, lines in kept.items()}
+
+
+async def fetch_lease_notes(cik: int, accession: str) -> tuple[str, ...] | None:
+    """S44ter.1 : textes des notes qui parlent de location-financement (meme lecture que les emplacements)."""
+    kept = _load_lease(cik, accession, "leasenotes", list)
+    if kept is not None:
+        return tuple(kept)
+    xml = await _raw_instance(cik, accession)
+    notes = None if xml is None else await off_loop.run(parse_lease_notes, xml)
+    if notes is not None:                             # illisible : inconnu, jamais garde
+        _dump_lease(cik, accession, "leasenotes", notes)
+    return notes

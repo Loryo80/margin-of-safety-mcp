@@ -20,6 +20,8 @@ from datetime import date
 from value_machine.quant import financials_10y as f10
 from value_machine.quant import normalizer as nz
 from value_machine.quant.buffett_metrics import DebtOf, Ratio, default_debt
+from value_machine.quant.debt_filing import lease_only
+from value_machine.quant.debt_rules import LEASES_INSIDE_UNKNOWN
 
 
 def net_cash(r: f10.FinancialYear, *, debt_of: DebtOf = default_debt) -> Ratio:
@@ -30,12 +32,11 @@ def net_cash(r: f10.FinancialYear, *, debt_of: DebtOf = default_debt) -> Ratio:
     return Ratio(cash - debt, None, provisional)
 
 
-FINANCE_LEASE_PREFIX = "FinanceLeaseLiability"
 INCLUDES_FINANCE_LEASES = frozenset({nz.DEBT_NONCURRENT_INCL_FINANCE_LEASES, nz.DEBT_CURRENT_INCL_FINANCE_LEASES})
 
 
 def net_cash_excl_finance_leases(r: f10.FinancialYear, *, debt_of: DebtOf = default_debt) -> Ratio:
-    """Cash excedentaire - (dette - composantes ``FinanceLeaseLiability*``) (REGISTER 0.1.19, S25).
+    """Cash excedentaire - (dette - composantes de location-financement) (REGISTER 0.1.19, S25).
 
     Une composante qui inclut les loyers de financement dans son montant les rend inseparables : None."""
     provisional = not f10.DEBT_DEFINITION_FROZEN
@@ -43,9 +44,10 @@ def net_cash_excl_finance_leases(r: f10.FinancialYear, *, debt_of: DebtOf = defa
     components = getattr(getattr(r, "debt", None), "components", None)
     if cash is None or debt is None or not components:
         return Ratio(None, "missing_input", provisional)
-    if any(tag in INCLUDES_FINANCE_LEASES for tag, _ in components):
+    if (any(tag in INCLUDES_FINANCE_LEASES for tag, _ in components)
+            or getattr(r.debt, "note", None) == LEASES_INSIDE_UNKNOWN):
         return Ratio(None, "finance_leases_not_separated", provisional)
-    leases = sum(v for tag, v in components if tag.startswith(FINANCE_LEASE_PREFIX))
+    leases = sum(v for tag, v in components if lease_only(nz._local(tag)))
     leases += getattr(r.debt, "leases_inside", None) or 0.0       # S29.11.2 : deja dans les lignes de dette
     return Ratio(cash - (debt - leases), None, provisional)
 

@@ -16,7 +16,8 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from value_machine import disk_cache
-from value_machine.providers.sec_edgar import instance, provider
+from value_machine.providers.sec_edgar import instance, provider, raw_files
+from value_machine.providers.sec_edgar.filing_lock import one_reader
 
 # A INCREMENTER a toute modification de parse_calculation ou du format du cache.
 CALC_VERSION = 2
@@ -111,7 +112,7 @@ def _dump(path: Path, roles: list[Role] | None, *, version: int = CALC_VERSION) 
     rows = None if roles is None else [[r.uri, [[a.parent, a.child, a.weight, a.prohibited] for a in r.arcs]]
                                        for r in roles]
     payload = {"version": version, "roles": rows}
-    return disk_cache.write_atomic(path, gzip.compress(json.dumps(payload).encode("utf-8"), mtime=0))
+    return disk_cache.write_atomic(path, disk_cache.pack(json.dumps(payload).encode("utf-8")))
 
 
 def _load(path: Path) -> tuple[bool, list[Role] | None]:
@@ -128,6 +129,7 @@ def _load(path: Path) -> tuple[bool, list[Role] | None]:
         return False, None
 
 
+@one_reader
 async def fetch_calculation(cik: int, accession: str) -> list[Role] | None:
     """Structure de calcul du depot ``accession``, ou None s'il n'en a pas de lisible."""
     path = _cache_path(cik, accession)
@@ -145,7 +147,9 @@ async def fetch_calculation(cik: int, accession: str) -> list[Role] | None:
     name = locate_calculation(names)
     roles = None
     if name is not None:
-        raw = await p.fetch(f"{folder}/{name}", host="www", fresh_ttl=0, store=False)
+        # un schema porte aussi presentation et libelles : lu une fois pour tous ; un _cal.xml ne sert qu'ici
+        raw = (await raw_files.fetch(folder, name) if name.lower().endswith(".xsd")
+               else await p.fetch(f"{folder}/{name}", host="www", fresh_ttl=0, store=False))
         try:
             roles = _read(raw.encode("utf-8")) or None
         except _Unreadable:

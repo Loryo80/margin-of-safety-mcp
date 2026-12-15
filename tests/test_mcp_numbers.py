@@ -131,7 +131,7 @@ async def test_financials_concise_is_small(googl_offline):
     r = await call("vm_financials", {"ticker": "GOOGL", "as_of": "2025-06-30"})
     assert not r.is_error
     s = r.structured_content
-    assert len(s["rows"]) == 10 and set(s["rows"][0]) <= {"fiscal_year_end", "original_filing_date", "debt_components", "debt_method", "debt_note", "debt_leases_inside",
+    assert len(s["rows"]) == 10 and set(s["rows"][0]) <= {"fiscal_year_end", "original_filing_date", "debt_components", "debt_method", "debt_note", "debt_leases_inside", "sbc_method",
                                                       "dividends_paid_reason", "buybacks_reason",
                                                       "revenue_method", "excess_cash_reason", "revenue_doubtful", "securities_method", "securities_note", "shares_method", "diluted_shares_latest_basis_reason", "capex_method", "capex_note", "capex_reason", "debt_reason",
                                                       "total_assets_reason", "retained_earnings_reason",
@@ -819,7 +819,7 @@ async def test_financial_sector_epv_is_null_with_reason(googl_offline, dgs10, mo
     assert s["epv"] == {"operations": None, "equity": None, "reason": "financial_sector_out_of_model",
                         "missing_inputs": []}
     assert s["margin_of_safety"] is None and s["margin_of_safety_reason"]
-    assert s["oe0"]["value"] is not None                     # le reste est inchange
+    assert s["oe0"] == {"value": None, "reason": "financial_sector_out_of_model"}    # 0.1.31, S41.5
 
 
 async def test_non_financial_epv_is_kept(googl_offline, dgs10, monkeypatch):
@@ -1208,7 +1208,6 @@ async def test_valuation_docstring_names_the_cover_gap_warning(googl_offline):
 
 async def test_valuation_payload_carries_the_cover_gap_warning(googl_offline, dgs10, monkeypatch):
     import dataclasses
-    from datetime import timedelta
 
     from value_machine import pipeline
     from value_machine.providers.prices import alpaca, pit
@@ -1241,6 +1240,11 @@ async def test_valuation_10q_balance_block_and_unreadable_cash(googl_offline, dg
     async def hist(cik, since):
         return history.FilingHistory(cik, since, (q,), True, ("p-001.json",))
     monkeypatch.setattr(history, "filing_history", hist)
+
+    async def first_read(view, cik, reason_10k, accession, end, filed, files=None):
+        # S44.5.2 (tests/test_mcp_0131_wiring.py) : hors reseau, la structure du 10-Q manque ; premiere lecture seule ici
+        return tn._nz.debt_in_filing(view, end, accession, filed)
+    monkeypatch.setattr(pipeline, "debt_of_10q", first_read)
     args = {"ticker": "GOOGL", "as_of": "2025-06-30", "market_cap": 2.0e12}
     before = (await call("vm_valuation", args)).structured_content
     block = before["epv_latest_10q_balance"]

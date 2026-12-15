@@ -14,7 +14,7 @@ import pytest
 from mcp_helpers import call
 
 from value_machine import pipeline
-from value_machine.mcp.serialize import MAX_RESPONSE_CHARS
+from value_machine.mcp.serialize import MAX_RESPONSE_CHARS, json_text
 from value_machine.mcp.tools_numbers import BLOCKS
 from value_machine.providers.fred import service as fred
 from value_machine.providers.prices import alpaca
@@ -57,7 +57,9 @@ DETAILED_ROW_KEYS = {"interest_expense_reason", "ppe_method", "fiscal_year_end",
                      "revenue_method", "cash_method", "excess_cash_reason", "revenue_doubtful",
                      "securities_method", "securities_lines", "securities_note",                 # 0.1.15
                      "capex_method", "capex_note", "capex_lines", "capex_reason", "debt_reason", "debt_note", "debt_leases_inside", "capex_zero_proven",    # 0.1.18, 0.1.19
-                     "ebit_reason", "nopat_reason", "net_income_reason", "ocf_reason", "sbc_reason", "equity_reason", "diluted_shares_latest_basis_reason"}                       # 0.1.19
+                     "ebit_reason", "nopat_reason", "net_income_reason", "ocf_reason", "sbc_reason", "equity_reason", "diluted_shares_latest_basis_reason",                       # 0.1.19
+                     "eps_split_factor_reason",                                  # 0.1.31 (S42.2.4)
+                     "sbc_method", "sbc_lines"}                                  # 0.1.31 (S43.2)
 SCORE_REASON_KEYS = ("total_assets_reason", "retained_earnings_reason", "gross_profit_reason")
 FINANCIALS_TOP_KEYS = {"ticker", "name", "cik", "buffett", "flags", "rows", "source", "history_note",
                        "latest_10q", "latest_10q_reason", "quarterly", "capital_allocation",
@@ -329,7 +331,7 @@ async def test_blocks_and_row_keys(issuer_offline):
         assert {"buffett", "flags", "quarterly", "capital_allocation", "trends", "scores"} <= set(s)
     assert c["scores"] == d["scores"]
     for r in c["rows"]:
-        assert set(r) == OLD_CONCISE_ROW_KEYS | SCORE_ROW_KEYS | {"interest_expense", "interest_expense_reason"} | {"revenue_method", "excess_cash_reason",
+        assert set(r) == OLD_CONCISE_ROW_KEYS | SCORE_ROW_KEYS | {"interest_expense", "interest_expense_reason", "sbc_method"} | {"revenue_method", "excess_cash_reason",
                                                                          "revenue_doubtful",   # 0.1.13
                                                                          "securities_method", "securities_note", "shares_method", "diluted_shares_latest_basis_reason", "capex_method", "capex_note", "capex_reason", "debt_reason", "debt_note", "debt_leases_inside",
                                                                          "ebit_reason", "nopat_reason", "net_income_reason", "ocf_reason", "sbc_reason", "equity_reason", "interest_expense_reason"}  # 0.1.15, 0.1.19
@@ -364,7 +366,7 @@ async def test_scores_block_has_exactly_the_descriptive_keys(issuer_offline):
 async def test_fifteen_years_fit_with_scores(fmt, issuer_offline):
     issuer_offline("MSFT")
     s = await _tool("vm_financials", {"ticker": "MSFT", "years": 15, "response_format": fmt})
-    assert "truncated" not in s and len(json.dumps(s)) < MAX_RESPONSE_CHARS
+    assert "truncated" not in s and len(json_text(s)) < MAX_RESPONSE_CHARS      # la mesure de fit
     assert len(s["scores"]["years"]) == len(s["rows"]) == 15
 
 

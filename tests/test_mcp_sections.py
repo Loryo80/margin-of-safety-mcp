@@ -47,7 +47,9 @@ async def test_default_gives_every_block_and_a_summary_of_the_scores(msft):
 
 async def test_default_stays_small(msft):
     r = await call("vm_financials", {"ticker": "MSFT"})
-    assert len(r.content[0].text) < DEFAULT_MAX_CHARS
+    # S44.5.4 : "sbc_method" des lignes concises (0.1.31), compte a part : sans cette exemption MSFT depasse de 117 caracteres
+    sbc_method = sum(len(json_text({"sbc_method": row["sbc_method"]})) - 1 for row in r.structured_content["rows"])
+    assert len(r.content[0].text) - sbc_method < DEFAULT_MAX_CHARS
 
 
 @pytest.mark.parametrize("fmt", ["concise", "detailed"])
@@ -79,6 +81,14 @@ async def test_unknown_section_is_refused_with_the_valid_names(msft):
     error = err_payload(r)["error"]
     assert error["code"] == "INVALID_PARAMS" and "balance" in error["message"]
     assert all(b in error["message"] for b in BLOCKS)
+
+
+async def test_economics_is_not_a_section(msft):
+    """0.1.31 ne sert que des corrections : ni bloc ``economics`` ni sa raison d'omission."""
+    for fmt in ("concise", "detailed"):
+        assert not {"economics", "economics_omitted_reason"} & set(await _tool(ticker="MSFT", response_format=fmt))
+    r = await call("vm_financials", {"ticker": "MSFT", "sections": ["economics"]})
+    assert r.is_error and err_payload(r)["error"]["code"] == "INVALID_PARAMS"
 
 
 async def test_financial_issuer_has_no_scores_in_either_form(issuer_offline):

@@ -3,6 +3,8 @@
 Les sujets ``FINANCIALS_*`` et ``VALUATION_*`` sont des morceaux CONTIGUS des descriptions 0.1.26 de
 ``vm_financials`` et ``vm_valuation``, deplaces mot pour mot (S36.2) : mis bout a bout dans l'ordre, ils
 redonnent la description d'origine (``tests/test_mcp_guide.py``). Ne pas les retoucher sans regle nouvelle.
+Les retouches posterieures (0.1.31) sont enregistrees dans
+``tests/fixtures/mcp_guide_edits_*.json``, defaites avant la comparaison.
 """
 from __future__ import annotations
 
@@ -49,7 +51,7 @@ debt_method, the debt definition
         (DebtCurrent) above the current parts replaces them if the filing proves it
         (matching total or calculation). debt_note: null, current_debt_unproven (parts kept),
         current_debt_disagrees (line smaller), current_debt_conflict, current_debt_may_include_leases
-        (maybe double) or finance_lease_location_unclear. debt_leases_inside: finance leases already
+        (maybe double), finance_lease_location_unclear or current_debt_line_unproven (a short-term debt line shown on the balance sheet but not proven by its calculation: not added, value kept). Current credit lines, loans, notes and other short-term borrowings that the balance sheet's calculation places under current liabilities are added to the debt (see debt_components); LineOfCredit, a note figure, never is. When the balance sheet places the noncurrent debt under the line that includes finance leases, that line is used (incl_finance_leases). The two balance-sheet proofs above (added current lines, switch to the line that includes finance leases) and the printed debt below apply only when the filing has exactly one balance-sheet role; the other debt checks (a current part counted twice or missing, a finance lease already inside, capital leases before ASC 842) still apply with several. Whatever the method, when the balance sheet shows more debt than was counted (by more than 0.5 %), or proves a different debt, the debt is the sum of its printed debt lines plus the finance leases outside them (debt_method balance_sheet_lines), only if every line is proven; otherwise it is null with debt_reason debt_line_not_mapped. Other null reasons: current_debt_duplicate_unclear (a current part maybe counted twice), current_debt_line_unproven, finance_lease_location_unclear (a finance lease maybe already inside), sec_unavailable_debt_rules_not_applied (the SEC did not answer while the filing was read: the debt checks were not applied; not kept in any cache, ask again later). A current part of long-term debt held outside the debt lines stays in the debt; other short-term borrowings held there do not. Capital leases of annual filings before ASC 842 are added once when the filing shows they are outside the debt. Two more notes: finance_leases_inside_amount_unknown (the debt includes finance leases of an unpublished amount) and capital_lease_location_unknown (a capital lease of 0.5 to 5 % of the debt, place unknown: not added, value kept). debt_leases_inside: finance leases already
         in the debt lines. "borrowings_only_by_dimension": borrowings tagged
         only by a dimension (segment, entity), so debt is null, never 0.
         Each year also carries revenue_method: "chain" (the usual revenue tags), "proven_total" (an
@@ -76,7 +78,7 @@ debt_method, the debt definition
         (published subtotal), "none_reported_instance" (zero: no tag known as a security; an unusual
         deposit tag can be missed), "balance_structure" (a line of the filing's own current assets
         sum), "balance_structure_zero" (that sum matches its total and every nonzero line is
-        recognized as something else) or null (unknown). securities_note "possibly_in_other_lines"
+        recognized as something else), "not_on_balance_sheet" (zero: the tagged securities item is a note figure, not on the filing's only balance sheet, whose current assets show no other investment line, for a balance-sheet date that filing prints; a listed item shown there replaces it, as "tagged") or null (unknown). securities_note "possibly_in_other_lines"
         marks such a zero when a line like "prepaid and other current assets" is not empty and
         placements reach 3 % of current assets: doubtful. Limit:
         securities inside "other current assets" are not seen. Detailed rows add securities_lines
@@ -86,14 +88,21 @@ debt_method, the debt definition
         other way) when the filing tags thousands or millions as units (McDonald's: 716.4) and both
         its own net income / diluted EPS and its cover page give that factor; "implied_ni_over_eps";
         "_later_filing" when read in a later 10-K; "shares_scale_suspect" (null: contradicted, no
-        factor proven). diluted_shares_latest_basis_reason says why it is null. Limit: a wrong count
+        factor proven); "diluted_shares_implausible" (null: <= 0, or under half its filing's basic count); "_basic_and_diluted": from BasicAndDiluted tags, in a filing without diluted tags. diluted_shares_latest_basis_reason says why it is null. eps_split_factor (detailed rows)
+        carries the diluted EPS of that filing to the latest split basis; eps_split_factor_reason:
+        split_factor_unknown when a split link between two consecutive annual filings is not proven by restated
+        shares or EPS (then every older filing has a null factor, never 1), else the reason of eps_diluted. Limit: a wrong count
         with neither proof is not seen. Quarters use "reported_3m_rescaled_1e6", same
         proofs.
-        capex_method: how capex was read (tagged, or summed from the cash-flow statement with acquisitions on their own line
-        left out); capex_note: includes_investments, unconfirmed_line (doubtful printed label, value kept) or intangibles_only (software or intangibles on the only investing line, value kept); capex_reason and
+        capex_method: how capex was read (tagged; tagged_plus_cash_flow_lines or cash_flow_lines: re-read on the filing's investing lines, in capex_lines; or summed from the cash-flow statement with acquisitions on their own line left out); capex_line_unclear: a doubtful or unbalanced investing section; capex_note: includes_investments, unconfirmed_line (doubtful printed label, value kept) or intangibles_only (software or intangibles on the only investing line, value kept); capex_reason and
         debt_reason
-        say why capex or debt is null (values: README); ebit_reason, nopat_reason, net_income_reason, ocf_reason, sbc_reason and
-        equity_reason do the same for those fields (no_interest_expense: pre-tax result known, no interest expense to rebuild EBIT); interest_expense (0.1.24) is a concise field with its own reason; detailed rows add capex_lines.
+        say why capex or debt is null (values: README);
+        net_income is the income available to common stockholders (diluted) when the filing tags it, else
+        NetIncomeLoss: for an issuer with preferred stock the available-to-common figure is below the consolidated net
+        income; when the original 10-K has neither, the basic figure available to common stockholders, else ProfitLoss
+        less the noncontrolling share;
+        ebit_reason, nopat_reason, net_income_reason, ocf_reason, sbc_reason and
+        equity_reason do the same for those fields (no_interest_expense: pre-tax result known, no interest expense to rebuild EBIT; interest_expense_negative: that interest is negative); a negative annual sbc, capex or interest_expense is null (<field>_negative; interest: unless the filing's next interest tag carries the exact opposite); interest_expense is a concise field with its own reason; sbc_method: tagged, or cash_flow_structure when the usual tag is not in the filing's cash-flow statement and the stock-based compensation line(s) under operating activities are read from its XBRL instance; detailed rows add capex_lines and sbc_lines ({tag, value}).
 """
 
 FINANCIALS_WARNINGS_AND_HISTORY = """\
@@ -118,7 +127,7 @@ warnings: "sector_unknown" (first) when the SIC code cannot be read, no figure c
 FINANCIALS_QUARTERLY = """\
 quarterly: a block SEPARATE from the audited years (nothing here feeds the metrics or flags; vm_valuation reads its ttm in ttm_check and epv_detail):
         the last 4 fiscal quarters known at as_of and their trailing-twelve-month sum
-        (ttm) for revenue, operating_income, net_income, ocf, capex, sbc, fcf and diluted_shares. fcf = ocf - capex of the same quarter (SBC not deducted; method ocf_minus_capex; missing_input if one is null; capex_not_confirmed when the latest year's capex is not method tagged without a note, because quarterly capex is not checked against its printed label). 10-Q figures
+        (ttm) for revenue, operating_income, net_income, ocf, capex, sbc, fcf and diluted_shares. fcf = ocf - capex of the same quarter (SBC not deducted; method ocf_minus_capex; missing_input if one is null; capex_not_confirmed when the latest year's capex is not method tagged without a note, because quarterly capex is not checked against its printed label). sbc of every quarter and of the ttm is null with sbc_not_confirmed when the latest year's sbc_method is not tagged or its sbc is negative (the quarters would come from the tag the annual reading refused). 10-Q figures
         are unaudited. Each value states its method and source filings: reported_3m (published
         three-month figure), ytd_difference (two year-to-date figures with the same XBRL tag) or
         fy_minus_9m (Q4). When the first-filed terms carry different tags, both come from one tag
@@ -282,24 +291,28 @@ Market cap comes from Alpaca prices when configured, or from ONE value you give:
 """
 
 VALUATION_EPV_AND_OWNER_EARNINGS = """\
-A null oe0 for an issuer in SIC 6000-6799 carries the reason financial_sector_out_of_model.
+oe0 is null (financial_sector_out_of_model) for an issuer in SIC 6000-6799, like epv. So are oe0_detail,
+oe_yield, implied_growth and oe0_vs_fcf_after_sbc (BDCs included).
         assumptions (hurdle, terminal growth, horizon, EPV premium and discount rate, rf floor) and inputs
         (fiscal year, filing and accession behind excess_cash and debt) are shown as used. ttm_check compares
         fcf_ttm (the four last quarters of vm_financials) with fcf_fiscal_year (ocf - capex of the last fiscal
         year): differs when signs are opposite or the gap is 25% or more of the larger of the two |fcf| (0.1.24; it was
-        25% of |ocf|); null with a reason if unknown. ttm_check also gives sbc_ttm (sbc_ttm_method "ttm", or
+        25% of |ocf|); null with a reason if unknown (reason: the quarterly fcf reason, e.g. capex_not_confirmed when the last
+        year's capex_method is not tagged, as after a re-read on the investing lines). ttm_check also gives sbc_ttm (sbc_ttm_method "ttm", or
         "sum_of_4_quarters_mixed_tags" when the four quarters are known but tagged differently) and
-        fcf_after_sbc_ttm = fcf_ttm - sbc_ttm. oe0_vs_fcf_after_sbc = oe0 / fcf_after_sbc_ttm (null with a
+        fcf_after_sbc_ttm = fcf_ttm - sbc_ttm (sbc_ttm null when the quarterly sbc is sbc_not_confirmed). oe0_vs_fcf_after_sbc = oe0 / fcf_after_sbc_ttm (null with a
         reason if a term is missing or the denominator is not positive). price_lag_days = t - price_day:
         Alpaca serves closed sessions only. inputs.debt_as_of is the fiscal year end of the debt read and
         inputs.debt_older_than_latest_10q tells whether a newer 10-Q exists (the debt is NOT re-read from it:
-        bonds issued since are missing). debt_latest_10q rereads the debt in that 10-Q with the same definition (value,
+        bonds issued since are missing). debt_latest_10q rereads the debt in that 10-Q with the same rules as the 10-K debt (proofs and debt checks; capital leases
+        before ASC 842: 10-K only). Null with the 10-K reason when the 10-K debt is null; debt_10q_not_confirmed when a
+        10-Q file the checks need cannot be read; sec_unavailable_debt_rules_not_applied when the SEC did not answer. Fields: value,
         method, reason, assumed_zero = components counted 0 because untagged in that 10-Q (a 10-Q often has no lease note), change_vs_10k, change_vs_10k_pct; both changes are null with change_reason finance_lease_not_in_10q when a finance lease is counted 0 in the 10-Q only); null without a 10-Q. It does not feed epv, margin_of_safety or graham, which stay on the last 10-K.
         epv_latest_10q_balance: epv.operations (still the annual NOPAT) with the cash and debt of the last
         10-Q instead: excess_cash (read in the same 10-Q under the same tags as in the 10-K, never a
         fallback; when the 10-K securities were proven zero or read from the balance-sheet structure,
         the same proof is run on the 10-Q filing, excess_cash_method says which; excess_cash_reason:
-        cash_method_not_rereadable, not_in_10q, securities_unproven_in_10q or unreadable),
+        cash_method_not_rereadable, not_in_10q, securities_unproven_in_10q or unreadable; a 10-K row with securities_method not_on_balance_sheet gives cash_method_not_rereadable, so this excess_cash is null),
         debt = debt_latest_10q.value, equity = operations + excess_cash - debt,
         margin_of_safety = 1 - market_cap / equity. reason: missing_epv, cash_unavailable,
         debt_10q_unavailable or debt_10q_not_comparable (lease missing from the 10-Q); when equity is
@@ -342,7 +355,7 @@ warnings, in this order: "sector_unknown" when the SIC code cannot be read; "fin
 
 VALUATION_GRAHAM_AND_SCORES = """\
 graham: Graham's balance-sheet and price ratios for the latest fiscal year (fiscal_year_end),
-        each with a *_reason when null: net_cash (excess cash - debt), net_cash_to_cap, net_cash_excl_finance_leases (the same minus the finance-lease liabilities inside the debt; null finance_leases_not_separated when the debt tag already includes them),
+        each with a *_reason when null: net_cash (excess cash - debt), net_cash_to_cap, net_cash_excl_finance_leases (the same minus the finance-lease liabilities inside the debt; null finance_leases_not_separated when the debt already includes them without a published amount),
         current_ratio, ncav (current assets - total liabilities - preferred stock), ncav_to_cap,
         pe (pe_price / mean diluted EPS of the last 3 fiscal years, split-aligned), pb (market cap /
         equity), pe_x_pb. pe_price is implied_price (market cap / diluted shares of the last 10-K),

@@ -10,14 +10,15 @@ docs/REGISTER.md et un test verifie qu'elles y correspondent.
 - Actions diluees totales (piege 1) : total tague s'il figure dans le 10-K d'origine de
   l'exercice, sinon resultat net / BPA dilue DU MEME 10-K (Alphabet : BPA identique
   pour les classes A, B, C, donc le quotient est le total A+B+C).
-- Splits (piege 6) : detectes en comparant les comparatifs de deux 10-K consecutifs ;
-  un rapport entier coherent (x20, 1/10) est un split, un ecart non entier est un
-  retraitement et n'ajuste rien.
+- Splits (piege 6, REGISTER S42.2, bis, ter) : chaque lien entre deux depots annuels
+  consecutifs est prouve par les actions diluees reimprimees, sinon par le BPA seul ; un lien
+  non prouve donne un facteur None aux depots anterieurs, jamais 1.
 """
 from __future__ import annotations
 
 import dataclasses
 import itertools
+import math
 import re
 import statistics
 from collections.abc import Hashable, Mapping, Sequence
@@ -179,6 +180,259 @@ def current_debt_in_structure(roles) -> bool:
                for role in roles or () for a in role.arcs)
 
 
+# ------------------------------------------------------------------ S42.3 : lignes de dette du bilan
+# Preuves lues dans la structure de calcul (``*_cal.xml``) et l'instance du MEME depot que la dette.
+DEBT_LINE_ROUTES = ("excl_finance_leases", "incl_finance_leases", "noncurrent_components")   # voies 1, 2, 3
+CURRENT_DEBT_LINES = (                       # S42.3 A : liste fermee ; LineOfCredit n'y est JAMAIS (chiffre de note)
+    "LinesOfCreditCurrent", "LoansPayableCurrent", "NotesPayableCurrent", "OtherShortTermBorrowings",
+    "ShortTermBankLoansAndNotesPayable",
+)
+LIABILITIES_CURRENT = "us-gaap:LiabilitiesCurrent"
+LIABILITY_TOTALS = frozenset({LIABILITIES_CURRENT, "us-gaap:Liabilities", "us-gaap:LiabilitiesNoncurrent",
+                              "us-gaap:LiabilitiesAndStockholdersEquity"})
+CURRENT_DEBT_LINE_UNPROVEN = "current_debt_line_unproven"
+DEBT_LINE_NOT_MAPPED = "debt_line_not_mapped"
+DEBT_LINE_TOLERANCE = 0.005                  # S42.3 C : lignes du bilan au-dela des lignes comptees de plus de 0,5 %
+# S42.3 C, nom d'une ligne de dette (nom local, balises propres a la societe comprises, casse ignoree) ; "OtherThan" exclu.
+DEBT_LINE_NAME = re.compile(
+    r"Debt|Borrowing|NotesPayable|LoansPayable|Lines?OfCredit|CommercialPaper|ConvertibleNotes|"
+    r"(?:FinanceLease|CapitalLease)(?:Liabilit|Obligation)", re.IGNORECASE)
+DEBT_LINE_EXCLUDED = re.compile(r"OtherThan", re.IGNORECASE)
+# Role de bilan : dernier segment de l'URI du role, lettres seules, minuscules.
+BALANCE_SHEET_ROLE = re.compile(r"balancesheet|financialposition|financialcondition|statementsofcondition|"
+                                r"statementofcondition")
+NOT_BALANCE_SHEET_ROLE = re.compile(r"parenthetical|detail|polic|table|disclosure|schedule|narrative|offbalancesheet")
+
+
+def is_balance_sheet_role(uri: str) -> bool:
+    """Role du bilan lui-meme, pas un role de details, de note, de politique ou de tableau (S42.3 B)."""
+    name = re.sub(r"[^a-z]", "", uri.rstrip("/").rpartition("/")[2].lower())
+    return bool(BALANCE_SHEET_ROLE.search(name)) and not NOT_BALANCE_SHEET_ROLE.search(name)
+
+
+def single_balance_sheet(roles) -> bool:
+    """S42.3ter.3 : le depot a exactement un role reconnu comme bilan (``is_balance_sheet_role``)."""
+    return sum(1 for r in roles or () if is_balance_sheet_role(r.uri)) == 1
+
+
+def _balance_sheet_arcs(roles) -> list:
+    """Arcs du role de bilan, poids strictement positif, non interdits (S42.3ter.2.2) ; aucun sans role de bilan
+    unique (S42.3ter.3 : ni preuve A, ni bascule B, ni ligne de la garde C)."""
+    if not single_balance_sheet(roles):
+        return []
+    return [a for r in roles or () if is_balance_sheet_role(r.uri) for a in r.arcs
+            if not a.prohibited and a.weight is not None and a.weight > 0]
+
+
+def _descendants(roles, roots: set[str]) -> set[str]:
+    """Tous les descendants de ``roots`` (noms qualifies), dans TOUS les roles, arcs non interdits."""
+    children: dict[str, set[str]] = {}
+    for r in roles or ():
+        for a in r.arcs:
+            if not a.prohibited:
+                children.setdefault(a.parent, set()).add(a.child)
+    out: set[str] = set()
+    frontier = set(roots)
+    while frontier:
+        frontier = {c for p in frontier for c in children.get(p, ())} - out
+        out |= frontier
+    return out
+
+
+def incl_route_proven(roles) -> bool:
+    """S42.3 B : le role de bilan porte l'arc LongTermDebtAndCapitalLeaseObligations -> LongTermDebtNoncurrent."""
+    return any(a.parent == f"us-gaap:{DEBT_NONCURRENT_INCL_FINANCE_LEASES}"
+               and a.child == f"us-gaap:{DEBT_NONCURRENT_EXCL_FINANCE_LEASES}" for a in _balance_sheet_arcs(roles))
+
+
+def _in_filing(cf: px.CompanyFacts, tag: str, end: date, accession: str) -> tuple[float | None, bool]:
+    """(valeur, conflit) de ``tag`` a ``end`` dans le depot ``accession``."""
+    try:
+        f = px.fact_in_filing(cf, tag, unit="USD", end=end, accession=accession, kind="instant")
+    except px.XbrlError as exc:
+        if not px.is_conflict(exc):
+            raise
+        return None, True
+    return (None if f is None else f.value), False
+
+
+def _route(debt: DebtResult) -> str:
+    return debt.method.removesuffix("_later_filing")
+
+
+def _line_candidates(debt: DebtResult) -> tuple[str, ...]:
+    """S42.3 A : la liste fermee et celui de ShortTermBorrowings / CommercialPaper qui n'a pas ete retenu ;
+    rien quand DebtCurrent a remplace les parts courantes (S29.1)."""
+    counted = {name for name, v in debt.components if v}
+    if CURRENT_DEBT_TOTAL in counted:
+        return ()
+    return (*(t for t in SHORT_TERM_CHAIN if t not in counted), *CURRENT_DEBT_LINES)
+
+
+def debt_lines_to_check(cf: px.CompanyFacts, end: date, debt: DebtResult | None) -> bool:
+    """Vrai si S42.3 peut changer cette dette : voie 3 (garde C), voie 1 avec LongTermDebtAndCapitalLeaseObligations
+    dans le depot (B), ou un element de A non nul (ou en conflit) dans le depot. Sinon la structure n'est pas lue."""
+    if debt is None or debt.value is None or not debt.accession or _route(debt) not in DEBT_LINE_ROUTES:
+        return False
+    if _route(debt) == "noncurrent_components":
+        return True
+    if _route(debt) == "excl_finance_leases" and _in_filing(
+            cf, DEBT_NONCURRENT_INCL_FINANCE_LEASES, end, debt.accession) != (None, False):
+        return True
+    return any(_in_filing(cf, t, end, debt.accession) not in ((None, False), (0.0, False))
+               for t in _line_candidates(debt))
+
+
+def _current_debt_lines(debt: DebtResult, cf: px.CompanyFacts, end: date,
+                        roles) -> tuple[tuple[tuple[str, float], ...], tuple[str, ...]]:
+    """S42.3 A : (lignes ajoutees, noms qualifies des elements non prouves).
+
+    Ajoutee : element non nul de ``_line_candidates`` que le role de bilan place sous LiabilitiesCurrent (poids positif,
+    non interdit), qui ne descend, dans aucun role, ni d'un element deja compte ni d'un autre element ajoute, et dont
+    aucun element compte ne descend (lecture de "jamais un element descendant" : la ligne ne doit pas compter deux fois
+    un montant deja compte). Non prouve : element non nul sans cet arc (structure absente comprise), ou en conflit."""
+    if debt.value is None or not debt.accession or _route(debt) not in DEBT_LINE_ROUTES:
+        return (), ()
+    if not single_balance_sheet(roles):                 # S42.3ter.3 : rien n'est ajoute, aucune note
+        return (), ()
+    found, unproven = [], []
+    for tag in _line_candidates(debt):
+        value, conflict = _in_filing(cf, tag, end, debt.accession)
+        if conflict:
+            unproven.append(f"us-gaap:{tag}")
+        elif value:                                                  # non nul
+            found.append((tag, value))
+    if not found:
+        return (), tuple(unproven)
+    counted = {f"us-gaap:{name}" for name, v in debt.components if v}
+    inside = _descendants(roles, counted)
+    under = {a.child for a in _balance_sheet_arcs(roles) if a.parent == LIABILITIES_CURRENT}
+    kept = [(t, v) for t, v in found if f"us-gaap:{t}" not in inside and not _descendants(roles, {f"us-gaap:{t}"}) & counted]
+    proven = [(t, v) for t, v in kept if f"us-gaap:{t}" in under]
+    unproven += [f"us-gaap:{t}" for t, _ in kept if f"us-gaap:{t}" not in under]
+    names = {f"us-gaap:{t}" for t, _ in proven}
+    added = tuple((t, v) for t, v in proven if f"us-gaap:{t}" not in _descendants(roles, names - {f"us-gaap:{t}"}))
+    return added, tuple(unproven)
+
+
+def unproven_current_debt_lines(debt: DebtResult, cf: px.CompanyFacts, end: date, roles) -> tuple[str, ...]:
+    """S42.3 A : elements non nuls de la liste sans preuve ; l'appelant ne lit la presentation que s'il y en a."""
+    return _current_debt_lines(debt, cf, end, roles)[1]
+
+
+def on_balance_sheet(presentation, qname: str) -> bool:
+    """S42.3 bis.2 : ``qname`` figure dans la presentation d'un role de bilan (``presentation`` : role -> noms)."""
+    return any(is_balance_sheet_role(uri) and qname in names for uri, names in (presentation or {}).items())
+
+
+def single_balance_sheet_presentation(presentation) -> bool:
+    """S43.3 : la presentation du depot a exactement un role reconnu comme bilan (S42.3ter.2.4 et S42.3ter.3)."""
+    return sum(1 for uri in presentation or {} if is_balance_sheet_role(uri)) == 1
+
+
+def securities_on_balance_sheet(presentation, qname: str) -> bool | None:
+    """S43.3 : ``qname`` (element de la liste des titres) figure dans la presentation du role de bilan unique du depot ?
+    None : presentation illisible ou bilan non unique (regle actuelle inchangee)."""
+    if not single_balance_sheet_presentation(presentation):
+        return None
+    return on_balance_sheet(presentation, qname)
+
+
+# S43bis.3 : ligne de placements de l'actif courant (nom local, sans casse), hors tresorerie et tresorerie restreinte
+INVESTMENT_LINE = re.compile(r"Investment|Securities|MarketableSecurities|ShortTermInvestments", re.IGNORECASE)
+CASH_LINE = re.compile(r"Cash", re.IGNORECASE)
+ASSETS_CURRENT = "us-gaap:AssetsCurrent"
+
+
+def other_investment_lines(presentation, roles, listed) -> tuple[str, ...] | None:
+    """S43bis.3 : elements hors liste (``listed`` : noms qualifies) au nom de placements, ni tresorerie ni tresorerie
+    restreinte, que le bilan presente dans les actifs courants : presents dans la presentation du role de bilan ET
+    descendants de ``AssetsCurrent`` (arcs non interdits) dans un role de calcul reconnu comme bilan. None : structure
+    illisible ou sans ``AssetsCurrent`` au bilan (preuve d'absence impossible)."""
+    children: dict[str, set[str]] = {}
+    for r in roles or ():
+        if is_balance_sheet_role(r.uri):
+            for a in r.arcs:
+                if not a.prohibited:
+                    children.setdefault(a.parent, set()).add(a.child)
+    if ASSETS_CURRENT not in children:
+        return None
+    below: set[str] = set()
+    frontier = {ASSETS_CURRENT}
+    while frontier:
+        frontier = {c for p in frontier for c in children.get(p, ())} - below
+        below |= frontier
+    return tuple(sorted(q for q in below if q not in set(listed) and on_balance_sheet(presentation, q)
+                        and INVESTMENT_LINE.search(_local(q)) and not CASH_LINE.search(_local(q))))
+
+
+def printed_balance_sheet_date(cf: px.CompanyFacts, accession: str, end: date) -> bool:
+    """S43bis.4 : ``end`` est une date de bilan que le depot imprime : fin de son exercice (fin la plus tardive d'un fait
+    annuel de 340 a 380 jours du depot, us-gaap) ou fin de l'exercice precedent (340 a 380 jours plus tot)."""
+    ends = [f.end for units in (u for (tax, _), u in cf.facts.items() if tax == "us-gaap")
+            for facts in units.values() for f in facts
+            if f.accession == accession and f.start is not None and 340 <= (f.end - f.start).days <= 380]
+    if not ends:
+        return False
+    last = max(ends)
+    return end == last or 340 <= (last - end).days <= 380
+
+
+def add_current_debt_lines(debt: DebtResult, cf: px.CompanyFacts, end: date, roles, presentation=None) -> DebtResult:
+    """S42.3 A et S42.3 bis.2, voies 1 a 3 : ajoute les lignes prouvees (``_current_debt_lines``). Un element non
+    prouve laisse la valeur ; il pose la note ``current_debt_line_unproven`` seulement s'il figure dans la presentation
+    du role de bilan du meme depot (``presentation`` : role -> noms qualifies ; None : illisible, aucune note). Un
+    element absent de la presentation du bilan est un chiffre de note : aucune note. Une note deja posee reste."""
+    added, unproven = _current_debt_lines(debt, cf, end, roles)
+    shown = any(on_balance_sheet(presentation, q) for q in unproven)
+    note = debt.note or (CURRENT_DEBT_LINE_UNPROVEN if shown else None)
+    if not added and note == debt.note:
+        return debt
+    return dataclasses.replace(debt, value=debt.value + sum(v for _, v in added),
+                               components=(*debt.components, *added), note=note)
+
+
+def is_debt_line_name(local: str) -> bool:
+    """S42.3 C : nom de ligne de dette (voir DEBT_LINE_NAME), sauf un nom contenant "OtherThan"."""
+    return bool(DEBT_LINE_NAME.search(local)) and not DEBT_LINE_EXCLUDED.search(local)
+
+
+def balance_sheet_debt_lines(roles) -> set[str]:
+    """S42.3 C : lignes au nom de dette placees directement sous un total de passif du role de bilan."""
+    return {a.child for a in _balance_sheet_arcs(roles)
+            if a.parent in LIABILITY_TOTALS and is_debt_line_name(_local(a.child))}
+
+
+def unmapped_debt_lines(debt: DebtResult, roles, facts, end: date) -> DebtResult:
+    """S42.3 C, voie 3 seulement : dette null ``debt_line_not_mapped`` quand la somme des lignes de dette du bilan
+    (instance du depot ; ligne listee sans fait = 0) depasse la somme des lignes comptees de plus de 0,5 %.
+    Structure ou instance absente, ou deux valeurs differentes pour une meme ligne : dette inchangee."""
+    if debt.value is None or _route(debt) != "noncurrent_components" or facts is None:
+        return debt
+    lines = balance_sheet_debt_lines(roles)
+    total = balance_sheet_lines_total(lines, facts, end) if lines else None
+    if total is None:
+        return debt
+    counted = sum(v for _, v in debt.components)
+    if total > counted + DEBT_LINE_TOLERANCE * abs(counted):
+        return DebtResult(None, DEBT_LINE_NOT_MAPPED, debt.accession, debt.filed)
+    return debt
+
+
+def balance_sheet_lines_total(lines, facts, end: date) -> float | None:
+    """Somme des lignes ``lines`` (noms qualifies) dans l'instance du depot, non dimensionnees, USD ; ligne sans fait = 0.
+    None : deux valeurs differentes pour une meme ligne."""
+    total = 0.0
+    for qname in lines:
+        prefix, _, name = qname.partition(":")
+        values = {f.value for f in facts if f.name == name and (f.taxonomy == "us-gaap") == (prefix == "us-gaap")
+                  and f.end == end and f.start is None and not f.dims and f.unit == "USD"}
+        if len(values) > 1:
+            return None
+        total += values.pop() if values else 0.0
+    return total
+
+
 def _leases_inside(locations, counted: set[str], fl_current: float | None,
                    fl_noncurrent: float | None, fl_total: float) -> tuple[float | None, bool, bool]:
     """S29.11.2 : (montant deja dans la dette ou None, part non courante dedans ?, emplacement incertain ?).
@@ -210,7 +464,7 @@ def _leases_inside(locations, counted: set[str], fl_current: float | None,
 
 def debt_in_filing(
     cf: px.CompanyFacts, end: date, accession: str, filed: date, *, no_borrowings: bool = False,
-    current_debt_proven: bool = False, lease_locations=None,
+    current_debt_proven: bool = False, lease_locations=None, incl_first: bool = False,
 ) -> DebtResult:
     """Dette (REGISTER) a ``end``, TOUTES les composantes lues dans le MEME depot.
 
@@ -218,6 +472,7 @@ def debt_in_filing(
     court terme. La composante non courante est obligatoire ; une composante courante ou
     court terme non taguee compte 0 et est listee dans ``assumed_zero``.
     ``current_debt_proven`` : preuve S29.11.1 (b) lue par l'appelant ; ``lease_locations`` : S29.11.2.
+    ``incl_first`` (S42.3 B, preuve lue par l'appelant, ``incl_route_proven``) : voie 2 avant la voie 1.
     """
     def get(tag: str) -> float | None:
         f = px.fact_in_filing(cf, tag, unit="USD", end=end, accession=accession, kind="instant")
@@ -309,8 +564,9 @@ def debt_in_filing(
     # 1) Voie "hors location-financement" d'abord : la location-financement est ajoutee
     #    depuis SON element, sans ambiguite. (Alphabet FY2024 tague l'element "incluant"
     #    avec la seule dette obligataire alors que la location-financement est a part.)
+    #    S42.3 B : sauf quand le bilan place LongTermDebtNoncurrent sous LongTermDebtAndCapitalLeaseObligations.
     excl = get(DEBT_NONCURRENT_EXCL_FINANCE_LEASES)
-    if excl is not None:
+    if excl is not None and not (incl_first and get(DEBT_NONCURRENT_INCL_FINANCE_LEASES) is not None):
         return excl_route(((DEBT_NONCURRENT_EXCL_FINANCE_LEASES, excl),), "excl_finance_leases")
 
     # 2) Repli : non courant incluant la location-financement (presentation Alphabet FY2021-2023).
@@ -560,6 +816,115 @@ def _shares_in_filing(cf: px.CompanyFacts, end: date, accession: str, filed: dat
     return SharesResult(tagged.value, "tagged", accession, filed, 0.0, verified=v.verified)
 
 
+# ------------------------------------------------------------------ actions diluees (REGISTER S44.4)
+BASIC_AND_DILUTED_SHARES_TAG = "WeightedAverageNumberOfShareOutstandingBasicAndDiluted"
+EPS_BASIC_AND_DILUTED_TAG = "EarningsPerShareBasicAndDiluted"
+BASIC_SHARES_TAG = "WeightedAverageNumberOfSharesOutstandingBasic"
+COVER_RATIO_MAX = 20.0           # S44.4.3 : [1/20 ; 20] du nombre d'actions de la page de garde du meme depot
+DILUTED_TO_BASIC_MIN = 0.5       # S44.4.4 : diluees < 50 % des actions de base du meme depot
+IMPLAUSIBLE = "diluted_shares_implausible"
+BASIC_AND_DILUTED = "_basic_and_diluted"      # suffixe de methode d'une valeur lue par S44.4.1
+BASIC_SHARES_PROOF = "basic_shares"           # preuve d'un lien de split par les actions de base (S44.4.2)
+
+
+def tag_in_filing(cf: px.CompanyFacts, tag: str, unit: str, accession: str) -> bool:
+    """La balise a au moins un fait (toute periode) dans ce depot."""
+    return any(f.accession == accession for f in cf.facts.get(("us-gaap", tag), {}).get(unit, ()))
+
+
+def near_cover(cf: px.CompanyFacts, value: float, accession: str) -> bool:
+    """S44.4.3 : rapport a la page de garde du meme depot dans [1/20 ; 20] ; page de garde absente : non."""
+    cover = ss.cover_in_filing(cf, accession)
+    return (cover is not None and cover > 0 and value > 0
+            and 1 / COVER_RATIO_MAX <= value / cover <= COVER_RATIO_MAX)
+
+
+def eps_in_filing(cf: px.CompanyFacts, end: date, accession: str) -> px.Fact | None:
+    """BPA dilue du depot ; ``EarningsPerShareBasicAndDiluted`` seulement si la balise diluee est absente du depot."""
+    eps = px.fact_in_filing(cf, EPS_DILUTED_TAG, unit="USD/shares", end=end, accession=accession)
+    if eps is None and not tag_in_filing(cf, EPS_DILUTED_TAG, "USD/shares", accession):
+        eps = px.fact_in_filing(cf, EPS_BASIC_AND_DILUTED_TAG, unit="USD/shares", end=end, accession=accession)
+    return eps
+
+
+def eps_basic_and_diluted(cf: px.CompanyFacts, end: date, *, policy: px.Policy = "first_filed",
+                          as_of: date | None = None) -> px.Fact | None:
+    """S44.4.1 : BPA ``BasicAndDiluted`` de l'exercice, depot sans balise de BPA dilue ; conflit : None."""
+    try:
+        fact = px.annual_series(cf, EPS_BASIC_AND_DILUTED_TAG, unit="USD/shares", policy=policy,
+                                as_of=as_of).get(end)
+    except px.XbrlError:
+        return None
+    if fact is None or tag_in_filing(cf, EPS_DILUTED_TAG, "USD/shares", fact.accession):
+        return None
+    return fact
+
+
+def _basic_and_diluted_in_filing(cf: px.CompanyFacts, end: date, accession: str, filed: date) -> SharesResult:
+    """S44.4.1 et 3 : actions d'UN depot par ``...BasicAndDiluted`` (balise diluee absente du depot), ou resultat net /
+    BPA ``BasicAndDiluted`` ; ignorees hors de [1/20 ; 20] de la page de garde du depot ou sans page de garde."""
+    none = SharesResult(None, "unavailable")
+    try:
+        tagged = None
+        if not tag_in_filing(cf, DILUTED_SHARES_TAG, "shares", accession):
+            tagged = px.fact_in_filing(cf, BASIC_AND_DILUTED_SHARES_TAG, unit="shares", end=end, accession=accession)
+        eps = eps_in_filing(cf, end, accession)
+        ni = next((f for tag in NET_INCOME_CHAIN
+                   if (f := px.fact_in_filing(cf, tag, unit="USD", end=end, accession=accession))), None)
+    except px.XbrlError:
+        return none
+    if tagged is None and (eps is None or eps.tag != EPS_BASIC_AND_DILUTED_TAG):
+        return none                      # rien que la regle actuelle n'ait deja lu
+    if tagged is None:
+        r = implied_diluted_shares(ni.value if ni else None, eps.value)
+        result = SharesResult(r.value, r.method + BASIC_AND_DILUTED, accession, filed, r.max_rounding_error)
+    else:
+        v = ss.judge(tagged.value, net_income=ni.value if ni else None, eps=eps.value if eps else None,
+                     cover=ss.cover_in_filing(cf, accession))
+        if v.value is None:
+            return none
+        method = ("tagged" if v.scale is None else f"tagged_rescaled_{v.scale}") + BASIC_AND_DILUTED
+        result = SharesResult(v.value, method, accession, filed, 0.0,
+                              raw_value=tagged.value if v.scale is not None else None, verified=v.verified)
+    if result.value is None or not near_cover(cf, result.value, accession):
+        return none
+    return result
+
+
+def _basic_and_diluted_shares(cf: px.CompanyFacts, end: date, orig_acc: str, orig_filed: date,
+                              as_of: date | None) -> SharesResult | None:
+    """S44.4.1 : le 10-K d'origine d'abord, puis les depots posterieurs qui rapportent l'exercice, comme la regle actuelle."""
+    pool: dict[str, tuple[date, set[date]]] = {}
+    for tag, unit in ((BASIC_AND_DILUTED_SHARES_TAG, "shares"), (EPS_BASIC_AND_DILUTED_TAG, "USD/shares")):
+        for acc, (filed, values) in px.annual_filings(cf, tag, unit=unit, as_of=as_of).items():
+            pool.setdefault(acc, (filed, set()))[1].update(values)
+    later = [(acc, filed) for acc, (filed, ends) in sorted(pool.items(), key=lambda kv: (kv[1][0], kv[0]))
+             if acc != orig_acc and filed >= orig_filed and end in ends]
+    for acc, filed in [(orig_acc, orig_filed), *later]:
+        r = _basic_and_diluted_in_filing(cf, end, acc, filed)
+        if r.value is not None:
+            return r if acc == orig_acc else dataclasses.replace(r, method=r.method + "_later_filing")
+    return None
+
+
+def plausible(cf: px.CompanyFacts, end: date, r: SharesResult) -> SharesResult:
+    """S44.4.4 : actions <= 0, ou diluees < 50 % des actions de base du meme depot (base mise a l'echelle de la valeur
+    rendue, S20) : null ``diluted_shares_implausible``."""
+    if r.value is None:
+        return r
+    bad = SharesResult(None, IMPLAUSIBLE, r.accession, r.filed, raw_value=r.value)
+    if r.value <= 0:
+        return bad
+    try:
+        basic = px.fact_in_filing(cf, BASIC_SHARES_TAG, unit="shares", end=end, accession=r.accession)
+    except px.XbrlError:
+        return r
+    if basic is None or basic.value <= 0:
+        return r
+    scale = r.value / r.raw_value if r.raw_value else 1.0
+    return bad if r.value < DILUTED_TO_BASIC_MIN * basic.value * scale else r
+
+
 def diluted_shares_by_year(
     cf: px.CompanyFacts,
     *,
@@ -605,22 +970,48 @@ def diluted_shares_by_year(
                     if later.value is not None and (later.verified or not suspect):
                         result = dataclasses.replace(later, method=later.method + "_later_filing")
                         break
-        out[end] = result
+        if result.value is None and result.method != ss.SUSPECT:
+            # S44.4.1 et 3 : seulement la ou rien n'est servi ; une valeur deja servie ne change pas
+            result = _basic_and_diluted_shares(cf, end, orig_acc, orig_filed, as_of) or result
+        out[end] = plausible(cf, end, result)                       # S44.4.4
     return out
 
 
-# ------------------------------------------------------------------ splits
+# ------------------------------------------------------------------ splits (REGISTER S42.2)
+# Chaine des depots annuels ; chaque lien entre deux depots consecutifs est prouve par les actions
+# diluees reimprimees (d'abord), sinon par le BPA seul ; un lien non prouve donne un facteur None a
+# tous les depots anterieurs, jamais 1 par defaut. Splits 3 pour 2 hors regle (limite dite).
+
+SPLIT_FORMS = frozenset({"10-K", "10-K/A", "20-F", "10-KT", "10-KT/A"})   # S42.2.1
+SPLIT_MIN_DAYS = 80                  # periodes comparees : au moins 80 jours
+SPLIT_DAYS_SLACK = 15                # memes fins, durees a +/- 15 jours pres
+SHARES_ABS_TOL = 0.5                 # |ancien / n - nouveau| <= max(0.5 action ; 0.1 % du nouveau)
+SHARES_REL_TOL = 0.001              # ratio n different de 1 (S42.2.2)
+SHARES_SAME_REL_TOL = 0.02           # ratio 1, pas de split : max(0.5 action ; 2 % du nouveau) (S42.2 bis)
+MAX_ROUNDING_UNIT = 10**6              # unite d'arrondi du chiffre imprime : au plus 10^6 (S42.2 ter)
+MAX_SPLIT_SCAN = 100_000              # garde de calcul : entiers essayes au plus
+UNIT_POWERS = (1e3, 1e6, 1e9, 1e12)  # puissances de 1 000 : etiquette d'unite (S20), jamais un split
+
+Period = tuple[date, int]            # (fin, duree en jours)
+
 
 @dataclass(frozen=True)
-class SplitEvent:
-    before_filing: Hashable
-    after_filing: Hashable
-    ratio: float          # actions apres / avant : 20 pour un 20:1, 0.1 pour un 1:10
+class SplitLink:
+    before_filing: str
+    after_filing: str
+    ratio: float | None   # actions apres / avant : 20 pour un 20:1, 1/30 pour un 1 pour 30 ; None : non prouve
+    proof: str            # shares | eps ; sinon cause : no_common_period, no_proof, restated, ambiguous, conflict
+
+
+def _eps_explains(pairs: Sequence[tuple[float, float]], t: float) -> bool:
+    """Chaque comparatif s'explique par t et l'arrondi au cent des deux BPA publies."""
+    return all(abs(o / t - nw) <= CENT * (1 + 1 / t) + 1e-12 for o, nw in pairs)
 
 
 def _split_ratio(old: Mapping[Hashable, float], new: Mapping[Hashable, float]) -> float | None:
-    """Rapport de split entre deux depots, ou None (pas de split / indetermine)."""
-    """Un rapport t (entier n ou 1/n) est retenu si CHAQUE comparatif s'explique par t et
+    """Rapport de split lu dans le BPA entre deux depots (n >= 2), ou None (pas de split / indetermine).
+
+    Un rapport t (entier n ou 1/n) est retenu si CHAQUE comparatif s'explique par t et
     l'arrondi au cent des deux BPA publies : |ancien / t - nouveau| <= CENT x (1 + 1/t).
     (NVIDIA 10:1 en 2024 : 1.74 -> 0.17 donne 10.24, 11.93 -> 1.19 donne 10.03 ; un
     critere relatif a 1 % rejetait ce split.) Les rapports voisins (n-1, n+1) ne doivent
@@ -639,67 +1030,243 @@ def _split_ratio(old: Mapping[Hashable, float], new: Mapping[Hashable, float]) -
     def ratio(m: int) -> float:
         return float(m) if mid > 1 else 1.0 / m
 
-    def explains(t: float) -> bool:
-        return all(abs(o / t - nw) <= CENT * (1 + 1 / t) + 1e-12 for o, nw in pairs)
-
-    if not explains(ratio(n)):
+    if not _eps_explains(pairs, ratio(n)):
         return None                    # comparatifs incoherents ou non entiers : retraitement
-    if explains(ratio(n - 1) if n > 2 else 1.0) or explains(ratio(n + 1)):
+    if _eps_explains(pairs, ratio(n - 1) if n > 2 else 1.0) or _eps_explains(pairs, ratio(n + 1)):
         return None                    # BPA trop petits pour trancher entre n-1, n, n+1
     return ratio(n)
 
 
-def detect_splits(
-    filings: Mapping[Hashable, tuple[date, Mapping[Hashable, float]]],
-) -> list[SplitEvent]:
-    """``filings`` : depot -> (date de depot, {periode: BPA}). Compare chaque depot au
-    precedent sur leurs periodes communes."""
-    ordered = sorted(filings.items(), key=lambda kv: (kv[1][0], str(kv[0])))
-    events = []
-    for (prev_id, (_, prev)), (cur_id, (_, cur)) in itertools.pairwise(ordered):
-        r = _split_ratio(prev, cur)
-        if r is not None:
-            events.append(SplitEvent(prev_id, cur_id, r))
-    return events
+def _eps_verdict(pairs: Sequence[tuple[float, float]]) -> float | None:
+    """S42.2.3 : ce que le BPA seul conclut (actions apres / avant), ou None. Le test de
+    ``_split_ratio``, inchange ; ou 1 si 1 explique chaque comparatif et que 2 et 1/2 sont exclus."""
+    usable = [(o, n) for o, n in pairs if abs(o) >= MIN_EPS_FOR_SPLIT and abs(n) >= MIN_EPS_FOR_SPLIT]
+    if not usable or any(o / n <= 0 for o, n in usable):
+        return None
+    r = _split_ratio(dict(enumerate(o for o, _ in usable)), dict(enumerate(n for _, n in usable)))
+    if r is not None:
+        return r
+    if _eps_explains(usable, 1.0) and not _eps_explains(usable, 2.0) and not _eps_explains(usable, 0.5):
+        return 1.0
+    return None
 
 
-def split_factors_by_filing(cf: px.CompanyFacts, *, as_of: date | None = None) -> dict[str, float]:
-    """Par depot annuel : facteur qui convertit une quantite d'actions de la base de ce
-    depot vers la base du dernier 10-K connu a ``as_of`` (multiplier les actions,
-    diviser le BPA). Les splits se lisent dans les comparatifs de BPA."""
-    filings = px.annual_filings(cf, EPS_DILUTED_TAG, unit="USD/shares", as_of=as_of)
-    events = detect_splits(filings)
-    order = {acc: i for i, acc in enumerate(filings)}
-    out: dict[str, float] = {}
-    for acc, pos in order.items():
-        factor = 1.0
-        for e in events:
-            if order[e.after_filing] > pos:
-                factor *= e.ratio
-        out[acc] = factor
+def _rounding_unit(v: float) -> float:
+    """S42.2 ter : plus grande puissance de 10 (au plus 10^6) dont le chiffre imprime est multiple ; 1 sinon."""
+    if v != int(v):
+        return 1.0
+    iv, u = int(v), 1
+    while u < MAX_ROUNDING_UNIT and iv % (u * 10) == 0:
+        u *= 10
+    return float(u)
+
+
+def _shares_tol(o: float, nw: float, t: float) -> float:
+    """Tolerance d'un ratio different de 1 (t = ancien / nouveau) : max(0.5 action ; 0.1 % du nouveau ;
+    arrondi), arrondi = u_ancien / (2 t) + u_nouveau / 2, soit n u_ancien / 2 + u_nouveau / 2 pour un
+    split n pour 1 et u_ancien / (2n) + u_nouveau / 2 pour un 1 pour n (S42.2 ter)."""
+    return max(SHARES_ABS_TOL, SHARES_REL_TOL * nw, _rounding_unit(o) / (2 * t) + _rounding_unit(nw) / 2)
+
+
+def _shares_fit(pairs: Sequence[tuple[float, float]], t: float) -> bool:
+    """Ratio n different de 1 : |ancien / t - nouveau| <= tolerance (S42.2.2, S42.2 ter) pour chaque periode commune."""
+    return all(abs(o / t - nw) <= _shares_tol(o, nw, t) for o, nw in pairs)
+
+
+def _shares_same(pairs: Sequence[tuple[float, float]]) -> bool:
+    """Ratio 1 (S42.2 bis) : |ancien - nouveau| <= max(0.5 action ; 2 % du nouveau) pour chaque periode commune.
+    Les ratios voisins (2, 1/2) sont hors de portee de cette tolerance."""
+    return all(abs(o - nw) <= max(SHARES_ABS_TOL, SHARES_SAME_REL_TOL * nw) for o, nw in pairs)
+
+
+def _integer_range(pairs: Sequence[tuple[float, float]], forward: bool) -> range:
+    """Entiers m >= 2 qui peuvent convenir (bornes larges : la tolerance est majoree par la somme de ses
+    termes). ``forward`` : t = 1/m (split m pour 1), sinon t = m (1 pour m)."""
+    lo, hi = 2.0, math.inf
+    for o, nw in pairs:
+        uo, c = _rounding_unit(o), SHARES_ABS_TOL + SHARES_REL_TOL * nw + _rounding_unit(nw) / 2
+        if forward:                                    # |o m - nw| <= c + uo m / 2
+            lo = max(lo, (nw - c) / (o + uo / 2))
+            hi = min(hi, (nw + c) / (o - uo / 2))
+        else:                                          # |o / m - nw| <= c + uo / (2 m)
+            lo = max(lo, (o - uo / 2) / (nw + c))
+            hi = min(hi, (o + uo / 2) / (nw - c) if nw > c else math.inf)
+    if hi == math.inf or hi < lo:
+        return range(0)
+    return range(max(2, math.ceil(lo)), min(math.floor(hi), math.ceil(lo) + MAX_SPLIT_SCAN) + 1)
+
+
+def _shares_verdict(pairs: Sequence[tuple[float, float]]) -> tuple[str, float | None]:
+    """S42.2.2, S42.2 bis et ter : (verdict, t) avec t = ancien / nouveau (n ou 1/n). ``none`` : aucune periode
+    commune ; ``proven`` 1 : memes actions a 2 % pres ; ``unit`` : une puissance de 1 000 explique (S20,
+    jamais un split) ; ``proven`` n : un seul entier different de 1 convient ; ``ambiguous`` : plusieurs ;
+    ``restated`` : aucun."""
+    pairs = [(o, n) for o, n in pairs if o > 0 and n > 0]
+    if not pairs:
+        return "none", None
+    if _shares_same(pairs):
+        return "proven", 1.0
+    for p in UNIT_POWERS:
+        for t in (p, 1 / p):
+            if _shares_fit(pairs, t):
+                return "unit", t
+    fits: list[float] = []
+    for forward in (True, False):
+        for m in _integer_range(pairs, forward):
+            t = 1.0 / m if forward else float(m)
+            if _shares_fit(pairs, t):
+                fits.append(t)
+                if len(fits) > 1:
+                    return "ambiguous", None
+    if not fits:
+        return "restated", None
+    return "proven", fits[0]
+
+
+def _common_pairs(old: Mapping[Period, float], new: Mapping[Period, float]) -> list[tuple[float, float]]:
+    """(ancien, nouveau) des periodes de meme fin et de meme duree a +/- 15 jours pres (>= 80 jours)."""
+    by_end: dict[date, list[tuple[int, float]]] = {}
+    for (end, days), v in new.items():
+        by_end.setdefault(end, []).append((days, v))
+    return [(o, n) for (end, days), o in sorted(old.items())
+            for d, n in by_end.get(end, ()) if abs(d - days) <= SPLIT_DAYS_SLACK]
+
+
+def _link(eps_pairs: Sequence[tuple[float, float]],
+          share_pairs: Sequence[tuple[float, float]]) -> tuple[float | None, str]:
+    """S42.2.2-4 : (actions apres / avant, preuve) d'un lien, ou (None, cause)."""
+    kind, t = _shares_verdict(share_pairs)
+    ev = _eps_verdict(eps_pairs)
+    if kind == "proven":
+        r = 1.0 / t
+        if ev is not None and not math.isclose(ev, r, rel_tol=1e-9):
+            return None, "conflict"             # BPA et actions donnent des splits differents
+        return (1.0 if t == 1.0 else r), "shares"
+    if kind in ("restated", "ambiguous"):
+        return None, kind                       # actions comparables sans un seul n : retraitement sans preuve
+    if ev is not None:                          # sans actions comparables (aucune, ou etiquette d'unite)
+        return ev, "eps"
+    if not eps_pairs and kind == "none":
+        return None, "no_common_period"
+    return None, "no_proof"                     # BPA ambigu, retraite ou trop petit
+
+
+def chain_filings(cf: px.CompanyFacts, tag: str, unit: str, *,
+                  as_of: date | None = None) -> dict[str, tuple[date, dict[Period, float]]]:
+    """Par depot de la chaine (formes ``SPLIT_FORMS``) : (date de depot, {(fin, jours): valeur}) des
+    periodes d'au moins 80 jours. Deux valeurs differentes pour la meme periode dans le meme depot
+    (dimension aplatie) : la periode n'est pas une preuve, elle est retiree."""
+    out: dict[str, tuple[date, dict[Period, float]]] = {}
+    dropped: set[tuple[str, Period]] = set()
+    for f in cf.facts.get(("us-gaap", tag), {}).get(unit, ()):
+        if f.form not in SPLIT_FORMS or f.days is None or f.days < SPLIT_MIN_DAYS:
+            continue
+        if as_of is not None and f.filed > as_of:
+            continue
+        values = out.setdefault(f.accession, (f.filed, {}))[1]
+        key = (f.end, f.days)
+        if key in values and values[key] != f.value:
+            dropped.add((f.accession, key))
+        values.setdefault(key, f.value)
+    for acc, key in dropped:
+        out[acc][1].pop(key, None)
+    return dict(sorted(out.items(), key=lambda kv: (kv[1][0], kv[0])))
+
+
+def _guarded(cf: px.CompanyFacts, filings: dict[str, tuple[date, dict[Period, float]]], without: tuple[str, str] | None,
+             guard: bool) -> dict[str, tuple[date, dict[Period, float]]]:
+    """Depots d'une balise S44.4 : sans la balise ``without`` (balise, unite) dans le depot ; valeurs hors de
+    [1/20 ; 20] de la page de garde du depot ignorees si ``guard`` (S44.4.3)."""
+    out = {}
+    for acc, (d, values) in filings.items():
+        if without is not None and tag_in_filing(cf, *without, acc):
+            continue
+        kept = {k: v for k, v in values.items() if not guard or near_cover(cf, v, acc)}
+        if kept:
+            out[acc] = (d, kept)
     return out
 
 
-def factor_for(cf: px.CompanyFacts, accession: str, filed: date, factors: Mapping[str, float]) -> float | None:
-    """Facteur d'un depot qui ne porte pas de BPA : celui du dernier depot a BPA anterieur
+def _chain(cf: px.CompanyFacts, as_of: date | None, extended: bool = True):
+    """Depots de la chaine. ``extended`` (S44.4.1) : un depot sans balise diluee y entre par ``...BasicAndDiluted``
+    (actions gardees par la page de garde, S44.4.3)."""
+    eps = chain_filings(cf, EPS_DILUTED_TAG, "USD/shares", as_of=as_of)
+    shares = chain_filings(cf, DILUTED_SHARES_TAG, "shares", as_of=as_of)
+    if extended:
+        eps |= _guarded(cf, chain_filings(cf, EPS_BASIC_AND_DILUTED_TAG, "USD/shares", as_of=as_of),
+                        (EPS_DILUTED_TAG, "USD/shares"), guard=False)
+        shares |= _guarded(cf, chain_filings(cf, BASIC_AND_DILUTED_SHARES_TAG, "shares", as_of=as_of),
+                           (DILUTED_SHARES_TAG, "shares"), guard=True)
+    filed = {acc: d for acc, (d, _) in eps.items()} | {acc: d for acc, (d, _) in shares.items()}
+    order = sorted(filed, key=lambda acc: (filed[acc], acc))
+    return eps, shares, filed, order
+
+
+def split_chain(cf: px.CompanyFacts, *, as_of: date | None = None, extended: bool = True) -> list[SplitLink]:
+    """Liens entre depots consecutifs de la chaine (BPA dilue ou actions diluees), dans l'ordre de depot. ``extended``
+    (S44.4.2) : un lien que ni les diluees ni le BPA ne prouvent (hors conflit) peut l'etre par les actions de base
+    seules (gardees par la page de garde)."""
+    eps, shares, _, order = _chain(cf, as_of, extended)
+    basic = (_guarded(cf, chain_filings(cf, BASIC_SHARES_TAG, "shares", as_of=as_of), None, guard=True)
+             if extended else {})
+    links = []
+    for a, b in itertools.pairwise(order):
+        ep = _common_pairs(eps[a][1], eps[b][1]) if a in eps and b in eps else []
+        sp = _common_pairs(shares[a][1], shares[b][1]) if a in shares and b in shares else []
+        ratio, proof = _link(ep, sp)
+        if ratio is None and proof != "conflict" and a in basic and b in basic:
+            r, _ = _link([], _common_pairs(basic[a][1], basic[b][1]))
+            if r is not None:
+                ratio, proof = r, BASIC_SHARES_PROOF
+        links.append(SplitLink(a, b, ratio, proof))
+    return links
+
+
+def _factors(cf: px.CompanyFacts, as_of: date | None, extended: bool) -> dict[str, float | None]:
+    _, _, _, order = _chain(cf, as_of, extended)
+    links = split_chain(cf, as_of=as_of, extended=extended)
+    out: dict[str, float | None] = {}
+    if not order:
+        return out
+    factor: float | None = 1.0
+    out[order[-1]] = factor
+    for link in reversed(links):
+        factor = None if factor is None or link.ratio is None else factor * link.ratio
+        out[link.before_filing] = factor
+    return {acc: out[acc] for acc in order}
+
+
+def split_factors_by_filing(cf: px.CompanyFacts, *, as_of: date | None = None) -> dict[str, float | None]:
+    """Par depot de la chaine : facteur qui convertit une quantite d'actions de la base de ce
+    depot vers la base du dernier depot connu a ``as_of`` (multiplier les actions, diviser le
+    BPA). None : un lien non prouve separe ce depot du dernier (S42.2.4). S44.4 : chaine etendue,
+    mais un facteur deja connu sans elle ne change pas (S44.4.3)."""
+    old = _factors(cf, as_of, extended=False)
+    new = _factors(cf, as_of, extended=True)
+    return {acc: old[acc] if old.get(acc) is not None else f for acc, f in new.items()}
+
+
+def factor_for(cf: px.CompanyFacts, accession: str, filed: date,
+               factors: Mapping[str, float | None]) -> float | None:
+    """Facteur d'un depot hors de la chaine : celui du dernier depot de la chaine anterieur
     ou egal (un split n'existe dans les comptes qu'a partir du depot qui le montre).
-    Aucun depot a BPA anterieur -> None : seul ce champ (actions en base recente) reste
-    inconnu, le titre n'est pas perdu (H3-A3)."""
+    Aucun depot anterieur -> None : seul ce champ (actions en base recente) reste
+    inconnu, le titre n'est pas perdu (H3-A3). Un facteur None se propage (S42.2.4)."""
     if accession in factors:
         return factors[accession]
-    eps_filings = px.annual_filings(cf, EPS_DILUTED_TAG, unit="USD/shares")
-    prior = [acc for acc, (f, _) in eps_filings.items() if f <= filed and acc in factors]
+    _, _, dates, order = _chain(cf, None)
+    prior = [acc for acc in order if dates[acc] <= filed and acc in factors]
     if not prior:
         return None
     return factors[prior[-1]]
 
 
-def split_factors_to_latest(cf: px.CompanyFacts, *, as_of: date | None = None) -> dict[date, float]:
+def split_factors_to_latest(cf: px.CompanyFacts, *, as_of: date | None = None) -> dict[date, float | None]:
     """Par exercice : facteur de la base du 10-K d'origine (celui du BPA first_filed)
-    vers la base du dernier 10-K connu a ``as_of``."""
+    vers la base du dernier depot connu a ``as_of``."""
     factors = split_factors_by_filing(cf, as_of=as_of)
     return {
-        end: factors[eps.accession]
+        end: factor_for(cf, eps.accession, eps.filed, factors)
         for end, eps in px.annual_series(cf, EPS_DILUTED_TAG, unit="USD/shares", as_of=as_of).items()
     }
 

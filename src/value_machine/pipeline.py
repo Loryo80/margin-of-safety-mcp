@@ -6,17 +6,20 @@ Point-in-Time : avec ``as_of``, aucun depot posterieur n'est lu (XBRL ni 8-K).
 from __future__ import annotations
 
 import asyncio
+import copy
 import dataclasses
 import json
 import logging
 import math
-from collections.abc import Collection, Mapping, Sequence
+from collections.abc import Awaitable, Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from itertools import pairwise
 from typing import Any
 
 from value_machine.providers.sec_edgar import (
+    balance_presentation,
+    balance_sheet_labels,
     calculation,
     cash_flow_labels,
     history,
@@ -27,7 +30,10 @@ from value_machine.providers.sec_edgar import (
 from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
 from value_machine.quant import balance_structure as bs
 from value_machine.quant import buffett_metrics as bm
+from value_machine.quant import capex_rules as cr
 from value_machine.quant import capex_structure as cs
+from value_machine.quant import cash_flow_structure as cfs
+from value_machine.quant import debt_rules as dr
 from value_machine.quant import financial_family as ffam
 from value_machine.quant import financials_10y as f10
 from value_machine.quant import normalizer as nz
@@ -36,6 +42,7 @@ from value_machine.quant import quarterly as qt
 from value_machine.quant import red_flags as rf
 from value_machine.quant import revenue as rv
 from value_machine.quant import share_check
+from value_machine.quant.debt_filing import DebtFiling, Unread, null
 
 # Journal (stderr) : le serveur MCP masque toute valeur d'identifiant dans ses handlers.
 log = logging.getLogger("value_machine.pipeline")
@@ -62,8 +69,8 @@ class CompanyReport:
     buffett: bm.BuffettReport
     flags: rf.RedFlagReport
     filings_pages_read: tuple[str, ...]
-    # Exercices anterieurs a ``rows`` (opening compris), du plus ancien au plus recent : lus dans
-    # companyfacts SEULEMENT (aucune instance), ils ne servent qu'aux medianes (CapEx maintenance).
+    # Exercices anterieurs a ``rows`` (opening compris), du plus ancien au plus recent : memes corrections que ``rows``
+    # (S44.5.3) ; ils ne servent qu'aux calculs (mediane CapEx, t-1 et t-2 des scores, capex_surge), jamais affiches.
     history: tuple[f10.FinancialYear, ...] = ()
     # Non None si l'historique de mediane a ete reduit a l'exercice d'ouverture (``HISTORY_NOTE``).
     history_note: str | None = None
@@ -127,43 +134,131 @@ LATER_FILING = "_later_filing"
 _LEASE_ROUTES = ("excl_finance_leases", "noncurrent_components", "none_reported_instance")
 
 
+# Panne SEC pendant les regles de dette : ni valeur ni raison des regles, cette raison-ci (jamais gardee en cache)
+SEC_UNAVAILABLE_DEBT = "sec_unavailable_debt_rules_not_applied"
+
+
+class DebtFiles:
+    """Fichiers d'UN depot, lus au plus une fois chacun et seulement a la demande. Fichier absent ou illisible : None.
+    Panne SEC (``S43_OUTAGES``) : ``unavailable``, et plus aucune lecture pour ce depot."""
+
+    def __init__(self, cik: int, accession: str) -> None:
+        self.cik, self.accession = cik, accession
+        self._read: dict[str, Any] = {}
+        self.unavailable = False
+        self.unreadable: set[str] = set()             # fichiers demandes, absents ou illisibles (S44.5.2)
+
+    async def get(self, kind: str) -> Any:
+        if kind not in self._read and not self.unavailable:
+            fetch = {"roles": calculation.fetch_calculation, "presentation": balance_presentation.fetch_presentation,
+                     "facts": instance.fetch_instance, "locations": instance.fetch_lease_locations,
+                     "labels": balance_sheet_labels.fetch_labels, "notes": instance.fetch_lease_notes}[kind]
+            try:
+                if (outage := provider.recorded_outage()) is not None:
+                    raise outage                      # panne deja vue dans la reponse : lecture non demandee
+                self._read[kind] = await fetch(self.cik, self.accession)
+            except EdgarError as exc:
+                self.unavailable = exc.code in S43_OUTAGES
+                self._read[kind] = None
+            if self._read[kind] is None:
+                self.unreadable.add(kind)
+        return self._read.get(kind)
+
+
+async def apply_debt_rules(cf: px.CompanyFacts, debt: nz.DebtResult, end: date, files: DebtFiles, *,
+                           annual: bool = True) -> nz.DebtResult:
+    """REGISTER S44.1, S44 bis et S44 ter : ``quant/debt_rules`` sur la dette d'un depot, 10-K ou 10-Q (``cf`` : vue
+    du depot ; ``annual`` faux pour un 10-Q : S44 ter ne vaut que pour un 10-K). Un fichier n'est lu que lorsqu'une regle en a besoin."""
+    filing = DebtFiling(cf, end, annual=annual)
+    while True:
+        try:
+            return dr.apply(debt, filing)
+        except Unread as need:
+            got = await files.get(need.kind)
+            if files.unavailable:                     # panne SEC : pas un fichier illisible au sens de S44.1
+                return null(debt, SEC_UNAVAILABLE_DEBT)
+            filing = dataclasses.replace(filing, **{need.kind: got})
+
+
 async def prove_debt_in_filing(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear) -> None:
-    """REGISTER 0.1.21, S29.11 : relire la dette du MEME depot avec deux preuves lues dans ce depot.
-    (b) DebtCurrent non prouvee par un total : structure de calcul. Location-financement ajoutee
-    (voies 1 et 3) : son emplacement dans le bilan. Toute erreur de lecture laisse la valeur (S29.11.3)."""
+    """Dette du depot de l'exercice : preuves S29.11 et S42.3, puis regles S44.1, S44 bis et S44 ter, dans cet ordre."""
     debt = row.debt
     if debt is None or debt.value is None or not debt.accession or debt.filed is None:
         return
+    files = DebtFiles(cik, debt.accession)
+    new = await _proven_debt(cf, debt, row.fiscal_year_end, files)
+    new = await apply_debt_rules(cf, new, row.fiscal_year_end, files)
+    if new is debt:
+        return
+    row.debt = new
+    row.values["debt"], row.values["debt_noncurrent"] = new.value, new.noncurrent
+    # S44 : dette inconnue ou reprise du bilan, le zero prouve par l'instance ne tient plus
+    if not new.method.startswith("none_reported_instance"):
+        row.zero_from_instance = tuple(z for z in row.zero_from_instance if z != "borrowings")
+
+
+DEBT_10Q_NOT_CONFIRMED = "debt_10q_not_confirmed"
+
+
+async def debt_of_10q(view: px.CompanyFacts, cik: int, reason_10k: str | None, accession: str, end: date,
+                      filed: date | None, files: DebtFiles | None = None) -> nz.DebtResult:
+    """REGISTER S44.5.2 : dette du dernier 10-Q par la chaine du 10-K (``view`` : faits du seul 10-Q, lus comme annuels) :
+    premiere lecture, preuves S29.11 et S42.3, puis regles S44.1 et S44 bis (S44 ter : 10-K seulement). Dette du 10-K
+    null (``reason_10k`` : sa raison, None si elle est connue) : null, meme raison. Un fichier du 10-Q demande et absent
+    ou illisible : null ``debt_10q_not_confirmed`` (une regle qui rend null garde sa raison) ; panne SEC :
+    ``sec_unavailable_debt_rules_not_applied``. ``files`` : seam de test."""
+    if reason_10k is not None:
+        return nz.DebtResult(None, reason_10k, accession, filed)
+    first = nz.debt_in_filing(view, end, accession, filed)
+    if first.value is None:
+        return first
+    files = files or DebtFiles(cik, accession)
+    new = await _proven_debt(view, first, end, files)
+    new = await apply_debt_rules(view, new, end, files, annual=False)     # panne SEC : null, raison de la panne
+    if new.value is not None and files.unreadable:
+        return null(first, DEBT_10Q_NOT_CONFIRMED)
+    return new
+
+
+async def _proven_debt(cf: px.CompanyFacts, debt: nz.DebtResult, end: date, files: DebtFiles) -> nz.DebtResult:
+    """REGISTER 0.1.21, S29.11 : relire la dette du MEME depot avec deux preuves lues dans ce depot.
+    (b) DebtCurrent non prouvee par un total : structure de calcul. Location-financement ajoutee
+    (voies 1 et 3) : son emplacement dans le bilan. Toute erreur de lecture laisse la valeur (S29.11.3).
+    S42.3 (meme structure, lue une fois) : voie 2 avant la voie 1 (B), lignes de dette courante (A), garde de la
+    voie 3 sur les lignes de dette du bilan (C, instance du meme depot)."""
     route = debt.method.removesuffix(LATER_FILING)
     need_proof = debt.note == nz.CURRENT_DEBT_UNPROVEN
     need_leases = route in _LEASE_ROUTES and bool(dict(debt.components).get(nz.FINANCE_LEASE_TOTAL))
-    if not (need_proof or need_leases):
-        return
-    proven, locations = False, None
-    if need_proof:
+    need_lines = nz.debt_lines_to_check(cf, end, debt)
+    if not (need_proof or need_leases or need_lines):
+        return debt
+    roles = await files.get("roles") if need_proof or need_lines else None
+    # une preuve (b) ne sert que si DebtCurrent remplacerait les parts : la lire des que la structure est lue
+    proven = nz.current_debt_in_structure(roles)
+    locations = await files.get("locations") if need_leases else None
+    incl_first = need_lines and route == "excl_finance_leases" and nz.incl_route_proven(roles)
+    new = debt
+    if proven or locations or incl_first:
         try:
-            proven = nz.current_debt_in_structure(await calculation.fetch_calculation(cik, debt.accession))
-        except EdgarError:
-            proven = False
-    if need_leases:
-        try:
-            locations = await instance.fetch_lease_locations(cik, debt.accession)
-        except EdgarError:
-            locations = None
-    if not proven and not locations:
-        return
-    try:
-        new = nz.debt_in_filing(cf, row.fiscal_year_end,
-                                debt.accession, debt.filed, no_borrowings=route == "none_reported_instance",
-                                current_debt_proven=proven, lease_locations=locations)
-    except px.XbrlError:
-        return
-    if new.value is None:
-        return
-    if debt.method.endswith(LATER_FILING):
-        new = dataclasses.replace(new, method=new.method + LATER_FILING)
-    row.debt = new
-    row.values["debt"], row.values["debt_noncurrent"] = new.value, new.noncurrent
+            reread = nz.debt_in_filing(cf, end, debt.accession, debt.filed,
+                                       no_borrowings=route == "none_reported_instance", current_debt_proven=proven,
+                                       lease_locations=locations, incl_first=incl_first)
+        except px.XbrlError:
+            reread = None
+        if reread is not None and reread.value is not None:
+            new = reread
+            if debt.method.endswith(LATER_FILING):
+                new = dataclasses.replace(new, method=new.method + LATER_FILING)
+    if need_lines:
+        presentation = None
+        # S42.3 bis.2 : au bilan ou en note ? Structure non servie ou sans role de bilan unique (S42.3ter.3) : aucun
+        # element non prouve, la presentation n'est jamais demandee (echec rapide), aucune note.
+        if nz.unproven_current_debt_lines(new, cf, end, roles):
+            presentation = await files.get("presentation")
+        new = nz.add_current_debt_lines(new, cf, end, roles, presentation)
+        if new.method.removesuffix(LATER_FILING) == "noncurrent_components" and nz.balance_sheet_debt_lines(roles):
+            new = nz.unmapped_debt_lines(new, roles, await files.get("facts"), end)
+    return new
 
 
 async def cash_from_total(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear) -> None:
@@ -277,6 +372,8 @@ async def capex_from_cash_flow_structure(cik: int, row: f10.FinancialYear) -> No
     repli -> confirme par le libelle imprime, sinon relu, sinon retire ou note. Balise principale : jamais touchee."""
     source = row.sources.get("capex")
     known = row["capex"] is not None
+    if "capex" in row.negative:                     # S44.3 : CapEx negative, null garde, rien n'est relu
+        return
     if row.original is None or (known and (source is None or source.tag not in cs.FALLBACK_TAGS)):
         return
     kind = labels = None
@@ -305,6 +402,146 @@ async def capex_from_cash_flow_structure(cik: int, row: f10.FinancialYear) -> No
         row.sources = {k: v for k, v in row.sources.items() if k != "capex"}
     row.values["capex"], row.capex_method, row.capex_note, row.capex_lines = out.value, out.method, out.note, out.lines
     row.capex_unknown = cs.REFUSED[kind] if known and out.value is None else out.unknown
+
+
+# S43quater : seules les pannes arretent les lectures S43 d'une reponse : erreur reseau et HTTP 5xx (UPSTREAM_ERROR),
+# delai depasse (TIMEOUT), refus de debit 429 et 403 (RATE_LIMITED), autre 403 de la SEC (IDENTITY_REJECTED).
+# 404 (NO_RESULTS) ou fichier illisible (PARSE_FAILED) : regle precedente pour cette lecture seulement.
+S43_OUTAGES = frozenset({ErrorCode.UPSTREAM_ERROR, ErrorCode.TIMEOUT, ErrorCode.RATE_LIMITED, ErrorCode.IDENTITY_REJECTED})
+
+
+@dataclass
+class S43Reads:
+    """S43ter.3.7 precise par S43quater : etat des lectures S43 d'une meme reponse ; apres la premiere panne
+    (``S43_OUTAGES``), les lectures S43 restantes sont sautees (regle precedente)."""
+    failed: bool = False
+    on_failed: Callable[[], None] | None = None       # prevenu a la premiere panne (``corrected_rows``)
+
+
+async def _s43_read(reads: S43Reads | None, fetch, cik: int, accession: str) -> tuple[bool, Any]:
+    """(lu, valeur) ; (False, None) si une erreur reseau a deja eu lieu dans la reponse, ou en cas d'erreur de lecture."""
+    if reads is not None and reads.failed:
+        return False, None
+    try:
+        if (outage := provider.recorded_outage()) is not None:
+            raise outage                              # meme effet qu'une lecture en panne, sans requete (une panne par reponse)
+        return True, await fetch(cik, accession)
+    except EdgarError as exc:
+        if reads is not None and exc.code in S43_OUTAGES:
+            reads.failed = True
+            if reads.on_failed is not None:
+                reads.on_failed()
+        return False, None
+
+
+async def sbc_from_cash_flow_structure(cik: int, row: f10.FinancialYear, reads: S43Reads | None = None) -> None:
+    """REGISTER S43.2 : dans le depot qui porte la SBC, la balise de la liste absente de la structure du tableau des flux
+    cede la place aux elements au nom de SBC que ce tableau place sous les flux d'exploitation (valeurs de l'instance du
+    depot). Structure ou instance illisible (erreur de lecture comprise), ou aucun element : regle actuelle inchangee.
+    L'instance n'est lue que s'il existe un candidat."""
+    source = row.sources.get("sbc")
+    if row["sbc"] is None or source is None:
+        return
+    ok, roles = await _s43_read(reads, calculation.fetch_calculation, cik, source.accession)
+    if not ok:
+        return
+    candidates = cfs.sbc_candidates(roles, f"{calculation.US_GAAP}:{source.tag}")
+    if not candidates:
+        return
+    ok, facts = await _s43_read(reads, instance.fetch_instance, cik, source.accession)
+    if not ok:
+        return
+    found = cfs.sbc_from_instance(candidates, facts, row.fiscal_year_end)
+    if found is None:
+        return
+    if found.value < 0:                             # S44.3 : SBC negative -> null
+        row.values["sbc"], row.sbc_method = None, None
+        row.sources = {k: v for k, v in row.sources.items() if k != "sbc"}
+        row.negative = (*row.negative, "sbc")
+        return
+    row.values["sbc"] = found.value
+    # nom local nu, comme les autres sources ; la liste complete est dans ``sbc_lines``
+    row.sources["sbc"] = dataclasses.replace(source, tag=found.lines[0][0].rpartition(":")[2], value=found.value)
+    row.sbc_method, row.sbc_lines = cfs.SBC_METHOD, found.lines
+
+
+NOT_ON_BALANCE_SHEET = "not_on_balance_sheet"         # S43.3 : titres tagues hors du bilan, rien n'est ajoute
+
+
+def _securities_reset(row: f10.FinancialYear, value: float, method: str) -> None:
+    """Titres courants remplaces (S43.3) ; cash excedentaire recalcule comme ``build_financials``."""
+    row.values["short_term_securities"] = value
+    row.securities_method = method
+    excess = nz.excess_cash(row["cash"], value)
+    row.values["excess_cash"] = excess if excess is not None else row["cash_and_short_term"]
+    row.excess_cash_reason = None if row["excess_cash"] is not None else "not_reported"
+
+
+async def securities_on_balance_sheet(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear,
+                                      reads: S43Reads | None = None) -> None:
+    """REGISTER S43.3 : un element de la liste des titres n'est ajoute a la tresorerie que s'il figure dans la presentation
+    du role de bilan (unique) du depot qui porte la valeur. Chiffre de note : remplace par le premier element de la liste
+    present au bilan dans le meme depot, sinon rien n'est ajoute (titres 0, ``not_on_balance_sheet``). Presentation
+    illisible (erreur de lecture comprise), bilan non unique ou conflit de balises : regle actuelle inchangee.
+    S43 bis : seulement a une date de bilan que le depot imprime (S43bis.4), et seulement si l'actif courant du bilan ne
+    presente aucune autre ligne de placements hors liste (S43bis.3 ; structure illisible : inchangee)."""
+    source = row.sources.get("short_term_securities")
+    if row.securities_method != "tagged" or row["short_term_securities"] is None or source is None:
+        return
+    if not nz.printed_balance_sheet_date(cf, source.accession, row.fiscal_year_end):
+        return
+    ok, presentation = await _s43_read(reads, balance_presentation.fetch_presentation, cik, source.accession)
+    if not ok:
+        return
+    shown = nz.securities_on_balance_sheet(presentation, f"{calculation.US_GAAP}:{source.tag}")
+    if shown is None or shown:
+        return
+    listed = [f"{calculation.US_GAAP}:{t}" for t in f10.CONCEPTS["short_term_securities"][0]]
+    ok, roles = await _s43_read(reads, calculation.fetch_calculation, cik, source.accession)
+    if not ok:
+        return
+    if nz.other_investment_lines(presentation, roles, listed) != ():
+        return
+    for tag in f10.CONCEPTS["short_term_securities"][0]:
+        if tag == source.tag or not nz.securities_on_balance_sheet(presentation, f"{calculation.US_GAAP}:{tag}"):
+            continue
+        try:
+            fact = px.fact_in_filing(cf, tag, unit="USD", end=row.fiscal_year_end, accession=source.accession,
+                                     kind="instant")
+        except px.XbrlError as exc:
+            if not px.is_conflict(exc):
+                raise
+            return
+        if fact is not None:
+            row.sources["short_term_securities"] = fact
+            _securities_reset(row, fact.value, "tagged")
+            return
+    row.sources = {k: v for k, v in row.sources.items() if k != "short_term_securities"}
+    _securities_reset(row, 0.0, NOT_ON_BALANCE_SHEET)
+
+
+async def capex_from_investing_lines(cik: int, row: f10.FinancialYear, reads: S43Reads | None = None) -> None:
+    """REGISTER S44.2 (remplace S43.4 et S43bis.2), apres la relecture S22/S23 : la CapEx de balise est relue sur les lignes
+    d'investissement du tableau des flux du depot de la valeur (structure de calcul, instance, libelles imprimes ;
+    ``capex_rules.decide``). Null ``capex_line_unclear`` quand une ligne douteuse plus grande, ou un tableau qui ne
+    boucle pas, empeche de trancher. Fichier illisible (erreur de lecture comprise) ou total absent : inchangee."""
+    source = row.sources.get("capex")
+    if row.capex_method != "tagged" or row["capex"] is None or source is None:
+        return
+    found = []
+    for fetch in (calculation.fetch_calculation, instance.fetch_instance, cash_flow_labels.fetch_labels):
+        ok, value = await _s43_read(reads, fetch, cik, source.accession)
+        if not ok or value is None:
+            return
+        found.append(value)
+    roles, facts, labels = found
+    out = cr.decide(f"{calculation.US_GAAP}:{source.tag}", row["capex"], roles, facts, row.fiscal_year_end, labels)
+    if out is None:
+        return
+    if out.value is None:
+        row.sources = {k: v for k, v in row.sources.items() if k != "capex"}
+        row.capex_unknown = cr.CAPEX_LINE_UNCLEAR
+    row.values["capex"], row.capex_method, row.capex_lines = out.value, out.method, out.lines
 
 
 async def zero_when_absent_in_instance(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear, *,
@@ -477,6 +714,12 @@ def capex_confirmed(row: f10.FinancialYear) -> bool:
             and not row.capex_zero_proven)
 
 
+def sbc_confirmed(row: f10.FinancialYear) -> bool:
+    """S44.5.1 : SBC du dernier exercice lue sous ses balises (``tagged``) ; relue sur le tableau des flux ou rendue null
+    parce que negative, la SBC trimestrielle n'est pas confirmee (meme principe que ``capex_confirmed``)."""
+    return row.sbc_method in (None, "tagged") and "sbc" not in row.negative
+
+
 def quarterly_or_none(cf: px.CompanyFacts, rows: Sequence[f10.FinancialYear], *, t: date,
                       ticker: str) -> qt.QuarterlyBlock | None:
     """Bloc trimestriel ; toute erreur inattendue -> None et journal, jamais un echec du
@@ -490,7 +733,8 @@ def quarterly_or_none(cf: px.CompanyFacts, rows: Sequence[f10.FinancialYear], *,
             annual_shares_latest_basis={r.fiscal_year_end: r["diluted_shares_latest_basis"]
                                         for r in rows}, revenue_tag=tag,
             capex_confirmed=capex_confirmed(last),
-            capex_tag=last.sources["capex"].tag if "capex" in last.sources else None)
+            capex_tag=last.sources["capex"].tag if "capex" in last.sources else None,
+            sbc_confirmed=sbc_confirmed(last))
     except Exception as exc:  # noqa: BLE001 - bloc facultatif : on degrade, on journalise
         log.warning("quarterly block not computed for %s: %s: %s", ticker, type(exc).__name__, exc)
         return None
@@ -507,9 +751,68 @@ async def issuer_family(ticker: str, cf: px.CompanyFacts, as_of: date | None) ->
         return None
 
 
+# Exercices corriges en meme temps : assez pour que l'analyse d'un depot couvre l'attente d'un autre. Le rythme et le
+# nombre de requetes simultanees vers la SEC restent ceux du provider (une file unique, ``_MIN_INTERVAL``).
+ROWS_AT_ONCE = 4
+
+
+async def corrected_rows(rows: Sequence[f10.FinancialYear],
+                         correct: Callable[[f10.FinancialYear, S43Reads], Awaitable[None]]) -> list[f10.FinancialYear]:
+    """``correct`` sur une copie de chaque exercice, ``ROWS_AT_ONCE`` a la fois ; memes resultats que l'un apres l'autre.
+
+    Un seul lien existe entre exercices : apres la premiere panne SEC d'une lecture S43, celles des exercices SUIVANTS
+    sont sautees (S43ter.3.7). Les resultats sont donc pris dans l'ordre ; a cet exercice, les suivants, deja commences
+    ou non, sont abandonnes puis repris de leur etat d'origine avec ces lectures sautees. Une erreur qui remonte est celle du premier
+    exercice en erreur ; aucune tache ne survit a l'appel."""
+    out: list[f10.FinancialYear] = []
+    failed = False
+    with provider.outage_scope():                     # une panne vue par un exercice vaut pour tous (S43, regles de dette)
+        while len(out) < len(rows):
+            done, failed = await _corrected_until_failure(rows[len(out):], correct, failed)
+            out += done
+    return out
+
+
+async def _corrected_until_failure(rows: Sequence[f10.FinancialYear], correct, failed: bool) -> tuple[list[f10.FinancialYear], bool]:
+    """Exercices corriges, dans l'ordre, jusqu'a celui de la premiere panne S43 compris (tous si ``failed`` l'etait deja)."""
+    gate = asyncio.Semaphore(ROWS_AT_ONCE)
+    tasks: list[asyncio.Task] = []
+
+    async def one(i: int, row: f10.FinancialYear) -> tuple[f10.FinancialYear, bool]:
+        def drop_later() -> None:                     # leur reponse serait jetee : ne plus rien demander a la SEC
+            for later in tasks[i + 1:]:
+                later.cancel()
+
+        async with gate:
+            reads, work = S43Reads(failed, drop_later), copy.deepcopy(row)
+            await correct(work, reads)
+            return work, reads.failed
+
+    tasks.extend(asyncio.create_task(one(i, row)) for i, row in enumerate(rows))
+    done: list[f10.FinancialYear] = []
+    try:
+        for task in tasks:
+            row, now_failed = await task
+            done.append(row)
+            if now_failed and not failed:
+                return done, True
+        return done, failed
+    finally:
+        for task in tasks:
+            task.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+
+
 async def company_report(ticker: str, *, years: int = 10, as_of: date | None = None,
                          amendment5: bool = True, proven_tags: bool = True,
                          balance_structure: bool = True, capex_structure: bool = True) -> CompanyReport:
+    with provider.outage_scope():                     # pannes de la reponse : en memoire, pour cette reponse seulement
+        return await _company_report(ticker, years=years, as_of=as_of, amendment5=amendment5, proven_tags=proven_tags,
+                                     balance_structure=balance_structure, capex_structure=capex_structure)
+
+
+async def _company_report(ticker: str, *, years: int, as_of: date | None, amendment5: bool, proven_tags: bool,
+                          balance_structure: bool, capex_structure: bool) -> CompanyReport:
     ident = await service.resolve_ticker(ticker)
     cik = ident["cik_padded"]
     cf = await company_facts(cik)
@@ -526,21 +829,37 @@ async def company_report(ticker: str, *, years: int = 10, as_of: date | None = N
         rows_all = f10.build_financials(cf, years=years + 1, as_of=as_of, amendment5=amendment5,
                                         proven_tags=proven_tags)
         history_note = HISTORY_NOTE
-    rows_ext = rows_all[-(years + 1):]
-    rows = rows_ext[-years:]
-    earlier = tuple(rows_all[:-years])
-    for row in rows_ext:
+    # S44.5.3 : tout exercice qui entre dans un calcul (mediane CapEx, t-1 et t-2 des scores, capex_surge), affiche ou non,
+    # recoit les memes corrections ; un meme exercice a donc les memes valeurs quel que soit ``years``. Regles 0.1.13
+    # coupees (``proven_tags`` faux : reproduction de H2, H3, H4) : fenetre seule, comme avant
+    async def correct(row: f10.FinancialYear, reads: S43Reads) -> None:
         if proven_tags:
+            await securities_on_balance_sheet(cf, ident["cik"], row, reads)   # S43.3 : avant toute relecture du cash
             await cash_from_total(cf, ident["cik"], row)
         await zero_when_absent_in_instance(cf, ident["cik"], row, structure=balance_structure)
         if proven_tags and capex_structure:
             await capex_from_cash_flow_structure(ident["cik"], row)
+            await capex_from_investing_lines(ident["cik"], row, reads)        # S44.2 : apres la relecture S22/S23
+        if proven_tags:
+            await sbc_from_cash_flow_structure(ident["cik"], row, reads)        # S43.2
         if amendment5:
             await amendment5_from_instance(cf, ident["cik"], row)
         if proven_tags:
-            await prove_debt_in_filing(cf, ident["cik"], row)          # S29.11 : fenetre affichee seulement
-    await complete_last_year_from_instance(ident["cik"], rows[-1])
-    hist = await history.filing_history(cik, window_start(rows))
+            await prove_debt_in_filing(cf, ident["cik"], row)          # S29.11, S44.1
+
+    # historique des depots lu pendant les corrections (aucun lien entre eux) ; ses erreurs remontent a leur place d'avant
+    filings = asyncio.create_task(history.filing_history(cik, window_start(rows_all[-years:])))
+    try:
+        kept = 0 if proven_tags else max(0, len(rows_all) - (years + 1))
+        rows_all = [*rows_all[:kept], *await corrected_rows(rows_all[kept:], correct)]
+        rows_ext = rows_all[-(years + 1):]
+        rows = rows_ext[-years:]
+        earlier = tuple(rows_all[:-years])
+        await complete_last_year_from_instance(ident["cik"], rows[-1])
+        hist = await filings
+    finally:
+        filings.cancel()
+        await asyncio.gather(filings, return_exceptions=True)
     # fenetre 8-K bornee a la date d'analyse : rien apres as_of n'est lu (Point-in-Time)
     # Emetteur etranger (20-F) : il ne depose pas de 8-K ; une absence d'item 4.01/4.02
     # n'y prouve rien -> historique traite comme incomplet (statut unknown).

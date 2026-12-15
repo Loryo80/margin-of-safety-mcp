@@ -97,6 +97,17 @@ def test_googl_uses_the_tag_when_the_original_10k_carries_it(googl):
 
 # ------------------------------------------------------------------ splits (piege 6)
 
+def _eps_cf(filings: dict[str, tuple[date, dict[int, float]]]) -> px.CompanyFacts:
+    """depot -> (date de depot, {exercice: BPA dilue}) en faits 10-K de 12 mois."""
+    rows = [{"val": v, "start": f"{y}-01-01", "end": f"{y}-12-31", "filed": filed.isoformat(), "form": "10-K",
+             "accn": acc} for acc, (filed, vals) in filings.items() for y, v in vals.items()]
+    return px.load_company_facts({"facts": {"us-gaap": {nz.EPS_DILUTED_TAG: {"units": {"USD/shares": rows}}}}})
+
+
+def _links(filings) -> list[tuple[str, float | None]]:
+    return [(x.after_filing, x.ratio) for x in nz.split_chain(_eps_cf(filings))]
+
+
 def test_split_factors_are_detected_from_overlapping_years():
     filings = {
         # depot -> {exercice: EPS}
@@ -104,16 +115,19 @@ def test_split_factors_are_detected_from_overlapping_years():
         "f2023": (date(2023, 2, 3), {2020: 2.93, 2021: 5.61, 2022: 4.56}),
         "f2024": (date(2024, 1, 31), {2021: 5.61, 2022: 4.56, 2023: 5.80}),
     }
-    events = nz.detect_splits(filings)
-    assert [(e.after_filing, e.ratio) for e in events] == [("f2023", 20)]
+    assert _links(filings) == [("f2023", 20), ("f2024", 1.0)]
 
 
-def test_a_restatement_is_not_a_split():
+def test_an_eps_restatement_without_shares_is_an_unproven_link_not_factor_one():
+    """S42.2.4 (remplace "un retraitement n'est pas un split") : +5 % sur le BPA, aucune action
+    reimprimee : le lien n'est pas prouve, le depot anterieur n'a pas de facteur (jamais 1)."""
     filings = {
         "a": (date(2022, 2, 1), {2020: 10.0, 2021: 12.0}),
         "b": (date(2023, 2, 1), {2021: 12.6, 2022: 13.0}),   # +5 % : retraitement
     }
-    assert nz.detect_splits(filings) == []
+    [link] = nz.split_chain(_eps_cf(filings))
+    assert (link.ratio, link.proof) == (None, "no_proof")
+    assert nz.split_factors_by_filing(_eps_cf(filings)) == {"a": None, "b": 1.0}
 
 
 def test_a_reverse_split_is_detected():
@@ -121,16 +135,16 @@ def test_a_reverse_split_is_detected():
         "a": (date(2022, 2, 1), {2020: 0.50, 2021: 0.60}),
         "b": (date(2023, 2, 1), {2021: 6.00, 2022: 7.00}),   # 1 pour 10
     }
-    [e] = nz.detect_splits(filings)
-    assert e.ratio == pytest.approx(0.1)
+    [(_, ratio)] = _links(filings)
+    assert ratio == pytest.approx(0.1)
 
 
-def test_disagreeing_overlaps_are_not_a_split():
+def test_disagreeing_overlaps_are_an_unproven_link():
     filings = {
         "a": (date(2022, 2, 1), {2020: 40.0, 2021: 60.0}),
         "b": (date(2023, 2, 1), {2020: 2.0, 2021: 6.0}),     # x20 et x10 : incoherent
     }
-    assert nz.detect_splits(filings) == []
+    assert _links(filings) == [("b", None)]
 
 
 def test_googl_split_factor_to_latest_basis(googl):
@@ -175,13 +189,14 @@ def test_googl_shares_on_one_basis_show_no_fake_twentyfold_jump(googl):
         assert 0.9 < adj[b] / adj[a] < 1.1, (a, b, adj[a], adj[b])
 
 
-def test_a_non_integer_ratio_is_a_restatement_not_a_split():
-    """x2.5 coherent sur deux exercices (spin-off, retraitement massif) : pas un split."""
+def test_a_non_integer_ratio_is_an_unproven_link_not_a_split():
+    """x2.5 coherent sur deux exercices (spin-off, retraitement massif) : pas un split, et sans
+    actions reimprimees le lien n'est pas prouve (S42.2.4) : facteur None, jamais 1."""
     filings = {
         "a": (date(2022, 2, 1), {2020: 25.0, 2021: 30.0}),
         "b": (date(2023, 2, 1), {2020: 10.0, 2021: 12.0}),
     }
-    assert nz.detect_splits(filings) == []
+    assert _links(filings) == [("b", None)]
 
 
 def _eps(val, end, filed, accn):
@@ -190,13 +205,14 @@ def _eps(val, end, filed, accn):
 
 def test_factor_for_a_filing_without_eps_uses_the_last_prior_eps_filing_only():
     """Un depot sans BPA, depose AVANT le 10-K qui montre le split, reste en base
-    pre-split (facteur du depot anterieur), jamais celui d'un depot futur."""
+    pre-split (facteur du depot anterieur), jamais celui d'un depot futur. A et B n'ont
+    aucune periode commune : lien non prouve, A sans facteur (S42.2.4)."""
     cf = px.load_company_facts({"facts": {"us-gaap": {"EarningsPerShareDiluted": {"units": {"USD/shares": [
         _eps(40.0, "2020-12-31", "2021-02-01", "A"), _eps(60.0, "2021-12-31", "2022-02-01", "B"),
         _eps(2.0, "2020-12-31", "2023-02-01", "C"), _eps(3.0, "2021-12-31", "2023-02-01", "C"),
     ]}}}}})
     factors = nz.split_factors_by_filing(cf)
-    assert factors == {"A": 20, "B": 20, "C": 1}
+    assert factors == {"A": None, "B": 20, "C": 1}
     assert nz.factor_for(cf, "X", date(2022, 6, 1), factors) == 20
     assert nz.factor_for(cf, "Y", date(2023, 6, 1), factors) == 1
     assert nz.factor_for(cf, "Z", date(2020, 6, 1), factors) is None   # H3-A3 : champ inconnu, titre garde
@@ -345,8 +361,9 @@ def test_nvda_two_splits_give_one_continuous_share_basis():
     """NVIDIA : 4:1 (juillet 2021) puis 10:1 (juin 2024), BPA post-split arrondis au cent."""
     cf = px.load_company_facts(json.loads(gzip.decompress(
         (Path(__file__).parent / "fixtures" / "nvda_splits_companyfacts.json.gz").read_bytes())))
-    events = nz.detect_splits(px.annual_filings(cf, nz.EPS_DILUTED_TAG, unit="USD/shares"))
-    assert sorted(e.ratio for e in events) == [4.0, 10.0]
+    links = nz.split_chain(cf)
+    assert all(x.ratio is not None for x in links)
+    assert sorted(x.ratio for x in links if x.ratio != 1.0) == [4.0, 10.0]
     shares = nz.diluted_shares_by_year(cf)
     factors = nz.split_factors_by_filing(cf)
     latest = {end: s.value * nz.factor_for(cf, s.accession, s.filed, factors)

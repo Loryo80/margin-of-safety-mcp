@@ -107,8 +107,8 @@ def test_fetch_then_cache(monkeypatch, tmp_path):
     first = _fetch(monkeypatch, tmp_path, p)
     assert first[NAME] == ("Market approval",) and p.calls == ["index.json", "a_pre.xml", "a_lab.xml"]
     assert _fetch(monkeypatch, tmp_path, p) == first and len(p.calls) == 3
-    monkeypatch.setattr(cl, "LABELS_VERSION", cl.LABELS_VERSION + 1)
-    assert _fetch(monkeypatch, tmp_path, p) == first and len(p.calls) == 6
+    monkeypatch.setattr(cl, "LABELS_VERSION", cl.LABELS_VERSION + 1)       # fichiers bruts : memoire du processus
+    assert _fetch(monkeypatch, tmp_path, p) == first and p.calls[3:] == ["index.json"]
 
 
 def test_one_schema_holding_both_is_read_once(monkeypatch, tmp_path):
@@ -120,7 +120,8 @@ def test_one_schema_holding_both_is_read_once(monkeypatch, tmp_path):
 def test_missing_or_unreadable_is_none_and_not_cached(monkeypatch, tmp_path):
     assert _fetch(monkeypatch, tmp_path, _Provider({"a_pre.xml": b"<a"})) is None
     p = _Provider({"a_pre.xml": b"<a", "a_lab.xml": TEXTS})
-    assert _fetch(monkeypatch, tmp_path, p) is None and _fetch(monkeypatch, tmp_path, p) is None and len(p.calls) == 6
+    assert _fetch(monkeypatch, tmp_path, p) is None and _fetch(monkeypatch, tmp_path, p) is None
+    assert p.calls == ["index.json", "a_pre.xml", "a_lab.xml", "index.json"]   # rien sur disque ; bruts en memoire
 
 
 def test_a_network_error_is_raised(monkeypatch, tmp_path):

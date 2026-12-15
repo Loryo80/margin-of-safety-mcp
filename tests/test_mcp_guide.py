@@ -13,6 +13,7 @@ from value_machine.mcp import guide
 from value_machine.mcp.server import build_server
 
 FROZEN = json.loads((Path(__file__).parent / "fixtures" / "mcp_descriptions_0_1_26.json").read_text(encoding="utf-8"))
+EDITS = json.loads((Path(__file__).parent / "fixtures" / "mcp_guide_edits_0_1_31.json").read_text(encoding="utf-8"))
 TOPIC_NAMES = ["start",
                "financials.overview", "financials.rows", "financials.warnings_and_history",
                "financials.quarterly", "financials.capital_and_trends", "financials.scores",
@@ -22,8 +23,24 @@ TOPIC_NAMES = ["start",
 
 @pytest.mark.parametrize("tool", ["vm_financials", "vm_valuation"])
 def test_guide_chain_is_the_0126_description_word_for_word(tool):
-    """S36.2 : les sujets d'un outil, bout a bout, redonnent la description 0.1.26."""
-    assert guide.chain_text(tool) == guide.normalize(FROZEN[tool])
+    """S36.2 : les sujets d'un outil, bout a bout, redonnent la description 0.1.26, editions 0.1.31 defaites."""
+    assert guide.base_chain_text(tool, EDITS) == guide.normalize(FROZEN[tool])
+
+
+def topic(name: str) -> guide.Topic:
+    return next(t for t in guide.TOPICS if t.name == name)
+
+
+@pytest.mark.parametrize("edit", EDITS["replace"], ids=lambda e: e["topic"])
+def test_each_edit_applies_once(edit):
+    assert guide.normalize(topic(edit["topic"]).text).count(guide.normalize(edit["new"])) == 1
+    assert guide.base_topic_text(edit["topic"], EDITS).count(guide.normalize(edit["old"])) == 1
+
+
+def test_base_topic_text_refuses_an_edit_that_no_longer_applies():
+    edits = {"replace": [{"topic": "start", "old": "x", "new": "text that is not in the guide"}]}
+    with pytest.raises(ValueError, match="found 0 times"):
+        guide.base_topic_text("start", edits)
 
 
 def test_topics_are_named_ordered_and_bounded():
@@ -121,12 +138,14 @@ async def test_start_names_exactly_the_tools_that_take_as_of():
 
 
 async def test_short_valuation_description_is_true_for_financial_issuers():
-    """Reference gelee : BXP et RYAN ont un oe0 chiffre, margin_of_safety_reason vaut missing_epv,
-    graham et capital_return sont rendus. La description courte disait le contraire."""
+    """BXP et RYAN (reference 0.1.27) : margin_of_safety_reason vaut missing_epv, graham et capital_return
+    sont rendus ; leur oe0, chiffre jusqu'en 0.1.30, est null depuis 0.1.31 (S41.5)."""
     val = await description("vm_valuation")
     assert "epv, oe0 and margin_of_safety are null" not in val and "price ratios only" not in val
-    assert "margin_of_safety is null (missing_epv)" in val and "oe0, when null," in val
+    assert "margin_of_safety is null (missing_epv)" in val and "oe0 is null (financial_sector_out_of_model)" in val
     assert "graham and capital_return are still returned" in val
+    financial = next(ln for ln in val.splitlines() if "SIC 6000-6799" in ln)
+    assert "oe0_vs_fcf_after_sbc" in financial
 
 
 async def test_short_valuation_description_ties_the_oe0_warning_to_twelve_months():

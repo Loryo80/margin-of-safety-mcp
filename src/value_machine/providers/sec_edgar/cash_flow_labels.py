@@ -14,7 +14,14 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from value_machine import disk_cache
-from value_machine.providers.sec_edgar import calculation, instance, provider
+from value_machine.providers.sec_edgar import (
+    calculation,
+    instance,
+    off_loop,
+    provider,
+    raw_files,
+)
+from value_machine.providers.sec_edgar.filing_lock import one_reader
 
 # A INCREMENTER a toute modification de la lecture ou du format du cache.
 LABELS_VERSION = 1
@@ -24,6 +31,7 @@ _LINK, _XLINK = calculation._LINK, calculation._XLINK
 _LANG = "{http://www.w3.org/XML/1998/namespace}lang"
 
 Labels = dict[str, tuple[str, ...]]                   # nom qualifie -> libelles imprimes, tries
+Texts = dict[tuple[str, str], set[str]]               # (nom, role du libelle) -> textes
 
 
 def _root(xml: bytes):
@@ -40,7 +48,7 @@ def _locs(link) -> dict[str | None, str]:
     return {e.get(f"{_XLINK}label"): calculation._qualified(e.get(f"{_XLINK}href")) for e in link.iter(f"{_LINK}loc")}
 
 
-def _texts(root) -> dict[tuple[str, str], set[str]]:
+def _texts(root) -> Texts:
     """(nom, role du libelle) -> textes anglais ou sans langue."""
     out: dict[tuple[str, str], set[str]] = {}
     for link in root.iter(f"{_LINK}labelLink"):
@@ -57,12 +65,26 @@ def _texts(root) -> dict[tuple[str, str], set[str]]:
     return out
 
 
+def parse_files(presentation: bytes, labels: bytes) -> tuple[ElementTree.Element, Texts] | None:
+    """(racine de la presentation, textes des libelles), chaque fichier analyse une fois ; None : un des deux illisible."""
+    try:
+        labels_root = _root(labels)
+        return (labels_root if presentation == labels else _root(presentation)), _texts(labels_root)
+    except calculation._Unreadable:
+        return None
+
+
 def parse_labels(presentation: bytes, labels: bytes) -> Labels | None:
     """Libelles imprimes dans les tableaux qui portent un total d'investissement ; None : aucun ou illisible."""
+    parsed = parse_files(presentation, labels)
+    return None if parsed is None else labels_of(*parsed)
+
+
+def labels_of(root, texts: Texts) -> Labels | None:
+    """``parse_labels`` sur des fichiers deja lus."""
     try:
-        texts = _texts(_root(labels))
         tables: dict[str, dict[str, set[str]]] = {}
-        for link in _root(presentation).iter(f"{_LINK}presentationLink"):
+        for link in root.iter(f"{_LINK}presentationLink"):
             names, shown = _locs(link), tables.setdefault(link.get(f"{_XLINK}role") or "", {})
             for a in link.iter(f"{_LINK}presentationArc"):
                 name = names.get(a.get(f"{_XLINK}to"))
@@ -105,6 +127,26 @@ def _load(path: Path) -> tuple[bool, Labels | None]:
         return False, None
 
 
+def read_both(cik: int, accession: str, presentation: bytes, labels: bytes):
+    """(libelles du tableau de flux, libelles du bilan) : les deux lecteurs veulent les deux memes fichiers, analyses une
+    seule fois ; chaque resultat lisible est garde dans son cache, un illisible (None) jamais (REGISTER S12)."""
+    from value_machine.providers.sec_edgar import (
+        balance_sheet_labels as sheet,  # importe ce module
+    )
+
+    parsed = parse_files(presentation, labels)
+    if parsed is None:
+        return None, None
+    flows, sheets = labels_of(*parsed), sheet.sheets_of(*parsed)
+    if flows is not None:
+        disk_cache.write_atomic(_cache_path(cik, accession), disk_cache.pack(
+            json.dumps({"version": LABELS_VERSION, "labels": flows}).encode("utf-8")))
+    if sheets is not None:
+        sheet.store(cik, accession, sheets)
+    return flows, sheets
+
+
+@one_reader
 async def fetch_labels(cik: int, accession: str) -> Labels | None:
     """Libelles imprimes du tableau de flux du depot, ou None s'ils ne sont pas lisibles."""
     path = _cache_path(cik, accession)
@@ -121,9 +163,5 @@ async def fetch_labels(cik: int, accession: str) -> Labels | None:
     files = locate(names, "_pre.xml"), locate(names, "_lab.xml")
     if None in files:
         return None
-    raw = {n: (await p.fetch(f"{folder}/{n}", host="www", fresh_ttl=0, store=False)).encode("utf-8") for n in dict.fromkeys(files)}
-    labels = parse_labels(raw[files[0]], raw[files[1]])
-    if labels is not None:                            # illisible : inconnu, jamais garde en cache (REGISTER S12)
-        disk_cache.write_atomic(path, gzip.compress(
-            json.dumps({"version": LABELS_VERSION, "labels": labels}).encode("utf-8"), mtime=0))
-    return labels
+    raw = {n: (await raw_files.fetch(folder, n)).encode("utf-8") for n in dict.fromkeys(files)}
+    return (await off_loop.run(read_both, cik, accession, raw[files[0]], raw[files[1]]))[0]

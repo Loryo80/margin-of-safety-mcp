@@ -20,6 +20,7 @@ from value_machine.quant import normalizer as nz
 from value_machine.quant import parser_xbrl as px
 from value_machine.quant import revenue as rv
 from value_machine.quant import share_scale as ss
+from value_machine.quant import sign_rules as sr
 
 # Regle gelee (REGISTER 2026-12-07) ; mappage XBRL valide face a la verite terrain GOOGL
 # (tests/test_quant_googl.py). Si False, toute metrique utilisant la dette est provisoire.
@@ -152,13 +153,20 @@ class FinancialYear:
     securities_lines: tuple[tuple[str, float], ...] = ()   # lignes du bilan lues (nom qualifie, valeur)
     securities_note: str | None = None      # "possibly_in_other_lines" sur un zero de la structure (0.1.16, S18)
     structure_unknown: str | None = None    # cause d'un echec de la structure (mesure S8 ; non affichee)
-    # capex (0.1.18, S22) : "tagged" | "cash_flow_structure" | "cash_flow_structure_total" ; None = inconnu
+    # capex (0.1.18, S22) : "tagged" | "cash_flow_structure" | "cash_flow_structure_total" ; S44.2 :
+    # "tagged_plus_cash_flow_lines" | "cash_flow_lines" (depot de ``sources["capex"]``) ; None = inconnu
     capex_method: str | None = None
     capex_zero_proven: bool = False         # 0.1.19, S26.3 : zero garde malgre un libelle refuse, non confirme
     capex_note: str | None = None           # "includes_investments", "unconfirmed_line" ou None
     capex_lines: tuple[tuple[str, float], ...] = ()        # lignes du tableau de flux comptees
     capex_unknown: str | None = None        # cause d'un echec de la structure (affichee si "unclassified_lines")
     borrowings_unclassified: bool = False   # dette inconnue, mais l'instance porte des emprunts non nuls (S22.5)
+    # SBC (S43.2) : "tagged" | "cash_flow_structure" (elements du tableau des flux, instance du depot) ; None = inconnue
+    sbc_method: str | None = None
+    sbc_lines: tuple[tuple[str, float], ...] = ()          # elements du tableau des flux comptes (S43.2)
+    # S44.3 : champs rendus null par leur signe ("sbc", "capex", "interest_expense", et "ebit" quand les interets du
+    # repli resultat avant impot + interets le sont)
+    negative: tuple[str, ...] = ()
     # CA de contrats garde sans preuve alors que le meme depot publie un autre total (0.1.13)
     revenue_doubtful: bool = False
 
@@ -199,6 +207,8 @@ def field_reason(row: FinancialYear, name: str) -> str | None:
     la valeur est connue, ``"tag_conflict"`` si le champ est en conflit de balises, sinon ``"not_reported"``."""
     if row[name] is not None:
         return None
+    if name in row.negative and name in sr.REASONS:            # S44.3
+        return sr.REASONS[name]
     return "tag_conflict" if name in row.conflicts else "not_reported"
 
 
@@ -206,13 +216,22 @@ def shares_reason(row: FinancialYear) -> str | None:
     """Raison de ``diluted_shares_latest_basis`` inconnu : echelle douteuse (0.1.17, S20), split ou rien de publie."""
     if row["diluted_shares_latest_basis"] is not None:
         return None
-    if row.shares is not None and row.shares.method == ss.SUSPECT:
-        return ss.SUSPECT
+    if row.shares is not None and row.shares.method in (ss.SUSPECT, nz.IMPLAUSIBLE):    # S20 ; S44.4.4
+        return row.shares.method
     return "split_factor_unknown" if row["diluted_shares"] is not None else field_reason(row, "diluted_shares")
 
 
+def eps_split_factor_reason(row: FinancialYear) -> str | None:
+    """Raison de ``eps_split_factor`` inconnu : lien de split non prouve (REGISTER S42.2.4) quand le BPA
+    est connu, sinon la raison du BPA."""
+    if row.eps_split_factor is not None:
+        return None
+    return "split_factor_unknown" if row["eps_diluted"] is not None else field_reason(row, "eps_diluted")
+
+
 # causes d'un capex inconnu qui sont affichees ; les autres (somme, structure) : "not_reported"
-CAPEX_REASONS = ("unclassified_lines", "source_unavailable", "partial_line", "not_capex_line")
+# S44.2 : capex_line_unclear (ligne douteuse plus grande, ou tableau des flux qui ne boucle pas)
+CAPEX_REASONS = ("unclassified_lines", "source_unavailable", "partial_line", "not_capex_line", "capex_line_unclear")
 
 
 def capex_reason(row: FinancialYear) -> str | None:
@@ -227,6 +246,8 @@ def ebit_reason(row: FinancialYear) -> str | None:
     d'interets ne permet le repli (Nike publie un net), sinon ``not_reported``."""
     if row["ebit"] is not None:
         return None
+    if "ebit" in row.negative:                                  # S44.3 : interets negatifs du repli
+        return sr.EBIT_REASON
     return "no_interest_expense" if row["pretax_income"] is not None else "not_reported"
 
 
@@ -358,6 +379,13 @@ def build_financials(
         sources = {name: s[end] for name, s in series.items() if end in s}
         values: dict[str, float | None] = {name: (s[end].value if end in s else None) for name, s in series.items()}
 
+        # S44.4.1 : BPA BasicAndDiluted d'un depot sans BPA dilue, seulement si aucun BPA dilue n'est servi
+        if values["eps_diluted"] is None and "eps_diluted" not in isolated_conflicts:
+            bd = nz.eps_basic_and_diluted(cf, end, policy=policy, as_of=as_of)
+            if bd is not None:
+                values["eps_diluted"], sources["eps_diluted"] = bd.value, bd
+        # S44.3 : SBC, CapEx, interets negatifs -> null (interets : oppose exact de la balise suivante, meme depot)
+        negative = list(sr.apply(cf, values, sources, end, {n: CONCEPTS[n][0] for n in sr.REASONS}))
         ebit_method = "operating_income" if values["ebit"] is not None else None
         if values["ebit"] is None and end in series["pretax_income"]:
             pre = series["pretax_income"][end]
@@ -366,6 +394,10 @@ def build_financials(
                  if (f := px.fact_in_filing(cf, t, unit="USD", end=end, accession=pre.accession))),
                 None,
             )
+            if interest is not None:
+                interest = sr.checked(cf, "interest_expense", interest, CONCEPTS["interest_expense"][0], end)
+                if interest is None:
+                    negative.append("ebit")                 # S44.3 : EBIT du repli null avec ses interets
             if interest is not None:
                 values["ebit"] = pre.value + interest.value
                 sources["ebit"] = interest
@@ -465,5 +497,6 @@ def build_financials(
                                  revenue_method=revenue_methods.get(end), cash_method=cash_method,
                                  excess_cash_reason=excess_cash_reason, securities_method=securities_method,
                                  capex_method="tagged" if values["capex"] is not None else None,
-                                 revenue_doubtful=end in doubtful))
+                                 sbc_method="tagged" if values["sbc"] is not None else None,
+                                 negative=tuple(negative), revenue_doubtful=end in doubtful))
     return rows

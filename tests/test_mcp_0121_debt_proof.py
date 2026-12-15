@@ -65,8 +65,8 @@ def _run(monkeypatch, cf, row, *, roles=None, locations=None, fail=None):
 
     async def calc(cik, accession):
         calls.append("calc")
-        if fail == "calc":
-            raise EdgarError(ErrorCode.UPSTREAM_ERROR, "x")
+        if fail in ("calc", "calc_unreadable"):
+            raise EdgarError(ErrorCode.UPSTREAM_ERROR if fail == "calc" else ErrorCode.PARSE_FAILED, "x")
         return roles
 
     async def leases(cik, accession):
@@ -103,7 +103,7 @@ def test_structure_without_the_arc_changes_nothing(monkeypatch):
     assert row.debt == before and row["debt"] == 110
 
 
-@pytest.mark.parametrize("fail", ["calc", "leases"])
+@pytest.mark.parametrize("fail", ["calc_unreadable", "leases"])
 def test_a_read_error_never_fails_and_keeps_the_value(monkeypatch, fail):
     cf, row = _row(UNPROVEN | {"FinanceLeaseLiability": 7, "FinanceLeaseLiabilityCurrent": 2})
     _run(monkeypatch, cf, row, roles=[_arc("us-gaap:LiabilitiesCurrent")],
@@ -111,23 +111,32 @@ def test_a_read_error_never_fails_and_keeps_the_value(monkeypatch, fail):
     assert row["debt"] == (137 if fail == "leases" else 110)
 
 
+def test_an_outage_never_fails_and_the_debt_rules_are_not_applied(monkeypatch):
+    """0.1.31 : panne SEC (pas un fichier illisible) -> les regles S44 ne s'appliquent pas, null avec sa raison."""
+    cf, row = _row(UNPROVEN | {"FinanceLeaseLiability": 7, "FinanceLeaseLiabilityCurrent": 2})
+    _run(monkeypatch, cf, row, roles=[_arc("us-gaap:LiabilitiesCurrent")],
+         locations={"current": ("LongTermDebtCurrent",), "noncurrent": ("LongTermDebtNoncurrent",)}, fail="calc")
+    assert (row["debt"], row.debt.method) == (None, pipeline.SEC_UNAVAILABLE_DEBT)
+
+
 def test_leases_already_inside_are_not_added_twice(monkeypatch):
     cf, row = _row({"LongTermDebtNoncurrent": 100, "LongTermDebtCurrent": 10, "FinanceLeaseLiability": 7,
                     "FinanceLeaseLiabilityCurrent": 2})
     calls = _run(monkeypatch, cf, row, locations={"total": ("LongTermDebtNoncurrent", "LongTermDebtCurrent")})
-    assert (row["debt"], row.debt.leases_inside, calls) == (110, 7, ["leases"])
+    assert (row["debt"], row.debt.leases_inside, calls) == (110, 7, ["leases", "calc"])
     assert row.values["debt_noncurrent"] == 100
 
 
-def test_nothing_to_decide_reads_nothing(monkeypatch):
+def test_nothing_to_decide_reads_only_the_structure(monkeypatch):
+    """S44.1 D4 : les lignes de dette du bilan sont controlees sur toutes les voies."""
     cf, row = _row({"LongTermDebtNoncurrent": 100, "LongTermDebtCurrent": 10})
-    assert _run(monkeypatch, cf, row) == [] and row["debt"] == 110
+    assert _run(monkeypatch, cf, row) == ["calc"] and row["debt"] == 110
 
 
 def test_the_incl_route_never_reads_lease_locations(monkeypatch):
     cf, row = _row({"LongTermDebtAndCapitalLeaseObligations": 100, "FinanceLeaseLiabilityCurrent": 2,
                     "FinanceLeaseLiability": 9})
-    assert _run(monkeypatch, cf, row) == []
+    assert _run(monkeypatch, cf, row) == ["calc"]
 
 
 def test_a_later_filing_keeps_its_method(monkeypatch):
@@ -150,7 +159,7 @@ def test_the_notes_route_never_reads_lease_locations(monkeypatch):
     import dataclasses
     cf, row = _row({"LongTermDebtNoncurrent": 100, "FinanceLeaseLiability": 7})
     row.debt = dataclasses.replace(row.debt, method="notes_payable_checked")
-    assert _run(monkeypatch, cf, row, locations={"total": ("LongTermDebtNoncurrent",)}) == []
+    assert _run(monkeypatch, cf, row, locations={"total": ("LongTermDebtNoncurrent",)}) == ["calc"]
 
 
 def test_the_none_reported_route_is_reread_with_its_proof_of_absence(monkeypatch):

@@ -416,14 +416,16 @@ def cf_units(entries_by_unit) -> px.CompanyFacts:
     return px.load_company_facts({"cik": 1, "entityName": "Test Co", "facts": {"us-gaap": facts}})
 
 
-def shares_world(vals=(100, 101, 102, 103), *, eps=True, drop=()):
+def shares_world(vals=(100, 101, 102, 103), *, eps=True, drop=(), reprint=True):
     """CA 2024-2025 + actions de 3 mois sur 2025 (vals) ; BPA annuel pour les facteurs."""
     shares = [e(SH, v, a, b, f) for v, a, b, f in zip(
         vals, (S25, D(2025, 4, 1), D(2025, 7, 1), D(2025, 10, 1)), ENDS25, FIL25, strict=True)]
     shares = [x for i, x in enumerate(shares) if i not in drop]
     by_unit = {"USD": world(), "shares": shares}
     if eps:
-        by_unit["USD/shares"] = [e(EPS, 1.0, S24, E24, FIL24[3], form="10-K"),
+        # le 10-K 2025 reimprime le BPA 2024 : lien prouve (S42.2), facteur 1 pour les deux depots
+        comparative = [e(EPS, 1.0, S24, E24, FIL25[3], form="10-K")] if reprint else []
+        by_unit["USD/shares"] = [e(EPS, 1.0, S24, E24, FIL24[3], form="10-K"), *comparative,
                                  e(EPS, 1.0, S25, E25, FIL25[3], form="10-K")]
     return by_unit
 
@@ -451,6 +453,15 @@ def test_shares_latest_basis_uses_source_filing_factor():
     out = q.quarters(cf_units(shares_world(eps=False)), fiscal_years=FY_BOTH, t=T_LATE)
     assert all(x.diluted_shares_latest_basis is None for x in out)
     assert out[0].values[q.SHARES_FIELD].value == 100.0
+
+
+def test_unproven_split_link_never_defaults_to_one():
+    # S42.2.4 : le 10-K 2025 ne reimprime rien du 10-K 2024 : lien non prouve, facteur None pour le
+    # 10-K 2024 ; les 10-Q deposes entre les deux n'ont pas de base etablie (jamais 1 par defaut)
+    qs = by_q(q.quarters(cf_units(shares_world(reprint=False)), fiscal_years=FY_BOTH, t=T_LATE))
+    assert (qs[(2025, 1)].diluted_shares_latest_basis, qs[(2025, 1)].diluted_shares_latest_basis_reason) == (
+        None, "split_basis_unknown")
+    assert qs[(2025, 1)].values[q.SHARES_FIELD].value == 100.0
 
 
 def test_split_factor_unknown_reason_reaches_the_ttm():

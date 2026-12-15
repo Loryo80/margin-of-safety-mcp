@@ -552,13 +552,15 @@ def _quarter_view(cf: Any, accession: str) -> Any:
 
 
 def debt_10q_payload(cf: Any, latest_10q: Any, debt_10k: float | None,
-                     assumed_zero_10k: Sequence[str] = ()) -> dict[str, Any] | None:
+                     assumed_zero_10k: Sequence[str] = (), res: Any = None) -> dict[str, Any] | None:
     """S32.10 : dette relue dans le dernier 10-Q (meme definition que le 10-K, composantes du MEME depot) et son ecart
-    avec la dette du 10-K ; ``None`` sans 10-Q ou sans fin de periode. Aucun repli, aucun zero."""
+    avec la dette du 10-K ; ``None`` sans 10-Q ou sans fin de periode. Aucun repli, aucun zero. ``res`` : dette deja
+    etablie par ``pipeline.debt_of_10q`` (S44.5.2) ; absente, premiere lecture seule."""
     if latest_10q is None or latest_10q.period_end is None:
         return None
-    res = _nz.debt_in_filing(_quarter_view(cf, latest_10q.accession), latest_10q.period_end,
-                             latest_10q.accession, latest_10q.filed)
+    if res is None:
+        res = _nz.debt_in_filing(_quarter_view(cf, latest_10q.accession), latest_10q.period_end,
+                                 latest_10q.accession, latest_10q.filed)
     value = res.value
     change = value - debt_10k if value is not None and debt_10k is not None else None
     # revue 0.1.24 : une location-financement comptee 0 dans le 10-Q seul (pas de note de locations) rend l'ecart non comparable
@@ -868,7 +870,7 @@ def _concise_report(report: pipeline.CompanyReport, gaps: Sequence[tuple[date, d
              "diluted_shares_latest_basis_reason": _f10.shares_reason(r),
              # voie du capex, raisons d'un capex ou d'une dette inconnus (REGISTER 0.1.18, S22.5)
              "capex_method": r.capex_method, "capex_note": r.capex_note, "capex_reason": _f10.capex_reason(r),
-             "debt_reason": _f10.debt_reason(r)}
+             "debt_reason": _f10.debt_reason(r), "sbc_method": r.sbc_method}          # S44.5.4 : sbc_method concis
             for r in report.rows]
     return {
         "ticker": report.ticker, "name": report.name, "cik": int(report.cik_padded),
@@ -964,7 +966,9 @@ def register_numbers(server: MCPServer) -> None:
             row.pop("structure_unknown", None)             # cause interne (mesure S8)
             row["securities_lines"] = [{"tag": tag, "value": to_jsonable(v)} for tag, v in r.securities_lines]
             row["capex_lines"] = [{"tag": tag, "value": to_jsonable(v)} for tag, v in r.capex_lines]
+            row["sbc_lines"] = [{"tag": tag, "value": to_jsonable(v)} for tag, v in r.sbc_lines]      # S44.5.4
             row.pop("capex_unknown", None)                 # causes internes, rendues par les deux raisons
+            row.pop("negative", None)                      # S44.3 : cause interne, rendue par les raisons
             row.pop("borrowings_unclassified", None)
             row["capex_reason"], row["debt_reason"] = _f10.capex_reason(r), _f10.debt_reason(r)
             row["debt_note"] = r.debt.note if r.debt else None
@@ -972,6 +976,7 @@ def register_numbers(server: MCPServer) -> None:
             row.update(capital_reasons(r))
             row.update(row_reasons(r))
             row["diluted_shares_latest_basis_reason"] = _f10.shares_reason(r)
+            row["eps_split_factor_reason"] = _f10.eps_split_factor_reason(r)      # S42.2.4
             for name in ("revenue", "cash"):               # balise lue : ces deux sources seulement (B7)
                 if name in r.sources:
                     row["sources"][name]["tag"] = r.sources[name].tag
@@ -1015,7 +1020,7 @@ def register_numbers(server: MCPServer) -> None:
         - epv, oe0, graham, capital_return and altman_z use the LAST FISCAL YEAR (10-K) and can be months old. ttm_check, epv_detail.operating_margin_ttm, debt_latest_10q and epv_latest_10q_balance show what the latest 10-Q changes; the warnings ttm_differs_from_fiscal_year and epv_10q_gap mark a material gap. Read them before quoting epv or margin_of_safety.
         - oe0 deducts maintenance CapEx only: oe0_detail gives the CapEx left out (growth_capex_excluded) and fcf_after_sbc of the same year; the warnings capex_surge and oe0_above_fcf_after_sbc (oe0 against ttm_check.fcf_after_sbc_ttm, the last twelve months) mark a large gap.
         - Missing data is null with a reason, never 0.
-        - Banks, insurers, REITs, BDCs and other financial issuers (SIC 6000-6799) are outside the model: epv is null (financial_sector_out_of_model), so margin_of_safety is null (missing_epv); oe0, when null, carries the same reason. A family warning and the financial block (observed price ratios) are added; graham and capital_return are still returned.
+        - Banks, insurers, REITs, BDCs and other financial issuers (SIC 6000-6799) are outside the model: epv is null (financial_sector_out_of_model), so margin_of_safety is null (missing_epv); oe0 is null (financial_sector_out_of_model), as are its yield, its detail, oe0_vs_fcf_after_sbc and implied_growth. A family warning and the financial block (observed price ratios) are added; graham and capital_return are still returned.
         - Reference marks (Graham 1.5 and 22.5, Altman 1.81 and 2.99) are shown for reading only: nothing is compared, no verdict.
         Before interpreting a field, a null reason or a warning, call vm_guide with the matching topic: valuation.market_cap (price modes, share and split checks, multi-class issuers), valuation.epv_and_owner_earnings, valuation.warnings, valuation.graham_and_scores. vm_guide holds the full specification of every field.
         No recommendation."""
@@ -1033,7 +1038,7 @@ def register_numbers(server: MCPServer) -> None:
         price_implied = implied_price(r.market_cap, r.shares)
         last_row = r.company.rows[-1]
         ttm_check = ttm_check_payload(r.company.quarterly, last_row["ocf"], last_row["capex"])
-        oe0_val = r.oe0.value if getattr(r.oe0, "value", None) is not None else None
+        oe0_val = None if financial else r.oe0.value      # 0.1.31, S41.5 : aucune valeur deduite d'oe0
         fcf_after = ttm_check.get("fcf_after_sbc_ttm")
         price_lag, lag_warnings = price_lag_payload(r.t, r.price_day, r.market_cap_source)
         debt_age, debt_warnings = debt_age_payload(r.company.rows, r.company.latest_10q)
@@ -1043,8 +1048,11 @@ def register_numbers(server: MCPServer) -> None:
             facts = None
             try:
                 facts = await pipeline.company_facts(r.company.cik_padded)
-                debt_10q = debt_10q_payload(facts, r.company.latest_10q,
-                                            last_row["debt"], getattr(last_row.debt, "assumed_zero", ()))
+                q = r.company.latest_10q
+                reason_10k = (_f10.debt_reason(last_row) or "not_reported") if last_row["debt"] is None else None
+                res = await pipeline.debt_of_10q(_quarter_view(facts, q.accession), int(r.company.cik_padded),
+                                                 reason_10k, q.accession, q.period_end, q.filed)       # S44.5.2
+                debt_10q = debt_10q_payload(facts, q, last_row["debt"], getattr(last_row.debt, "assumed_zero", ()), res)
             except (_px.XbrlError, EdgarError):         # champ annexe : jamais une panne de toute la valorisation
                 debt_10q = {"period_end": r.company.latest_10q.period_end.isoformat(),
                             "accession": r.company.latest_10q.accession, "value": None, "method": None,
@@ -1066,9 +1074,12 @@ def register_numbers(server: MCPServer) -> None:
                                   debt_10k=last_row["debt"],
                                   equity_10k=epv.get("equity") if isinstance(epv, dict) else None)
         warnings += epv_10q_gap_warnings(epv_10q)
-        oe0 = to_jsonable(r.oe0)
-        if financial and oe0.get("value") is None:
-            oe0 = {**oe0, "reason": FINANCIAL_WARNING}     # 0.1.12 : meme raison que l'EPV
+        oe0, oe_yield, implied, oe0_vs_fcf = r.oe0, r.oe_yield, r.implied_growth, oe0_vs_fcf_payload(oe0_val, fcf_after)
+        if financial:                       # 0.1.31, S41.5 : oe0 et tout ce qui en decoule, hors modele comme l'EPV
+            oe0 = _valuation.Value(None, FINANCIAL_WARNING)
+            oe_yield = _valuation.Yield(None, None, FINANCIAL_WARNING)
+            implied = _valuation.ImpliedGrowth(None, FINANCIAL_WARNING)
+            oe0_vs_fcf = {"ratio": None, "reason": FINANCIAL_WARNING}
         out = {
             "ticker": r.company.ticker, "name": r.company.name, "cik": int(r.company.cik_padded),
             "t": to_jsonable(r.t), "price_day": to_jsonable(r.price_day), "price_lag_days": price_lag,
@@ -1088,12 +1099,12 @@ def register_numbers(server: MCPServer) -> None:
                       if r.dgs10 else None),
             "epv": epv, "epv_detail": {**epv_detail_payload(r.company.rows, r.rf, FINANCIAL_WARNING if financial else None),
                                        **margin_ttm_payload(r.company.quarterly, FINANCIAL_WARNING if financial else None)},
-            "oe0": oe0,
+            "oe0": to_jsonable(oe0),
             "oe0_detail": oe0_detail_payload(_valuation.owner_earnings_detail(r.company.rows, r.company.history),
-                                             FINANCIAL_WARNING if financial and r.oe0.value is None else None),
+                                             FINANCIAL_WARNING if financial else None),
             "assumptions": valuation_assumptions(r.rf),
             "inputs": ({**valuation_inputs(r.company.rows), **debt_age} if r.company.rows else None),
-            "debt_latest_10q": debt_10q, "epv_latest_10q_balance": epv_10q, "ttm_check": ttm_check, "oe0_vs_fcf_after_sbc": oe0_vs_fcf_payload(oe0_val, fcf_after),
+            "debt_latest_10q": debt_10q, "epv_latest_10q_balance": epv_10q, "ttm_check": ttm_check, "oe0_vs_fcf_after_sbc": oe0_vs_fcf,
             "history_note": r.company.history_note,
             "latest_10q": to_jsonable(r.company.latest_10q),
             "latest_10q_reason": r.company.latest_10q_reason,
@@ -1102,7 +1113,7 @@ def register_numbers(server: MCPServer) -> None:
                                                      r.market_cap_reason),
             "altman_z": altman_z_payload(r.company.rows, r.market_cap, r.market_cap_reason,
                                          financial),
-            "oe_yield": to_jsonable(r.oe_yield), "implied_growth": to_jsonable(r.implied_growth),
+            "oe_yield": to_jsonable(oe_yield), "implied_growth": to_jsonable(implied),
             "margin_of_safety": to_jsonable(margin), "margin_of_safety_reason": margin_reason,
             "warnings": warnings, "disclaimer": DISCLAIMER,
         }

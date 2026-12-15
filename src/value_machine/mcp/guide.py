@@ -7,6 +7,7 @@ Aucun appel reseau, aucun identifiant.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 from typing import Annotated, Any
 
@@ -70,6 +71,24 @@ def normalize(text: str) -> str:
 def chain_text(tool: str) -> str:
     """Texte complet d'un outil : ses sujets normalises, joints par une espace."""
     return " ".join(normalize(_BY_NAME[name].text) for name in CHAINS[tool])
+
+
+def base_topic_text(name: str, edits: Mapping[str, Any]) -> str:
+    """S37.8 : texte normalise d'un sujet, remplacements defaits (dans l'ordre inverse). Un ``new`` absent ou repete
+    dans son sujet leve ``ValueError``."""
+    text = normalize(_BY_NAME[name].text)
+    for e in reversed([e for e in edits.get("replace", ()) if e["topic"] == name]):
+        new, old = normalize(e["new"]), normalize(e["old"])
+        if text.count(new) != 1:
+            raise ValueError(f"{name}: replacement text found {text.count(new)} times, expected once")
+        text = text.replace(new, old)
+    return text
+
+
+def base_chain_text(tool: str, edits: Mapping[str, Any]) -> str:
+    """S37.8 : texte d'un outil, remplacements defaits, a comparer a la description 0.1.26.
+    ``edits`` : ``{"replace": [{"topic", "old", "new"}]}`` ; blancs normalises."""
+    return " ".join(base_topic_text(name, edits) for name in CHAINS[tool])
 
 
 def find(raw: str | None) -> Topic | None:

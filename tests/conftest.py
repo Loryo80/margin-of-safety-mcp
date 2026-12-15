@@ -8,7 +8,7 @@ import pytest
 
 async def no_structure(cik, accession):
     """Structure de calcul et libelles imprimes absents (0.1.15, 0.1.18) : aucun test hors reseau ne la telecharge."""
-    return None
+    return
 
 
 @pytest.fixture(autouse=True)
@@ -66,6 +66,7 @@ def googl_offline(monkeypatch):
 
     from value_machine import pipeline
     from value_machine.providers.sec_edgar import (
+        balance_presentation,
         calculation,
         cash_flow_labels,
         history,
@@ -107,6 +108,7 @@ def googl_offline(monkeypatch):
     monkeypatch.setattr(instance, "fetch_lease_locations", no_lease_locations)
     monkeypatch.setattr(calculation, "fetch_calculation", no_structure)
     monkeypatch.setattr(cash_flow_labels, "fetch_labels", no_structure)
+    monkeypatch.setattr(balance_presentation, "fetch_presentation", no_structure)   # S42.3 bis.2 (0.1.31)
     return seen
 
 
@@ -123,6 +125,7 @@ def issuer_offline(monkeypatch):
 
     from value_machine import pipeline
     from value_machine.providers.sec_edgar import (
+        balance_presentation,
         calculation,
         cash_flow_labels,
         history,
@@ -166,6 +169,41 @@ def issuer_offline(monkeypatch):
         monkeypatch.setattr(instance, "fetch_lease_locations", no_instance)
         monkeypatch.setattr(calculation, "fetch_calculation", no_structure)
         monkeypatch.setattr(cash_flow_labels, "fetch_labels", no_structure)
+        monkeypatch.setattr(balance_presentation, "fetch_presentation", no_structure)   # S42.3 bis.2 (0.1.31)
         return meta
 
     return install
+
+
+@pytest.fixture(autouse=True)
+def _debt_files_offline(monkeypatch):
+    """S44 (0.1.31) : libelles du bilan et notes de location absents par defaut, jamais le reseau. Un test des lecteurs
+    importe la fonction d'origine."""
+    from value_machine.providers.sec_edgar import balance_sheet_labels, instance
+
+    async def absent(cik, accession):
+        return None
+
+    monkeypatch.setattr(balance_sheet_labels, "fetch_labels", absent)
+    monkeypatch.setattr(instance, "fetch_lease_notes", absent)
+
+
+@pytest.fixture(autouse=True)
+def _raw_files_forgotten():
+    """Memoire courte des fichiers bruts (0.1.31) : vide a chaque test, un test ne lit jamais ceux d'un autre."""
+    from value_machine.providers.sec_edgar import raw_files
+
+    raw_files.clear()
+    yield
+    raw_files.clear()
+
+
+@pytest.fixture(autouse=True)
+def _logging_level_restored():
+    """Les scripts de mesure coupent la journalisation (``logging.disable``) pour tout le processus : sans cette remise, un test
+    de journal execute ensuite echoue selon l'ordre (``pytest -n``)."""
+    import logging
+
+    before = logging.root.manager.disable
+    yield
+    logging.disable(before)

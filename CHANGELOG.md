@@ -5,6 +5,147 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
+## [0.1.31] - 2026-12-14
+
+**Corrections only: no new figure. Values already served by 0.1.30 change where the filing shows they were wrong, or
+become `null` with a reason where the filing does not settle them.**
+
+What is corrected, for annual figures, and for the quarterly SBC and the 10-Q debt that follow from them: debt, capex,
+stock-based compensation, excess cash, interest expense and EBIT when a sign is wrong, diluted shares and splits, and
+every metric, score and valuation figure computed from them. `oe0` and what derives from it become `null` for financial
+issuers.
+
+What this does not say: the remaining values are not all proven right. These rules fix the error types found by reading
+filings by hand; other errors remain, in particular in older fiscal years and small issuers. The cases known to be still
+off are listed in `docs/METHODOLOGY.md`. Check a figure against its filing before relying on it.
+
+Stated limit: build-to-suit and other deemed-owner financing obligations that a filing presents apart from its capital
+leases are **not** counted in debt. Amazon 2016, 2017 and 2018: 2,583, 5,027 and 7,053 million are left out.
+
+### Changed
+- `vm_valuation`, financial issuers only (SIC 6000-6799, BDCs included): **`oe0`, `oe0_detail`, `oe_yield`,
+  `implied_growth` and `oe0_vs_fcf_after_sbc` are `null` with `financial_sector_out_of_model`**, like `epv`. Up to
+  0.1.30 an `oe0` and the figures derived from it could be served for such an issuer (REITs and insurance brokers, for
+  instance): those values are gone, on purpose. Where they were already `null`, the reasons change to
+  `financial_sector_out_of_model`. The warning `oe0_above_fcf_after_sbc` is no longer raised for these issuers. A BDC
+  is recognized by its NAV tag, whatever its SIC code.
+
+### Fixed: splits and debt lines (S42)
+- Splits: a split between two consecutive annual filings is now proven by the restated diluted share counts first
+  (a single integer ratio over the common periods), then by the EPS. A link proven by neither gives
+  `split_factor_unknown`: `diluted_shares_latest_basis` and `eps_split_factor` are `null` (detailed rows carry
+  `eps_split_factor_reason`) instead of a silent factor 1. Alibaba's 8-for-1 is now applied, and MAPS gets its shares.
+- Debt: current credit lines, loans, notes and other short-term borrowings are added when the balance sheet's own
+  calculation places them under current liabilities (for example NEE, 2020-2025: other short-term borrowings; NRXP
+  2024; TBCH). Noncurrent debt nested under the line that includes finance leases is read from that line. A debt rebuilt
+  from parts is `null` with `debt_line_not_mapped` when the balance sheet shows more debt lines than were counted (by
+  more than 0.5 %). These proofs apply only when the filing has exactly one balance-sheet role. The debt re-read on the
+  latest 10-Q applies them too (S44.5, below).
+- `vm_guide`: describes `eps_split_factor_reason`, the debt notes and the single balance-sheet condition.
+
+### Fixed: stock-based compensation and excess cash (S43)
+- Stock-based compensation: when the usual tag is not in the filing's own cash-flow statement, `sbc` is the
+  stock-based compensation line(s) that statement places under operating activities, read from the filing's XBRL
+  instance (a company-specific tag included). Hackett Group 2025: 30.7 million instead of 10.9 million (the usual
+  tag was one line of a segment reconciliation); 2024: 19.5 million. Lines whose name says tax, withholding, dividend,
+  shares issued, payments or excess, or that the statement deducts, are not stock-based compensation (Standex 2017:
+  the excess tax benefit line is not added). Detailed rows add `sbc_method` and `sbc_lines`. After the first SEC
+  outage in one response (network error, timeout, HTTP 5xx, SEC rate refusal 429 or 403), the remaining reads of
+  these three rules are skipped (previous rule kept); a missing (404) or unreadable file affects that read only.
+- Excess cash: a tagged current-securities item is added to cash only when the filing's only balance sheet shows it.
+  A note figure already inside cash is no longer counted twice (LyondellBasell 2025: 3,443 million, not 5,473); a
+  listed item shown on the balance sheet replaces it (LyondellBasell 2019, 2020: `ShortTermInvestments`), else
+  nothing is added (`securities_method` `not_on_balance_sheet`). The item is kept as before when the balance sheet's
+  current assets show another investment line under a tag outside the list (Visa), or when the filing does not print
+  that year's balance sheet.
+- CapEx: the S43 rule (adding `PaymentsToAcquireOtherProductiveAssets`) is replaced by the S44 rule below; it counted
+  some lines twice.
+
+### Fixed: debt (S44)
+- Debt is now checked against the balance sheet of its own filing, whatever the method. A current part counted twice is
+  counted once, a missing one is added, a finance lease already inside a debt line is no longer added again. When the
+  balance sheet proves a different debt, its printed debt lines plus the finance leases outside them are served
+  (`debt_method` `balance_sheet_lines`; GE 2018: 109,958 million); when it shows uncounted debt without proving the total, the debt
+  is `null` (`debt_line_not_mapped`). New `null` reason `current_debt_duplicate_unclear`; `current_debt_line_unproven` and
+  `finance_lease_location_unclear` can now be `null` reasons as well as notes.
+- A current part of long-term debt held in a non-debt line (accrued expenses) stays in the debt when the balance sheet's
+  own lines are served; other short-term borrowings held there do not (Amazon 2024: 68,242 million; McDonald's 2025
+  unchanged at 42,325, its current part being already inside the printed long-term debt).
+- Capital leases of annual filings before ASC 842 (until about 2019) are counted as finance leases, once, when the filing
+  shows where they are (ESCO 2017: 294.3 million, not 275). Unknown place: `null` above 5 % of the debt, else the note
+  `capital_lease_location_unknown`.
+- Note `finance_leases_inside_amount_unknown`: the debt includes finance leases whose amount is not published;
+  `net_cash_excl_finance_leases` is then `null`.
+- When the SEC does not answer (network error, HTTP 5xx or 429) while a filing's files are read for these checks, the
+  debt is `null` with the new reason `sec_unavailable_debt_rules_not_applied`, never cached; a missing or unreadable file
+  keeps its own rule. The files of a filing are no longer downloaded two or three times by successive readers.
+- Known limits, with the filings, in `docs/METHODOLOGY.md` 3.1 (Orion 2018 is further from its filing than in 0.1.30).
+
+### Fixed: capex (S44.2)
+- A tagged capex is re-read on the investing lines of its own filing's cash-flow statement: the other capex lines are
+  added (Entergy 2019: 4,631.5 million, not 305.5; Northern Oil and Gas 2016: 93.2 million, not 0.2), a tagged line
+  printed as an acquisition is left out (AEP 2016: 4,909.6 million, not 107.9), and when the tag is not in that
+  section the capex lines are summed if they add up to the total (AEP 2019: 6,143.7 million, not 918.4). Deposits,
+  advances, leases, payables, accruals, interest and non-cash lines are never capex (Flanigan's 2020: 2.6 million).
+  `capex_method` `tagged_plus_cash_flow_lines` or `cash_flow_lines` (replacing `tagged_plus_other_productive_assets`),
+  lines in `capex_lines`. New `null` reason `capex_line_unclear`: a doubtful line larger than the tagged capex
+  (Ameresco, 10 years: its energy assets), or a change on an investing section that does not add up (Con Edison
+  2016-2022). Double counts of the S43 rule are gone (Diana Shipping 2024: 24.2 million, as printed, not 7.4).
+
+### Fixed: signs (S44.3)
+- A negative annual stock-based compensation, capex or interest expense is now `null` with `sbc_negative`,
+  `capex_negative` or `interest_expense_negative` (MPLX 2016-2019: -10 to -22 million of SBC, printed positive; Harrow
+  2016; LKQ 2023), and everything computed from it follows. A negative interest expense is replaced by the exact opposite
+  carried by the next interest tag of the same filing (Fortive 2024: 152.8 million; RBC Bearings 2026: 49.8 million).
+  An EBIT rebuilt as pre-tax result + interest is `null` (`ebit_reason` `interest_expense_negative`) when that interest
+  is negative (Cinemark 2023: 71.0 million before, from 221.4 - 150.4).
+
+### Fixed: diluted shares (S44.4)
+- Where no diluted share count was served, a filing without diluted tags is read through its `...BasicAndDiluted`
+  share count or EPS (Flanigan's 2020: 1,858,647; OPKO 2014; Lexaria; Perspective Therapeutics; Energy Fuels 2018),
+  only within 1/20 to 20 times the share count on that filing's cover page. `eps_diluted` is filled the same way. Basic
+  shares may prove a split link that diluted shares and EPS cannot (OPKO 2016-2022 now have shares on the latest basis).
+  A value already served never changes through these rules. A count that is zero or negative, or under half the basic
+  count of its filing, is `null` with `diluted_shares_implausible` (Energy Fuels 2019-2021: 0, 0 and 2,816,593, the
+  dilutive effect, instead of 95.7, 121.2 and 149.7 million). Partnership units (MPLX) are still not read.
+
+### Fixed: connections between blocks (S44.5)
+- Quarterly stock-based compensation: when the latest fiscal year's SBC was re-read on the cash-flow statement or is
+  negative, the SBC of every quarter and of the trailing twelve months is `null` with `sbc_not_confirmed`, and so are
+  `ttm_check.sbc_ttm` and `fcf_after_sbc_ttm` (Hackett Group: Q4 2025 was 2.6 million, derived from the tag the annual
+  reading refused).
+- `debt_latest_10q` goes through the same debt checks as the 10-K debt (the S42 proofs and the S44 rules; capital leases
+  before ASC 842 stay a 10-K rule). It is `null` with the 10-K reason when the 10-K debt is `null` (Harrow: 34.4 million
+  before), with `debt_line_not_mapped` when the 10-Q balance sheet shows uncounted debt (OPKO: 6.4 million before, its
+  convertible notes left out), and with the new reason `debt_10q_not_confirmed` when a 10-Q file the checks need cannot be
+  read.
+- The corrections now apply to every fiscal year that enters a calculation, including the earlier years read for the
+  CapEx median and the scores: a fiscal year has the same values whatever `years` is asked (NextEra 2025 owner earnings
+  were -12.3 billion with `years=5` and -10.6 with 10 or 15). A first
+  request downloads two to three times as many documents as in 0.1.30.
+- `sbc_method` is now a concise row field; detailed `sbc_lines` are `{tag, value}` objects like `capex_lines`. Dossiers
+  name the SBC method and its lines, and the excess-cash method `securities_not_on_balance_sheet`.
+- `vm_guide`: documents these reasons and the reason of a `null` `ttm_check.fcf_ttm` (`capex_not_confirmed` when the
+  last year's capex was re-read on its investing lines).
+
+### Performance
+- A first request on an issuer is faster, with the same figures and the same SEC pace: fiscal years are corrected four at a
+  time instead of one after the other, within one request each filing document is downloaded and parsed once, parsing no
+  longer holds back the next request, and the lease data read in a filing are kept in the disk cache. Not everything is kept
+  between requests: readable label files of a filing whose cash-flow statement has no investing total are read again by the
+  next request (Amazon and GE 2009 and 2010, for instance). It stays slower than 0.1.30 because the corrections read more
+  documents.
+- SEC outage within one request: a document whose download failed is never asked again, only one request retries at a time
+  (the others wait for its result), and once one download has failed for good no further retry is made and no further
+  stock-based compensation, securities, capex or debt-rule document is asked for: those readings take the outage result
+  (previous rule kept, or debt `null` with `sec_unavailable_debt_rules_not_applied`), as a failed read did before. Nothing of
+  an outage is kept beyond the request or on disk.
+
+### Documentation
+- `vm_guide` (`financials.rows`) says what `net_income` is: the income available to common stockholders (diluted) when
+  the filing tags it, else `NetIncomeLoss`, so for an issuer with preferred stock it can be below the consolidated net
+  income. The value served does not change.
+
 ## [0.1.30] - 2026-12-14
 
 Versions 0.1.28 and 0.1.29 were never published.

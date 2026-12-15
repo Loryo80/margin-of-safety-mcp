@@ -35,8 +35,11 @@ It is not an accident and should not be "simplified" into a sync client later.
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import os
 import time
+from collections.abc import Iterator
+from contextvars import ContextVar
 from dataclasses import dataclass, field
 
 import httpx
@@ -113,6 +116,46 @@ _MAX_CACHE_ENTRIES = int(os.environ.get("SEC_EDGAR_MAX_CACHE_ENTRIES", "32"))
 _STALE_FALLBACK_CODES = frozenset(
     {ErrorCode.TIMEOUT, ErrorCode.UPSTREAM_ERROR, ErrorCode.RATE_LIMITED}
 )
+
+
+# Pannes SEC (meme liste que ``pipeline.S43_OUTAGES``) : erreur reseau et HTTP 5xx, delai depasse, refus de debit, identite.
+OUTAGE_CODES = frozenset({ErrorCode.UPSTREAM_ERROR, ErrorCode.TIMEOUT, ErrorCode.RATE_LIMITED, ErrorCode.IDENTITY_REJECTED})
+
+
+@dataclass
+class OutageScope:
+    """Pannes d'UNE reponse, en memoire seulement (jamais sur disque, jamais au-dela de la reponse).
+
+    ``failed`` : adresses dont la lecture a fini en panne ; jamais redemandes dans la reponse (la meme erreur est rendue).
+    ``outage`` : la premiere panne ; ensuite, une tentative qui echoue n'est plus reessayee. ``leader`` : tant qu'une requete
+    reessaie apres un premier echec, les autres requetes en echec attendent son verdict au lieu de reessayer chacune."""
+    failed: dict[str, EdgarError] = field(default_factory=dict)
+    outage: EdgarError | None = None
+    leader: asyncio.Event | None = None
+
+
+_scope: ContextVar[OutageScope | None] = ContextVar("sec_outage_scope", default=None)
+
+
+@contextlib.contextmanager
+def outage_scope() -> Iterator[OutageScope]:
+    """Portee des pannes d'une reponse ; une portee deja ouverte (appelant) est reprise telle quelle."""
+    current = _scope.get()
+    if current is not None:
+        yield current
+        return
+    scope = OutageScope()
+    token = _scope.set(scope)
+    try:
+        yield scope
+    finally:
+        _scope.reset(token)
+
+
+def recorded_outage() -> EdgarError | None:
+    """Premiere panne de la reponse en cours, ou None (hors portee : toujours None)."""
+    scope = _scope.get()
+    return None if scope is None else scope.outage
 
 
 @dataclass
@@ -246,8 +289,11 @@ class EdgarProvider:
             self._cache[key] = _CacheEntry(fetched_at=now - age, text=text)
             return text
 
+        scope, url = _scope.get(), _HOSTS[host] + path.lstrip("/")
+        if scope is not None and url in scope.failed:
+            raise scope.failed[url]               # deja en panne dans cette reponse : pas redemande
         try:
-            text = await self._fetch_live(_HOSTS[host] + path.lstrip("/"))
+            text = await self._fetch_live(url)
         except EdgarError as exc:
             # stale-while-error: better a slightly old answer than none — but ONLY for
             # the transport class. A 403 (IDENTITY_REJECTED) and a 404 (NO_RESULTS)
@@ -268,6 +314,44 @@ class EdgarProvider:
         return text
 
     async def _fetch_live(self, url: str) -> str:
+        scope = _scope.get()
+        leading = False
+
+        async def may_retry(failed: EdgarError) -> bool:
+            """Portee ouverte : une seule requete reessaie a la fois ; apres une panne de la reponse, plus aucune."""
+            nonlocal leading
+            if scope is None or leading:
+                return True
+            if scope.outage is not None:
+                return False
+            if scope.leader is None:
+                leading, scope.leader = True, asyncio.Event()
+                return True
+            verdict = scope.leader
+            try:
+                await verdict.wait()
+            except asyncio.CancelledError:
+                # abandonnee en attendant : le verdict est attendu quand meme, pour ne pas redemander ce fichier plus tard
+                await verdict.wait()
+                if scope.outage is not None:
+                    scope.failed[url] = failed
+                raise
+            return scope.outage is None
+
+        try:
+            return await self._attempts(url, may_retry)
+        except EdgarError as exc:
+            if scope is not None and exc.code in OUTAGE_CODES:
+                scope.failed[url] = exc
+                if scope.outage is None:
+                    scope.outage = exc            # avant de liberer les requetes qui attendent ce verdict
+            raise
+        finally:
+            if leading:
+                done, scope.leader = scope.leader, None
+                done.set()
+
+    async def _attempts(self, url: str, may_retry) -> str:
         client = await self._get_client()
         last_exc: EdgarError | None = None
 
@@ -337,6 +421,8 @@ class EdgarProvider:
                         return resp.text
 
                 if attempt < _MAX_RETRIES - 1:
+                    if not await may_retry(last_exc):
+                        break
                     await asyncio.sleep(_backoff_delay(attempt, last_exc))
 
         assert last_exc is not None

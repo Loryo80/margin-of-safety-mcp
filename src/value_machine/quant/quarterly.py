@@ -43,6 +43,9 @@ FCF_FIELD = "fcf"                 # derive : ocf - capex du meme trimestre (REGI
 FCF_METHOD = "ocf_minus_capex"
 MISSING_INPUT = "missing_input"
 CAPEX_UNCONFIRMED = "capex_not_confirmed"
+# S44.5.1 : SBC annuelle du dernier exercice relue ailleurs que sous ses balises (ou negative) : SBC des trimestres
+# et du TTM inconnue, comme le fcf sous ``capex_not_confirmed``
+SBC_UNCONFIRMED = "sbc_not_confirmed"
 SHARES_FIELD = "diluted_shares"
 SHARES_TAG = "WeightedAverageNumberOfDilutedSharesOutstanding"
 SHARES_UNIT = "shares"
@@ -501,10 +504,11 @@ def block_warnings(qs: Sequence[Quarter], ttm_values: Mapping[str, QValue]) -> t
 def quarterly_block(cf: px.CompanyFacts, *, fiscal_years: Sequence[tuple[date, date]], t: date,
                     last_annual_form: str, annual_shares_latest_basis: Mapping[date, float | None],
                     revenue_tag: str | None = None, capex_confirmed: bool = True,
-                    capex_tag: str | None = None) -> QuarterlyBlock:
+                    capex_tag: str | None = None, sbc_confirmed: bool = True) -> QuarterlyBlock:
     """Bloc trimestriel : 4 trimestres au plus et TTM. Emetteur etranger (20-F) puis absence
     de trimestre sont traites avant tout calcul. ``capex_confirmed`` faux (capex du dernier
-    exercice non confirme par son libelle, S24 point 4) rend le ``fcf`` inconnu."""
+    exercice non confirme par son libelle, S24 point 4) rend le ``fcf`` inconnu ; ``sbc_confirmed`` faux (S44.5.1) rend
+    la SBC de chaque trimestre et du TTM inconnue (``sbc_not_confirmed``)."""
     if last_annual_form in px.FOREIGN_FORMS:
         return QuarterlyBlock((), None, FOREIGN, ())
     qs = quarters(cf, fiscal_years=fiscal_years, t=t, revenue_tag=revenue_tag)
@@ -512,9 +516,13 @@ def quarterly_block(cf: px.CompanyFacts, *, fiscal_years: Sequence[tuple[date, d
         return QuarterlyBlock((), None, NO_QUARTERLY, ())
     qs = [replace(x, values={**x.values, FCF_FIELD: _fcf_value(x, capex_confirmed=capex_confirmed, capex_tag=capex_tag)})
           for x in qs]
+    if not sbc_confirmed:
+        qs = [replace(x, values={**x.values, "sbc": _null(SBC_UNCONFIRMED)}) for x in qs]
     values = {field: _ttm_flow(qs, field, {"sbc": "sbc", FCF_FIELD: "capex"}.get(field)) for field in (*FLOW_FIELDS, FCF_FIELD)}
     if not capex_confirmed or any(x.values[FCF_FIELD].reason == CAPEX_UNCONFIRMED for x in qs):
         values[FCF_FIELD] = _null(CAPEX_UNCONFIRMED)
+    if not sbc_confirmed:
+        values["sbc"] = _null(SBC_UNCONFIRMED)
     values[SHARES_FIELD] = _ttm_shares(qs[-1], annual_shares_latest_basis)
     ttm = Ttm(period_start=qs[0].period_start, period_end=qs[-1].period_end, values=values)
     return QuarterlyBlock(tuple(qs), ttm, None, block_warnings(qs, values))

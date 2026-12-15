@@ -493,6 +493,36 @@ def test_eps_split_factor_falls_back_to_the_last_prior_eps_filing(monkeypatch):
     assert f10.build_financials(cf, years=3)[1].eps_split_factor is None
 
 
+def test_unproven_split_link_nulls_older_rows_with_split_factor_unknown():
+    """S42.2.4 : k24 ne reimprime rien de k23 (ni BPA ni actions) : lien non prouve. FY2023 :
+    actions publiees gardees, base recente et facteur du BPA null `split_factor_unknown` ;
+    FY2024 et FY2025 (k24 -> k25 prouve par le BPA, 1) gardent leur facteur."""
+    d = ("2023-12-31", "2024-12-31", "2025-12-31")
+    s = ("2023-01-01", "2024-01-01", "2025-01-01")
+    filed = ("2024-02-10", "2025-02-10", "2026-02-10")
+    acc = ("k23", "k24", "k25")
+    cf = _cf({
+        "Revenues": [(100, d[i], filed[i], s[i], acc[i]) for i in range(3)],
+        "WeightedAverageNumberOfDilutedSharesOutstanding@shares": [(10, d[i], filed[i], s[i], acc[i]) for i in range(3)],
+        "EarningsPerShareDiluted@USD/shares": [
+            (8.0, d[0], filed[0], s[0], "k23"), (5.0, d[1], filed[1], s[1], "k24"),
+            (5.0, d[1], filed[2], s[1], "k25"), (6.0, d[2], filed[2], s[2], "k25")],
+    })
+    r23, r24, r25 = f10.build_financials(cf, years=3)
+    assert r23["diluted_shares"] == 10 and r23["diluted_shares_latest_basis"] is None
+    assert f10.shares_reason(r23) == "split_factor_unknown"
+    assert r23.eps_split_factor is None and f10.eps_split_factor_reason(r23) == "split_factor_unknown"
+    assert [r["diluted_shares_latest_basis"] for r in (r24, r25)] == [10.0, 10.0]
+    assert (r24.eps_split_factor, r25.eps_split_factor) == (1.0, 1.0)
+    assert f10.eps_split_factor_reason(r25) is None
+
+
+def test_eps_split_factor_reason_without_eps_is_the_eps_reason():
+    e = "2025-12-31"
+    r = f10.build_financials(_cf({"Revenues": [(100, e, "2026-02-10", "2025-01-01", "k25")]}), years=1)[0]
+    assert f10.eps_split_factor_reason(r) == "not_reported"
+
+
 # ------------------------------------------------------------------ amendement 6 : conflits de balises
 
 E25 = "2025-12-31"

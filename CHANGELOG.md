@@ -5,7 +5,7 @@ All notable changes to this project are listed here. Versions follow
 
 ## [Unreleased]
 
-## [0.1.31] - 2026-12-14
+## [0.1.31] - 2026-12-15
 
 **Corrections only: no new figure. Values already served by 0.1.30 change where the filing shows they were wrong, or
 become `null` with a reason where the filing does not settle them.**

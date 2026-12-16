@@ -62,6 +62,7 @@ CHAINS: dict[str, list[str]] = {
 # Codes de perimetre portes par ``XbrlError.code`` (le serveur MCP les rend tels quels).
 OUT_OF_SCOPE = "OUT_OF_SCOPE"                    # emetteur IFRS (ifrs-full)
 NO_ANNUAL_FINANCIALS = "NO_ANNUAL_FINANCIALS"    # aucun CA annuel, ou aucun fichier companyfacts
+UNSUPPORTED_FILER = "UNSUPPORTED_FILER"          # comptes presents mais devise ou formulaire non lu (S47.3)
 
 
 class XbrlError(Exception):

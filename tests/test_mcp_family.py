@@ -189,13 +189,14 @@ async def test_a_failing_family_block_never_fails_the_tools(googl_offline, dgs10
     assert "financial" not in f and "financial" not in v and "financial_other" in f["warnings"]
 
 
-async def test_a_bdc_without_annual_revenue_gets_the_financial_block_only(googl_offline, dgs10, monkeypatch):
+@pytest.mark.parametrize("code", ["NO_ANNUAL_FINANCIALS", "UNSUPPORTED_FILER"])
+async def test_a_bdc_without_annual_revenue_gets_the_financial_block_only(googl_offline, dgs10, monkeypatch, code):
     from value_machine.quant import parser_xbrl as px
     _with_sic(monkeypatch, "")                                              # SIC vide, comme ARCC
     monkeypatch.setattr(ff, "detect_family", lambda cf, sic, *, as_of: "bdc")
 
     async def no_revenue(*a, **k):
-        raise px.XbrlError("no annual revenue", code=px.NO_ANNUAL_FINANCIALS)
+        raise px.XbrlError("no annual revenue", code=code)
     monkeypatch.setattr(pipeline, "company_report", no_revenue)
 
     async def bdc_block(ticker, cik, cf, family, as_of):

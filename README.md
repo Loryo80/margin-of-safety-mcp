@@ -341,14 +341,17 @@ The codes you are most likely to meet:
 | --- | --- |
 | `INVALID_PARAMS` | An argument is missing or malformed. |
 | `OUT_OF_SCOPE` | The issuer reports in IFRS. |
+| `UNSUPPORTED_FILER` | No annual revenue in USD: accounts in another currency, or annual report on Form 40-F. |
 | `NO_ANNUAL_FINANCIALS` | No annual revenue in SEC XBRL data, e.g. a fund, an ETF or a newly registered company. After a reorganisation, the history may sit under the former registrant. |
 | `LICENSED_SERIES_DISABLED` | A licensed FRED group was requested without `VM_ALLOW_LICENSED_SERIES=1`. |
 
 ## Limits
 
-- US GAAP issuers only, from SEC XBRL data. Foreign issuers filing a 20-F in US GAAP are
-  read (e.g. STMicroelectronics); IFRS filers (e.g. TSMC) are refused with the error code
-  `OUT_OF_SCOPE`. Funds and ETFs have no annual financials (`NO_ANNUAL_FINANCIALS`).
+- US GAAP figures in USD only, from SEC XBRL data. Foreign issuers filing a 20-F in US GAAP are
+  read (e.g. STMicroelectronics); an issuer with no such figures is refused (`OUT_OF_SCOPE` for
+  IFRS, e.g. TSMC; `UNSUPPORTED_FILER` for another currency or a 40-F). One that reports in another
+  currency or has moved to IFRS may still be served, unmarked, from its USD translation or older
+  years. Funds and ETFs have no annual financials (`NO_ANNUAL_FINANCIALS`).
 - Metrics, flags and valuation use annual filings only (10-K, and 20-F in US GAAP); 10-Q
   figures appear only in the `quarterly` block, unaudited. Text passages come from 10-Ks
   only (no 20-F passages).

@@ -181,9 +181,13 @@ async def _submissions(cik_padded: str) -> dict[str, Any]:
     return parsers.parse_submissions(payload)
 
 
+# Rapports annuels nommes par ``last_annual_filing`` (les amendements sont exclus, comme pour le 10-K).
+ANNUAL_REPORT_FORMS = frozenset({"10-K", "10-KT", "20-F", "40-F"})
+
+
 async def company_profile(ticker: str) -> dict[str, Any]:
-    """Identity card of an issuer: ticker -> CIK, name, SIC, exchanges, fiscal year end and
-    the most recent 10-K in the recent filings window.
+    """Identity card of an issuer: ticker -> CIK, name, SIC, exchanges, fiscal year end, the
+    most recent 10-K and the most recent annual report of any form in the recent filings window.
 
     Two reads only: the ticker map (``resolve_ticker``) and one submissions index. A foreign
     issuer (20-F / 40-F) or a 10-K older than the recent window gives ``last_10k = None``
@@ -194,6 +198,8 @@ async def company_profile(ticker: str) -> dict[str, Any]:
     tenks = sorted(_select(submissions["filings"], forms={"10-K"}),
                    key=lambda f: f.get("filing_date") or "", reverse=True)
     last = tenks[0] if tenks else None
+    annual = max(_select(submissions["filings"], forms=ANNUAL_REPORT_FORMS),
+                 key=lambda f: f.get("filing_date") or "", default=None)
     return {
         "ticker": identity["ticker"],
         "cik": identity["cik"],
@@ -205,6 +211,10 @@ async def company_profile(ticker: str) -> dict[str, Any]:
         "last_10k": ({"accession": last["accession"], "filed": last.get("filing_date"),
                       "report_date": last.get("report_date")} if last else None),
         "last_10k_reason": None if last else "no_10k_in_recent_filings",
+        "last_annual_filing": ({"form": annual["form"], "accession": annual["accession"],
+                                "filed": annual.get("filing_date"), "report_date": annual.get("report_date")}
+                               if annual else None),
+        "last_annual_filing_reason": None if annual else "no_annual_report_in_recent_filings",
     }
 
 

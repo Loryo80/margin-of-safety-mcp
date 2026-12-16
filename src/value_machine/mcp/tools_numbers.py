@@ -694,15 +694,26 @@ def epv_10q_gap_warnings(block: Mapping[str, Any] | None) -> list[str]:
     return [EPV_10Q_GAP] if pct is not None and abs(pct) >= EPV_10Q_GAP_THRESHOLD else []
 
 
-def debt_age_payload(rows: Any, latest_10q: Any) -> tuple[dict[str, Any], list[str]]:
-    """S32.5 : ``debt_as_of`` (fin d'exercice de la dette lue) et ``debt_older_than_latest_10q`` ; la dette n'est pas relue du 10-Q."""
+def annual_only_warnings(report: pipeline.CompanyReport) -> list[str]:
+    """S47.4 : emetteur sans 10-Q par nature (le reste du profil est coupe, S47.7)."""
+    return ["annual_figures_only"] if report.latest_10q_reason == pipeline.NO_10Q_FOREIGN else []
+
+
+def debt_age_payload(rows: Any, latest_10q: Any,
+                     latest_10q_reason: str | None = None) -> tuple[dict[str, Any], list[str]]:
+    """S32.5 : ``debt_as_of`` (fin d'exercice de la dette lue) et ``debt_older_than_latest_10q`` ; la dette n'est pas relue du 10-Q.
+    S47.5 : sans 10-Q par nature (20-F), inconnu et non ``false``."""
     if not rows:
-        return {"debt_as_of": None, "debt_older_than_latest_10q": None}, []
+        return {"debt_as_of": None, "debt_older_than_latest_10q": None,
+                "debt_older_than_latest_10q_reason": None}, []
     last = max(rows, key=lambda r: r.fiscal_year_end)
     q = to_jsonable(latest_10q) if latest_10q is not None else None
     older = bool(q and q.get("period_end") and q["period_end"] > last.fiscal_year_end.isoformat())
     # revue 0.1.24 : plus d'avertissement (vrai pour presque tout emetteur toute l'annee) ; `debt_latest_10q` donne l'ecart
-    return {"debt_as_of": last.fiscal_year_end.isoformat(), "debt_older_than_latest_10q": older}, []
+    unknown = latest_10q_reason if latest_10q_reason == pipeline.NO_10Q_FOREIGN else None
+    return {"debt_as_of": last.fiscal_year_end.isoformat(),
+            "debt_older_than_latest_10q": None if unknown else older,
+            "debt_older_than_latest_10q_reason": unknown}, []
 
 
 def ttm_warnings(check: Mapping[str, Any]) -> list[str]:
@@ -906,8 +917,9 @@ def register_numbers(server: MCPServer) -> None:
     @compact_json
     async def vm_company(ticker: Ticker) -> dict[str, Any]:
         """Identity of a US-listed issuer from SEC: CIK, name, SIC industry code, exchanges,
-        fiscal year end (MMDD) and its most recent 10-K (None with a reason if there is none,
-        e.g. a foreign issuer filing 20-F)."""
+        fiscal year end (MMDD), its most recent 10-K (None with a reason if there is none,
+        e.g. a foreign issuer filing 20-F) and last_annual_filing, the most recent annual report
+        of any form (10-K, 10-KT, 20-F or 40-F)."""
         return fit(await service.company_profile(ticker))
 
     @server.tool(**read_only("10-year financials, metrics and scores"))
@@ -939,7 +951,7 @@ def register_numbers(server: MCPServer) -> None:
         try:
             report = await pipeline.company_report(ticker, years=n, as_of=t)
         except _px.XbrlError as exc:
-            only = await _financial_only(ticker, n, t) if exc.code == _px.NO_ANNUAL_FINANCIALS else None
+            only = await _financial_only(ticker, n, t) if exc.code in (_px.NO_ANNUAL_FINANCIALS, _px.UNSUPPORTED_FILER) else None
             if only is None:
                 raise
             return fit(only, hint=HINT_FINANCIALS)
@@ -949,7 +961,7 @@ def register_numbers(server: MCPServer) -> None:
         sector = _ffam.family_sector_warnings(sector, report.family)       # S31.2 : l'avertissement de la famille
         gaps = pipeline.history_gaps(report.rows)
         warnings = [*sector, *(["fiscal_year_gap"] if gaps else []),
-                    *mixed_revenue_warnings(report)]
+                    *mixed_revenue_warnings(report), *annual_only_warnings(report)]
         scores = scores_payload(report.rows, report.history, financial)
         concise = {**_concise_report(report, gaps, financial),
                    "scores": scores_summary(scores) if chosen is None else scores,
@@ -1051,7 +1063,8 @@ def register_numbers(server: MCPServer) -> None:
         oe0_val = None if financial else r.oe0.value      # 0.1.31, S41.5 : aucune valeur deduite d'oe0
         fcf_after = ttm_check.get("fcf_after_sbc_ttm")
         price_lag, lag_warnings = price_lag_payload(r.t, r.price_day, r.market_cap_source)
-        debt_age, debt_warnings = debt_age_payload(r.company.rows, r.company.latest_10q)
+        debt_age, debt_warnings = debt_age_payload(r.company.rows, r.company.latest_10q,
+                                                   r.company.latest_10q_reason)
         debt_10q = None
         cash = (None, None, "unreadable")
         if r.company.latest_10q is not None and r.company.latest_10q.period_end is not None:
@@ -1084,6 +1097,7 @@ def register_numbers(server: MCPServer) -> None:
                                   debt_10k=last_row["debt"],
                                   equity_10k=epv.get("equity") if isinstance(epv, dict) else None)
         warnings += epv_10q_gap_warnings(epv_10q)
+        warnings += annual_only_warnings(r.company)
         oe0, oe_yield, implied, oe0_vs_fcf = r.oe0, r.oe_yield, r.implied_growth, oe0_vs_fcf_payload(oe0_val, fcf_after)
         if financial:                       # 0.1.31, S41.5 : oe0 et tout ce qui en decoule, hors modele comme l'EPV
             oe0 = _valuation.Value(None, FINANCIAL_WARNING)

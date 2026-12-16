@@ -100,7 +100,8 @@ def services_offline(monkeypatch, googl_offline):
     le masquage doit les retirer."""
     async def profile(ticker):
         return {"ticker": "GOOGL", "cik": 1652044, "name": "Alphabet Inc.", "last_10k": None,
-                "last_10k_reason": "no_10k_in_recent_filings"}
+                "last_10k_reason": "no_10k_in_recent_filings", "last_annual_filing": None,
+                "last_annual_filing_reason": "no_annual_report_in_recent_filings"}
 
     async def listing(*args, **kwargs):
         return {"ticker": "GOOGL", "rows": [], "truncated": False}

@@ -109,6 +109,9 @@ async def test_company_profile_one_submissions_read(googl_submissions):
         "exchanges": ["Nasdaq", "Nasdaq"], "fiscal_year_end": "1231",
         "last_10k": {"accession": "0001652044-26-000002", "filed": "2026-02-04", "report_date": "2025-12-31"},
         "last_10k_reason": None,
+        "last_annual_filing": {"form": "10-K", "accession": "0001652044-26-000002", "filed": "2026-02-04",
+                               "report_date": "2025-12-31"},
+        "last_annual_filing_reason": None,
     }
 
 
@@ -118,6 +121,21 @@ async def test_company_profile_without_10k_says_why(monkeypatch, googl_offline):
     monkeypatch.setattr(service, "_submissions", subs)
     p = await service.company_profile("GOOGL")
     assert p["last_10k"] is None and p["last_10k_reason"] == "no_10k_in_recent_filings"
+    assert p["last_annual_filing"]["form"] == "20-F" and p["last_annual_filing_reason"] is None
+
+
+@pytest.mark.parametrize("filings, form, reason", [
+    ([("40-F", "2024-02-01"), ("10-K", "2026-02-01")], "10-K", None),
+    ([("10-KT", "2026-02-01"), ("20-F", "2024-02-01")], "10-KT", None),
+    ([("10-Q", "2026-05-01"), ("6-K", "2026-04-01"), ("10-K/A", "2026-03-01")], None, "no_annual_report_in_recent_filings"),
+])
+async def test_company_profile_latest_annual_report(monkeypatch, googl_offline, filings, form, reason):
+    async def subs(cik_padded):
+        return {**_GOOGL_SUBMISSIONS,
+                "filings": [{"accession": f, "form": f, "filing_date": d} for f, d in filings]}
+    monkeypatch.setattr(service, "_submissions", subs)
+    p = await service.company_profile("GOOGL")
+    assert (p["last_annual_filing"] or {}).get("form") == form and p["last_annual_filing_reason"] == reason
 
 
 async def test_company_profile(googl_submissions):
@@ -438,7 +456,8 @@ async def test_valuation_shows_its_assumptions_and_inputs(googl_offline, dgs10, 
     f = (await call("vm_financials", {**base, "years": 3})).structured_content["rows"][-1]
     i = s["inputs"]
     assert set(i) == {"fiscal_year_end", "accession", "filed", "excess_cash", "debt", "debt_accession",
-                      "debt_as_of", "debt_older_than_latest_10q"}
+                      "debt_as_of", "debt_older_than_latest_10q",
+                      "debt_older_than_latest_10q_reason"}
     assert (i["fiscal_year_end"], i["filed"]) == (f["fiscal_year_end"], f["original_filing_date"])
     assert i["debt"] == f["debt"] and i["excess_cash"] == f["excess_cash"] and i["debt"] is not None
     assert i["accession"] and i["debt_accession"]
@@ -959,6 +978,31 @@ async def test_latest_10q_foreign_filer(foreign_20f, dgs10):
     s = (await call("vm_valuation", {"ticker": "GOOGL", "as_of": "2025-06-30",
                                      "market_cap": 2.0e12})).structured_content
     assert s["latest_10q"] is None and s["latest_10q_reason"] == "foreign_annual_filer"
+
+
+# ------------------------------------------------------------------ emetteur sans 10-Q (REGISTER S47.5 ; profil coupe, S47.7)
+
+CUT_BY_S47_7 = {"usd_convenience_translation", "newer_fiscal_year_not_read"}
+
+
+async def test_10k_issuer_has_no_annual_only_warning(googl_offline, dgs10):
+    args = {"ticker": "GOOGL", "as_of": "2025-06-30"}
+    f = (await call("vm_financials", args)).structured_content
+    v = (await call("vm_valuation", {**args, "market_cap": 2.0e12})).structured_content
+    for s in (f, v):
+        assert "issuer_profile" not in s and "annual_figures_only" not in s["warnings"]
+    assert isinstance(v["inputs"]["debt_older_than_latest_10q"], bool)
+    assert v["inputs"]["debt_older_than_latest_10q_reason"] is None
+
+
+@pytest.mark.parametrize("fmt", ["concise", "detailed"])
+async def test_20f_issuer_is_warned_and_nothing_cut_is_served(foreign_20f, dgs10, fmt):
+    args = {"ticker": "GOOGL", "as_of": "2025-06-30"}
+    f = (await call("vm_financials", {**args, "response_format": fmt})).structured_content
+    v = (await call("vm_valuation", {**args, "market_cap": 2.0e12})).structured_content
+    for s in (f, v):
+        assert s["warnings"][-1] == "annual_figures_only"
+        assert "issuer_profile" not in s and "basis" not in s and not CUT_BY_S47_7 & set(s["warnings"])
 
 
 # --- 0.1.12 : correctifs d'affichage (missing_inputs, raison de oe0)

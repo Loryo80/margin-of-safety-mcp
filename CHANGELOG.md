@@ -3,6 +3,29 @@
 All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.33] - 2026-12-16
+
+### Added
+- `vm_financials` and `vm_valuation`: warning `annual_figures_only` for an issuer that files no 10-Q (20-F filers): every
+  figure dates from the latest fiscal year served.
+- `vm_company`: `last_annual_filing` (10-K, 10-KT, 20-F or 40-F) and `last_annual_filing_reason`.
+
+### Changed
+- `vm_valuation`: for a 20-F filer, `inputs.debt_older_than_latest_10q` is `null` (it was `false`), with
+  `debt_older_than_latest_10q_reason` `foreign_annual_filer`.
+- An issuer with no annual revenue tagged in USD, because its accounts are in another currency (ASML: EUR; CNI: CAD) or
+  because it files its annual report on Form 40-F, is now
+  refused with `UNSUPPORTED_FILER` and the reason, instead of "no annual revenue". IFRS filers stay `OUT_OF_SCOPE`.
+
+### Known limits
+- 6-K interim statements, IFRS statements and accounts in another currency are not read.
+- An issuer that reports in another currency can still be served, unmarked, from the USD translation in its filings
+  (e.g. Alibaba), and an issuer that moved to IFRS or stopped tagging USD from its older years (e.g. Toyota: 2011 to
+  2013). `annual_figures_only` does not say how old the latest year served is.
+- The currency named in a refusal comes from SEC companyfacts, which can lag the latest annual report.
+- A change of perimeter in an issuer's history (Yandex to Nebius) is not flagged, and old years converted from roubles
+  are not marked.
+
 ## [0.1.32] - 2026-12-16
 
 ### Changed

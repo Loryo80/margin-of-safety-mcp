@@ -300,7 +300,7 @@ async def test_non_provider_codes(exc, code):
     assert err["code"] == code and err["message"] == str(exc) and err["retryable"] is False
 
 
-@pytest.mark.parametrize("code", ["OUT_OF_SCOPE", "NO_ANNUAL_FINANCIALS"])
+@pytest.mark.parametrize("code", ["OUT_OF_SCOPE", "NO_ANNUAL_FINANCIALS", "UNSUPPORTED_FILER"])
 def test_xbrl_error_with_a_scope_code_keeps_it(code):
     p = errors.payload_for(XbrlError("x", code=code))["error"]
     assert p["code"] == code and p["message"] == "x" and p["retryable"] is False

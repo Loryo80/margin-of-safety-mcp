@@ -15,7 +15,8 @@ from value_machine.mcp.server import build_server
 FROZEN = json.loads((Path(__file__).parent / "fixtures" / "mcp_descriptions_0_1_26.json").read_text(encoding="utf-8"))
 # S37.8 : un fichier d'editions par version, applique apres le precedent
 # Noms ecrits en entier : l'export public ne garde que les fixtures citees par leur nom.
-EDITS = {"replace": [e for name in ("mcp_guide_edits_0_1_31.json", "mcp_guide_edits_0_1_32.json") for e in json.loads(
+EDITS = {"replace": [e for name in ("mcp_guide_edits_0_1_31.json", "mcp_guide_edits_0_1_32.json",
+                                           "mcp_guide_edits_0_1_33.json") for e in json.loads(
     (Path(__file__).parent / "fixtures" / name).read_text(encoding="utf-8"))["replace"]]}
 TOPIC_NAMES = ["start",
                "financials.overview", "financials.rows", "financials.warnings_and_history",
@@ -155,3 +156,12 @@ async def test_short_valuation_description_ties_the_oe0_warning_to_twelve_months
     """oe0_above_fcf_after_sbc compare oe0 au flux des douze derniers mois (ttm_check), pas a celui de l'exercice."""
     val = await description("vm_valuation")
     assert "oe0_above_fcf_after_sbc (oe0 against ttm_check.fcf_after_sbc_ttm" in val
+
+
+def test_served_text_does_not_overstate_refusals_or_age():
+    """Revue 0.1.33 : des comptes hors USD peuvent etre servis (conversion USD, anciens exercices), et vieux."""
+    overview = " ".join(topic("financials.overview").text.split())
+    warnings = " ".join(topic("financials.warnings_and_history").text.split())
+    assert "16 months" not in warnings and "older than the latest annual report" in warnings
+    assert "accounts are not in USD" not in overview and "no annual revenue tagged in USD" in overview
+    assert "served from the USD translation" in overview

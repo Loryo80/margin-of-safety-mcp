@@ -27,7 +27,7 @@ SEC XBRL financials with Buffett metrics and red flags: 10 fiscal years by defau
         One more year is read for the opening balance of the first ROIC,
         and up to 10 earlier fiscal years (SEC company facts only) for the CapEx median and
         capex_surge. years: 3..15; years beyond 10
-        are not verified against printed 10-Ks. as_of: YYYY-MM-DD, nothing filed after it is read (point in time).
+        are not verified against printed 10-Ks. as_of: YYYY-MM-DD, nothing filed after it is read (point in time). An issuer with no annual revenue tagged in USD, whose accounts are in another currency or which files its annual report on Form 40-F, is refused with UNSUPPORTED_FILER (IFRS filers: OUT_OF_SCOPE). Others that report in another currency, or have moved to IFRS, can be served from the USD translation or from older us-gaap years in their filings, unmarked.
         concise: key fields per year; detailed: every field with its source filing.
         sections: which blocks to return, any of rows, buffett, flags, quarterly,
         capital_allocation, trends, scores; the blocks left out are named in sections_omitted
@@ -121,7 +121,7 @@ warnings: "sector_unknown" (first) when the SIC code cannot be read, no figure c
         filing of the latest fiscal year returned, for a period ending after that fiscal year: {form, filed, period_end,
         accession}. It only signals fresher unaudited figures; every figure here
         comes from annual filings. null with latest_10q_reason "foreign_annual_filer" (20-F
-        issuers file no 10-Q) or "none_filed_after_last_annual". 10-Q/A are ignored.
+        issuers file no 10-Q) or "none_filed_after_last_annual". 10-Q/A are ignored. Warning "annual_figures_only", last in the list of vm_financials and vm_valuation: the issuer files no 10-Q: every figure dates from the latest fiscal year served, which can be older than the latest annual report (compare fiscal_year_end with vm_company last_annual_filing.report_date); interim statements, if any, are in its 6-K filings (vm_filings, forms ["6-K"]), which this server does not read.
 """
 
 FINANCIALS_QUARTERLY = """\
@@ -311,7 +311,7 @@ oe_yield, implied_growth and oe0_vs_fcf_after_sbc (BDCs included).
         reason if a term is missing or the denominator is not positive). For a financial issuer every value of ttm_check is null (financial_sector_out_of_model). price_lag_days = t - price_day:
         Alpaca serves closed sessions only. inputs.debt_as_of is the fiscal year end of the debt read and
         inputs.debt_older_than_latest_10q tells whether a newer 10-Q exists (the debt is NOT re-read from it:
-        bonds issued since are missing). debt_latest_10q rereads the debt in that 10-Q with the same rules as the 10-K debt (proofs and debt checks; capital leases
+        bonds issued since are missing; for a 20-F issuer, which files no 10-Q, it is null with debt_older_than_latest_10q_reason foreign_annual_filer). debt_latest_10q rereads the debt in that 10-Q with the same rules as the 10-K debt (proofs and debt checks; capital leases
         before ASC 842: 10-K only). Null with the 10-K reason when the 10-K debt is null; debt_10q_not_confirmed when a
         10-Q file the checks need cannot be read; sec_unavailable_debt_rules_not_applied when the SEC did not answer. Fields: value,
         method, reason, assumed_zero = components counted 0 because untagged in that 10-Q (a 10-Q often has no lease note), change_vs_10k, change_vs_10k_pct; both changes are null with change_reason finance_lease_not_in_10q when a finance lease is counted 0 in the 10-Q only); null without a 10-Q. It does not feed epv, margin_of_safety or graham, which stay on the last 10-K.
@@ -375,7 +375,7 @@ graham: Graham's balance-sheet and price ratios for the latest fiscal year (fisc
         filing of the latest fiscal year returned, for a period ending after that fiscal year: {form, filed, period_end,
         accession}. It only signals fresher unaudited figures; every figure here
         comes from annual filings. null with latest_10q_reason "foreign_annual_filer" (20-F
-        issuers file no 10-Q) or "none_filed_after_last_annual". 10-Q/A amendments are ignored.
+        issuers file no 10-Q) or "none_filed_after_last_annual". 10-Q/A amendments are ignored. For a 20-F issuer the warning annual_figures_only is added after the others (topic financials.warnings_and_history).
         capital_return: dividend_yield, buyback_yield and shareholder_yield (their sum) = last
         fiscal year amounts / market_cap (basis last_fiscal_year, not trailing twelve months);
         null with a reason when an input or market_cap is missing; market_cap <= 0 gives

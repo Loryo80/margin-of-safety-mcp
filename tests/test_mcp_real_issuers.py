@@ -83,6 +83,10 @@ async def test_chkp_foreign_filer(issuer_offline):
     assert v["latest_10q_reason"] == "foreign_annual_filer"
     assert v["graham"]["pb"] is not None
     _null_has_reason(v["graham"])
+    for s in (f, v):                                                   # REGISTER S47.5 et S47.7
+        assert "annual_figures_only" in s["warnings"] and "issuer_profile" not in s
+    assert v["inputs"]["debt_older_than_latest_10q"] is None
+    assert v["inputs"]["debt_older_than_latest_10q_reason"] == "foreign_annual_filer"
 
 
 async def test_googl_price_gives_unchecked_share_count(googl_offline, monkeypatch):

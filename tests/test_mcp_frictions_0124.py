@@ -94,7 +94,8 @@ def _rows(fy):
 
 def test_debt_age_flags_a_debt_older_than_the_latest_10q():
     out, w = tn.debt_age_payload(_rows("2026-06-30"), {"period_end": "2026-09-30"})
-    assert out == {"debt_as_of": "2026-06-30", "debt_older_than_latest_10q": True} and w == []     # revue : pas d'avertissement
+    assert out == {"debt_as_of": "2026-06-30", "debt_older_than_latest_10q": True,
+                   "debt_older_than_latest_10q_reason": None} and w == []     # revue : pas d'avertissement
 
 
 @pytest.mark.parametrize("q", [{"period_end": "2026-06-30"}, {"period_end": "2026-03-31"}, None, {"period_end": None}])

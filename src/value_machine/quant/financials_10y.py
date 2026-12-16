@@ -16,6 +16,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from datetime import date
 
+from value_machine.quant import issuer_profile as ip
 from value_machine.quant import normalizer as nz
 from value_machine.quant import parser_xbrl as px
 from value_machine.quant import revenue as rv
@@ -327,9 +328,16 @@ def build_financials(
     added = set(series["revenue"]) - chain_ends         # exercices ajoutes par B3 (aucun CA de chaine)
     ends = sorted(series["revenue"])[-years:]
     if not ends:
-        if any(tax == "ifrs-full" for tax, _ in cf.facts):
+        basis = ip.reporting_basis(cf, as_of=as_of)     # REGISTER S47.3 : dire pourquoi rien n'est lu
+        if basis.standard == "ifrs-full" or any(tax == "ifrs-full" for tax, _ in cf.facts):
             raise px.XbrlError(f"{cf.name!r} files in IFRS (ifrs-full); only us-gaap filers are supported",
                                code=px.OUT_OF_SCOPE)
+        if basis.currency not in (None, "USD"):
+            raise px.XbrlError(f"{cf.name!r} reports in {basis.currency} ({basis.standard}); "
+                               "only annual figures in USD are read", code=px.UNSUPPORTED_FILER)
+        if basis.form == "40-F":
+            raise px.XbrlError(f"{cf.name!r} files its annual report on Form 40-F; only 10-K and 20-F annual "
+                               "reports are read", code=px.UNSUPPORTED_FILER)
         filed_dates = [f.filed for units in cf.facts.values() for fl in units.values() for f in fl]
         when = f"on or before {as_of}" if as_of is not None else "as of today"
         first = (f"; its first XBRL filing is dated {min(filed_dates).isoformat()}" if filed_dates

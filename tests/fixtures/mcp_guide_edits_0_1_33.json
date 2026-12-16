@@ -1,0 +1,25 @@
+{
+  "_note": "Editions 0.1.33 du guide (REGISTER S47, coupe S47.7), appliquees apres celles de 0.1.32.",
+  "replace": [
+    {
+      "topic": "financials.overview",
+      "old": "nothing filed after it is read (point in time).",
+      "new": "nothing filed after it is read (point in time). An issuer with no annual revenue tagged in USD, whose accounts are in another currency or which files its annual report on Form 40-F, is refused with UNSUPPORTED_FILER (IFRS filers: OUT_OF_SCOPE). Others that report in another currency, or have moved to IFRS, can be served from the USD translation or from older us-gaap years in their filings, unmarked."
+    },
+    {
+      "topic": "financials.warnings_and_history",
+      "old": "issuers file no 10-Q) or \"none_filed_after_last_annual\". 10-Q/A are ignored.",
+      "new": "issuers file no 10-Q) or \"none_filed_after_last_annual\". 10-Q/A are ignored. Warning \"annual_figures_only\", last in the list of vm_financials and vm_valuation: the issuer files no 10-Q: every figure dates from the latest fiscal year served, which can be older than the latest annual report (compare fiscal_year_end with vm_company last_annual_filing.report_date); interim statements, if any, are in its 6-K filings (vm_filings, forms [\"6-K\"]), which this server does not read."
+    },
+    {
+      "topic": "valuation.epv_and_owner_earnings",
+      "old": "bonds issued since are missing).",
+      "new": "bonds issued since are missing; for a 20-F issuer, which files no 10-Q, it is null with debt_older_than_latest_10q_reason foreign_annual_filer)."
+    },
+    {
+      "topic": "valuation.graham_and_scores",
+      "old": "issuers file no 10-Q) or \"none_filed_after_last_annual\". 10-Q/A amendments are ignored.",
+      "new": "issuers file no 10-Q) or \"none_filed_after_last_annual\". 10-Q/A amendments are ignored. For a 20-F issuer the warning annual_figures_only is added after the others (topic financials.warnings_and_history)."
+    }
+  ]
+}

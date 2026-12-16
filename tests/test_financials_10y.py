@@ -269,6 +269,23 @@ def test_ifrs_filer_gets_an_explicit_error():
     assert exc.value.code == px.OUT_OF_SCOPE == "OUT_OF_SCOPE"
 
 
+def test_non_usd_us_gaap_filer_is_named():
+    """REGISTER S47.3 : ASML depose en us-gaap et en euros ; "no annual revenue" serait faux."""
+    cf = _cf({"Revenues@EUR": [(1, "2024-12-31", "2025-02-25", "2024-01-01", "a", "20-F")]})
+    with pytest.raises(px.XbrlError) as exc:
+        f10.build_financials(cf)
+    assert exc.value.code == px.UNSUPPORTED_FILER == "UNSUPPORTED_FILER"
+    assert str(exc.value) == "'X' reports in EUR (us-gaap); only annual figures in USD are read"
+
+
+def test_usd_40f_filer_is_named():
+    cf = _cf({"Revenues": [(1, "2024-12-31", "2025-02-25", "2024-01-01", "a", "40-F")]})
+    with pytest.raises(px.XbrlError) as exc:
+        f10.build_financials(cf)
+    assert exc.value.code == px.UNSUPPORTED_FILER
+    assert str(exc.value) == "'X' files its annual report on Form 40-F; only 10-K and 20-F annual reports are read"
+
+
 def test_excess_cash_falls_back_to_the_printed_subtotal():
     """Coca-Cola FY2023 : cash 9 366 + titres non tagues ; sous-total imprime 12 363."""
     e = "2023-12-31"

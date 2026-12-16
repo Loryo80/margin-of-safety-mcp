@@ -25,6 +25,8 @@ from value_machine.providers.sec_edgar import (
     history,
     instance,
     provider,
+    raw_files,
+    request_queue,
     service,
 )
 from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
@@ -36,6 +38,7 @@ from value_machine.quant import cash_flow_structure as cfs
 from value_machine.quant import debt_rules as dr
 from value_machine.quant import financial_family as ffam
 from value_machine.quant import financials_10y as f10
+from value_machine.quant import listing_basis as lb
 from value_machine.quant import normalizer as nz
 from value_machine.quant import parser_xbrl as px
 from value_machine.quant import quarterly as qt
@@ -806,7 +809,7 @@ async def _corrected_until_failure(rows: Sequence[f10.FinancialYear], correct, f
 async def company_report(ticker: str, *, years: int = 10, as_of: date | None = None,
                          amendment5: bool = True, proven_tags: bool = True,
                          balance_structure: bool = True, capex_structure: bool = True) -> CompanyReport:
-    with provider.outage_scope():                     # pannes de la reponse : en memoire, pour cette reponse seulement
+    with provider.outage_scope(), raw_files.scope():  # pannes et fichiers bruts de la reponse : en memoire, pour elle seulement
         return await _company_report(ticker, years=years, as_of=as_of, amendment5=amendment5, proven_tags=proven_tags,
                                      balance_structure=balance_structure, capex_structure=capex_structure)
 
@@ -908,6 +911,8 @@ class ValuationReport:
     cover_shares_basis: str | None = None          # S30.2 : cover_page ou sum_of_classes
     # Avertissements du calcul lui-meme (ex. share_count_unchecked) ; l'outil MCP y ajoute les siens.
     warnings: tuple[str, ...] = ()
+    # S46.5 : titre cote sous le ticker (``ordinary``, ``ads``, ``unknown``) ; None : regles 0.1.13 coupees (non lu).
+    listing_basis: str | None = None
 
 
 # Sans page de garde utilisable (absente, ou une valeur par classe), le mode price calcule quand
@@ -928,7 +933,8 @@ SPLIT_GUARD_RATIO = share_check.SPLIT_GUARD_RATIO
 COVER_MAX_AGE_DAYS = share_check.COVER_MAX_AGE_DAYS
 COVER_GAP_RATIO = share_check.COVER_GAP_RATIO
 COVER_SHARES_GAP = "cover_shares_gap"
-# Duree totale laissee a la lecture du document XBRL des classes (S30.9.2) ; au-dela : reponse de la 0.1.20.
+# Duree de lecture laissee au document XBRL des classes (S30.9.2), attente d'un tour dans la file SEC non comptee ;
+# au-dela : reponse de la 0.1.20.
 CLASS_READ_TIMEOUT_SECONDS = 20
 
 
@@ -936,7 +942,7 @@ async def read_class_sum(ticker: str, cik: int, accession: str) -> share_check.C
     """Somme des classes du document XBRL du depot ``accession`` (S30.1), ou ``None``. Toute erreur ou lenteur
     donne ``None`` (journal : ticker et type, sans message) : jamais un echec de l'outil (S30.9.2)."""
     try:
-        facts = await asyncio.wait_for(instance.fetch_instance(cik, accession), timeout=CLASS_READ_TIMEOUT_SECONDS)
+        facts = await request_queue.bounded(instance.fetch_instance(cik, accession), CLASS_READ_TIMEOUT_SECONDS)
     except Exception as exc:  # noqa: BLE001 - la lecture du document ne fait jamais echouer l'outil
         log.warning("class sum skipped for %s: %s", ticker, type(exc).__name__)
         return None
@@ -950,10 +956,10 @@ async def prove_absent(ticker: str, cik: int, accession: str, names: Sequence[st
                        ends: Collection[date]) -> dict[str, bool | None]:
     """Preuve d'absence (S31.4, S31.12.1) de chaque champ de ``names`` (cles de ``ffam.ABSENT_PREFIXES``) dans le document
     XBRL du depot ``accession`` : True (aucun fait non nul), False (un fait non nul d'un concept de meme famille), None
-    (inconnu : document illisible, absent, vide ou plus de 20 s). Jamais d'erreur (journal : ticker et type)."""
+    (inconnu : document illisible, absent, vide ou plus de 20 s de lecture). Jamais d'erreur (journal : ticker et type)."""
     unknown: dict[str, bool | None] = dict.fromkeys(names)
     try:
-        facts = await asyncio.wait_for(instance.fetch_instance(cik, accession), timeout=ABSENCE_READ_TIMEOUT_SECONDS)
+        facts = await request_queue.bounded(instance.fetch_instance(cik, accession), ABSENCE_READ_TIMEOUT_SECONDS)
     except Exception as exc:  # noqa: BLE001 - la lecture du document ne fait jamais echouer l'outil
         log.warning("absence proof skipped for %s: %s", ticker, type(exc).__name__)
         return unknown
@@ -1107,6 +1113,28 @@ async def split_factor_since(ticker: str, shares_filed: date, t: date) -> float 
     return pit.split_factor_between(bars, shares_filed, bar.day)
 
 
+LISTING_READ_TIMEOUT_SECONDS = 20
+
+
+async def read_listing(company: CompanyReport) -> tuple[lb.Listing, tuple[str, ...]]:
+    """REGISTER S46.1 a S46.4 : base de cotation lue dans la page de garde du dernier depot annuel retenu, et ses
+    avertissements. Lecture en echec (erreur, lenteur, XML illisible) : ``listing_basis_unchecked`` ; page sans titre :
+    le meme pour un 20-F seulement."""
+    last = company.rows[-1]
+    origin = last.original or last.sources["revenue"]
+    try:
+        cover = await request_queue.bounded(instance.fetch_cover(int(company.cik_padded), origin.accession),
+                                            LISTING_READ_TIMEOUT_SECONDS)
+    except Exception as exc:  # noqa: BLE001 - la page de garde ne fait jamais echouer l'outil
+        log.warning("listing basis not read for %s: %s", company.ticker, type(exc).__name__)
+        cover = None
+    found = lb.judge(cover, company.ticker)
+    if found.possible_ads:
+        return found, (lb.POSSIBLE_ADS,)
+    unchecked = cover is None or (not found.titled and last.original_form in px.FOREIGN_FORMS)
+    return found, (lb.UNCHECKED,) if unchecked else ()
+
+
 async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None = None,
                            missing_prices_ok: bool = False, market_cap: float | None = None,
                            price: float | None = None, proven_tags: bool = True) -> ValuationReport:
@@ -1132,7 +1160,8 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
     -> capitalisation inchangee et ``SPLIT_UNCHECKED`` apres ``SHARE_COUNT_UNCHECKED`` ; jamais
     d'echec de l'outil pour une erreur Alpaca dans ce mode.
     ``market_cap_source`` reste ``"user_price"`` (ou ``"user_market_cap"``) meme si la
-    capitalisation est None ; la raison dit pourquoi."""
+    capitalisation est None ; la raison dit pourquoi.
+    Titre ADS relie au ticker (S46, ``read_listing``) : capitalisation calculee None, ``ads_listing``."""
     from value_machine.providers.fred import service as fred
     from value_machine.providers.prices import alpaca, pit
     from value_machine.quant import valuation as v
@@ -1196,6 +1225,12 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
     # REGISTER 0.1.17, S19.3 : une capitalisation calculee sous 1 M$ pour un emetteur a plus de 1 M$ de CA
     # est une echelle fausse (actions ou cours) ; seul un market_cap donne par l'utilisateur passe tel quel.
     cap = guard_implausible_cap(name_suspect_shares(cap, sh), source, last["revenue"])
+    listing = lb.Listing(None)
+    if proven_tags:                                  # S46 ; market_cap fourni : valeur telle quelle (S46.5)
+        listing, listing_warnings = await read_listing(company)
+        calc_warnings = (*calc_warnings, *listing_warnings)
+        if listing.basis == lb.ADS and source != "user_market_cap":
+            cap = pit.MarketCap(None, cap.price_day, cap.split_factor, lb.ADS_LISTING)     # remplace toute raison
     dgs10 = await fred.observation_before("DGS10", t)
     rf = v.risk_free(dgs10[0] if dgs10 else None).value
     oe0 = v.owner_earnings_base(company.rows, company.history)
@@ -1205,5 +1240,5 @@ async def valuation_report(ticker: str, *, years: int = 10, as_of: date | None =
         v.epv(company.rows, rf) if rf is not None else v.EPV(None, None, "missing_dgs10"),
         oe0, v.owner_earnings_yield(oe0.value, cap.value, rf), v.reverse_dcf(oe0.value, cap.value),
         market_cap_source=source, cover_shares=cover_shares, cover_shares_filed=cover_shares_filed,
-        cover_shares_basis=cover_basis, warnings=calc_warnings,
+        cover_shares_basis=cover_basis, warnings=calc_warnings, listing_basis=listing.basis,
     )

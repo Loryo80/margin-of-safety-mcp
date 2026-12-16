@@ -201,6 +201,53 @@ def parse_lease_notes(xml: bytes) -> tuple[str, ...] | None:
     return tuple(kept)
 
 
+# ------------------------------------------------------------------ page de garde : titres cotes (REGISTER S46.1)
+COVER_ITEMS = {"Security12bTitle": "title", "TradingSymbol": "symbol"}
+
+
+@dataclass(frozen=True)
+class CoverSecurity:
+    """Titres et symboles de la page de garde qui partagent un meme contexte, et les membres (noms qualifies) de celui-ci."""
+    titles: tuple[str, ...]
+    symbols: tuple[str, ...]
+    members: tuple[str, ...]
+
+
+def parse_cover(xml: bytes) -> tuple[CoverSecurity, ...] | None:
+    """Faits texte ``dei:Security12bTitle`` et ``dei:TradingSymbol``, groupes par contexte (meme periode et memes
+    dimensions, quel que soit son identifiant). Aucun : (). XML illisible -> None."""
+    prefixes: dict[str, str] = {}
+    contexts: dict[str, tuple] = {}
+    found: list[tuple[str, str, str]] = []
+    try:
+        for kind, item in ElementTree.iterparse(io.BytesIO(xml), events=("start-ns", "end")):
+            if kind == "start-ns":
+                prefixes.setdefault(item[0], item[1])
+            elif item.tag == f"{{{XBRLI}}}context":
+                period = tuple((e.text or "").strip() for t in ("instant", "startDate", "endDate")
+                               for e in item.iter(f"{{{XBRLI}}}{t}"))
+                explicit = tuple(sorted((_qualify(m.get("dimension", ""), prefixes), _qualify(m.text or "", prefixes))
+                                        for m in item.iter(f"{{{XBRLDI}}}explicitMember")))
+                typed = tuple(sorted((m.get("dimension", ""), "".join(m.itertext()).strip())
+                                     for m in item.iter(f"{{{XBRLDI}}}typedMember")))
+                contexts[item.get("id")] = (period, explicit, typed)
+            else:
+                uri, _, local = item.tag[1:].partition("}")
+                if local in COVER_ITEMS and _taxonomy(uri) == "dei" and item.get("contextRef") is not None:
+                    text = html.unescape("".join(item.itertext())).strip()
+                    if text:                          # nil ou vide : absent
+                        found.append((item.get("contextRef"), COVER_ITEMS[local], text))
+    except ElementTree.ParseError:
+        return None
+    groups: dict[tuple, dict[str, list[str]]] = {}
+    for ref, what, text in found:                     # contexte inconnu : jamais confondu avec un autre
+        group = groups.setdefault(contexts.get(ref, ((ref,), (), ())), {"title": [], "symbol": []})
+        if text not in group[what]:
+            group[what].append(text)
+    return tuple(CoverSecurity(tuple(g["title"]), tuple(g["symbol"]), tuple(m for _, m in ctx[1]))
+                 for ctx, g in groups.items())
+
+
 # ------------------------------------------------------------------ localisation + cache
 
 _CLASSIC_INSTANCE = re.compile(r"^[a-z0-9][a-z0-9-]*-\d{8}\.xml$", re.IGNORECASE)
@@ -260,7 +307,7 @@ def _load_xml(path: Path) -> bytes | None:
         return None
 
 
-# Emplacements ("leaseloc") et notes ("leasenotes") de location deja extraits du XML de l'instance. Leur version est
+# Emplacements ("leaseloc") et notes ("leasenotes") de location, page de garde ("cover"), deja extraits du XML. Leur version est
 # tiree des regles memes (code des fonctions, listes et motifs) : toute modification d'une regle ecarte les valeurs
 # gardees. Une valeur gardee ne vaut que pour le XML en cache de la meme taille et de la meme date ; XML absent : ignoree.
 def _rule_text(rule) -> str:
@@ -277,7 +324,8 @@ def _rule_text(rule) -> str:
 def lease_rules(kind: str) -> tuple:
     """Regles d'ou vient chaque valeur gardee (lues a l'appel : un remplacement compte)."""
     return {"leaseloc": (_locations, _line_name, _taxonomy, LEASE_LOCATION_LISTS),
-            "leasenotes": (parse_lease_notes, _NOTE)}[kind]
+            "leasenotes": (parse_lease_notes, _NOTE),
+            "cover": (parse_cover, _qualify, _taxonomy, COVER_ITEMS)}[kind]
 
 
 def lease_version(kind: str) -> str:
@@ -429,3 +477,20 @@ async def fetch_lease_notes(cik: int, accession: str) -> tuple[str, ...] | None:
     if notes is not None:                             # illisible : inconnu, jamais garde
         _dump_lease(cik, accession, "leasenotes", notes)
     return notes
+
+
+async def fetch_cover(cik: int, accession: str) -> tuple[CoverSecurity, ...] | None:
+    """REGISTER S46.1 : titres cotes de la page de garde du depot (meme garde sur disque que les locations). Aucun fait : () ;
+    depot sans instance ou XML illisible : None ; instance lue mais XML non conserve : ``EdgarError`` (lecture en echec)."""
+    kept = _load_lease(cik, accession, "cover", list)
+    if kept is not None:
+        return tuple(CoverSecurity(tuple(t), tuple(s), tuple(m)) for t, s, m in kept)
+    xml = await _raw_instance(cik, accession)
+    if xml is None:
+        if await fetch_instance(cik, accession) is not None:
+            raise EdgarError(ErrorCode.PARSE_FAILED, f"XML de l'instance {accession} non conserve")
+        return None
+    cover = await off_loop.run(parse_cover, xml)
+    if cover is not None:                             # illisible : inconnu, jamais garde
+        _dump_lease(cik, accession, "cover", tuple((c.titles, c.symbols, c.members) for c in cover))
+    return cover

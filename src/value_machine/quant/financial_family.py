@@ -14,6 +14,7 @@ from value_machine.quant import parser_xbrl as px
 
 FINANCIAL_SIC = range(6000, 6800)
 REIT_SIC = 6798
+CONSUMER_CREDIT_SIC = 6141              # S45.5 : credit aux particuliers ; l'assurance liee aux prets n'en fait pas un assureur
 OTHER = "financial_other"
 FAMILIES = ("bdc", "reit", "bank", "insurer", OTHER)
 
@@ -62,7 +63,8 @@ def detect_family(cf: px.CompanyFacts, sic: Any, *, as_of: date | None) -> str |
     """Famille de l'emetteur (S31.1), dans l'ordre : bdc, reit, bank, insurer, financial_other ; None si hors financieres.
 
     Les tags sont lus dans le dernier 10-K connu a ``as_of`` seulement. Sans 10-K lisible, un SIC financier donne
-    ``financial_other`` (le SIC reste la seule information) et un SIC inconnu ne donne rien."""
+    ``financial_other`` (le SIC reste la seule information) et un SIC inconnu ne donne rien. SIC 6141 : jamais ``insurer``
+    (S45.5) ; bdc et bank restent avant."""
     found = last_annual(cf, as_of)
     code = _sic(sic)
     if found is not None and has_tag(cf, NAV_TAG, *found):
@@ -74,7 +76,7 @@ def detect_family(cf: px.CompanyFacts, sic: Any, *, as_of: date | None) -> str |
     if found is not None:
         if any(has_tag(cf, t, *found) for t in BANK_TAGS):
             return "bank"
-        if any(has_tag(cf, t, *found) for t in INSURER_TAGS):
+        if code != CONSUMER_CREDIT_SIC and any(has_tag(cf, t, *found) for t in INSURER_TAGS):
             return "insurer"
     return OTHER
 

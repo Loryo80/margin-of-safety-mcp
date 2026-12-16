@@ -3,7 +3,35 @@
 All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
-## [Unreleased]
+## [0.1.32] - 2026-12-16
+
+### Changed
+- `vm_valuation`: **an ADS linked to its ticker no longer gets a market cap computed from its price.** The security behind the ticker is read
+  on the cover page of the last annual filing (10-K or 20-F). When the title linked to the ticker is an ADS, `market_cap`
+  is `null` with `ads_listing` in Alpaca and `price` modes (up to 0.1.31 Alibaba's was about 8 times too high), like every
+  figure derived from it: pass `market_cap`. This also applies to an ADS of one share, whose market cap was right.
+- `vm_valuation`, financial issuers only (SIC 6000-6799, BDCs included): every value of `ttm_check` is `null` with
+  `financial_sector_out_of_model`, like `oe0`, and the warning `ttm_differs_from_fiscal_year` is no longer raised.
+- Consumer lenders (SIC 6141: Credit Acceptance, Regional Management) that also earn insurance premiums are
+  `financial_other`, no longer `insurer`: their `financial` block no longer shows insurance ratios. A lender with deposits stays `bank`.
+- Parallel tool calls: no figure changes. Each call keeps its own short memory of a filing's raw files (a call on the
+  same company may reuse a file another open call holds), and a cached SEC address is read once even when several calls
+  ask for it together: parallel calls no longer download the same data files again (the text of a 10-K or DEF 14A is
+  not shared while it downloads). SEC requests go through one queue: the
+  first 10 requests of each call first, then the oldest call. The SEC pace (0.15 s between requests, 4 open at most) is
+  unchanged, so 8 cold calls together still take more than 60 s; the first answers come earlier.
+- Parallel tool calls: the 20 s limit on reading a filing (share classes, proof of absence, cover page) no longer counts the time its SEC requests wait for their turn behind other calls.
+
+### Added
+- `vm_valuation`: `listing_basis` (`ads`, `ordinary`, `unknown`), and the warnings `possible_ads_listing` (the cover page
+  shows an ADS not linked to the ticker: value unchanged) and `listing_basis_unchecked` (cover page not read, or no title
+  for a 20-F filer: value unchanged).
+- Progress notifications (completed SEC requests) during a tool call, for clients that send a progress token.
+
+### Known limit
+- Only ADS whose link with the ticker is read on the cover page get `market_cap: null`. The others are only warned, and an
+  ADS the cover page does not show at all (an over-the-counter ADR, for example) is not seen: their market cap is computed
+  as for one ordinary share. No ADS ratio is read (the rule that read it was removed before release, REGISTER S45.8).
 
 ## [0.1.31] - 2026-12-15
 

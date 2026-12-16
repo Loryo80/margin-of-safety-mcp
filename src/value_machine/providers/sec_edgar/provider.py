@@ -47,6 +47,7 @@ import httpx
 from value_machine import credentials, disk_cache
 
 from .errors import EdgarError, ErrorCode
+from .request_queue import RequestQueue, current, waiting_for
 
 # The two SEC hosts, resolved symbolically. A caller names a host key and a path;
 # it can never supply a URL, so there is no SSRF surface (a fixed-base-host
@@ -158,10 +159,26 @@ def recorded_outage() -> EdgarError | None:
     return None if scope is None else scope.outage
 
 
+def _record(scope: OutageScope | None, url: str, exc: EdgarError) -> None:
+    """``exc`` dans la reponse ``scope`` si c'est une panne : adresse jamais redemandee, premiere panne retenue."""
+    if scope is not None and exc.code in OUTAGE_CODES:
+        scope.failed[url] = exc
+        if scope.outage is None:
+            scope.outage = exc
+
+
 @dataclass
 class _CacheEntry:
     fetched_at: float
     text: str
+
+
+@dataclass(eq=False)
+class _Flight:
+    """Lecture en cours d'une adresse gardee en cache, partagee par tous ceux qui la demandent. ``scope`` : la reponse qui l'a lancee."""
+    task: asyncio.Task[str]
+    scope: OutageScope | None
+    waiting: int = 0
 
 
 @dataclass
@@ -170,26 +187,32 @@ class EdgarProvider:
 
     _client: httpx.AsyncClient | None = None
     _cache: dict[str, _CacheEntry] = field(default_factory=dict)
-    _semaphore: asyncio.Semaphore = field(
-        default_factory=lambda: asyncio.Semaphore(_MAX_CONCURRENCY)
+    # One queue for every outbound request: at most _MAX_CONCURRENCY open, at least
+    # _MIN_INTERVAL between two departures. Global across hosts on purpose: SEC's rate
+    # limit is per requester IP, not per hostname.
+    _queue: RequestQueue = field(
+        default_factory=lambda: RequestQueue(_MAX_CONCURRENCY, lambda: _MIN_INTERVAL)
     )
-    _last_request_at: float = 0.0
-    _pace_lock: asyncio.Lock = field(default_factory=asyncio.Lock)
-    # The loop the client, semaphore and lock belong to. A process that calls asyncio.run() more
+    # Cached URLs being read right now: one request each, whoever asks (S45.1).
+    _flights: dict[str, _Flight] = field(default_factory=dict)
+    # The loop the client, queue and flights belong to. A process that calls asyncio.run() more
     # than once (e.g. one batch job per data source) gets a new loop each time; objects
     # bound to the old one fail ('Event loop is closed', 'bound to a different event loop').
     # The cache and the pacing clock are plain data and are kept across loops.
     _loop: asyncio.AbstractEventLoop | None = None
 
-    async def _get_client(self) -> httpx.AsyncClient:
+    def _bind_loop(self) -> None:
         loop = asyncio.get_running_loop()
         if self._loop is not loop:
-            # No await before this point, so the rebind is atomic within the loop. The old client
+            # No await here, so the rebind is atomic within the loop. The old client
             # is dropped, not closed: its loop is gone, so it cannot be awaited.
             self._loop = loop
             self._client = None
-            self._semaphore = asyncio.Semaphore(_MAX_CONCURRENCY)
-            self._pace_lock = asyncio.Lock()
+            self._queue = RequestQueue(_MAX_CONCURRENCY, lambda: _MIN_INTERVAL, self._queue.last_at)
+            self._flights = {}
+
+    async def _get_client(self) -> httpx.AsyncClient:
+        self._bind_loop()
         if self._client is None or self._client.is_closed:
             user_agent = resolve_user_agent()
             if user_agent is None:
@@ -214,20 +237,6 @@ class EdgarProvider:
     async def aclose(self) -> None:
         if self._client is not None and not self._client.is_closed:
             await self._client.aclose()
-
-    async def _pace(self) -> None:
-        """Enforce a minimum gap between outbound requests (token-bucket-lite).
-
-        Global across hosts on purpose: SEC's rate limit is per requester IP, not per
-        hostname, so pacing www and data independently would let two concurrent
-        surfaces sum to double the intended rate.
-        """
-        async with self._pace_lock:
-            now = time.monotonic()
-            wait = self._last_request_at + _MIN_INTERVAL - now
-            if wait > 0:
-                await asyncio.sleep(wait)
-            self._last_request_at = time.monotonic()
 
     def _evict(self, now: float) -> None:
         """Drop entries past the stale window, then bound the total.
@@ -273,6 +282,7 @@ class EdgarProvider:
                 ErrorCode.INVALID_PARAMS,
                 f"Unknown SEC host key {host!r}; expected one of {sorted(_HOSTS)}.",
             )
+        self._bind_loop()
         key = f"{host}:{path}"
         now = time.monotonic()
 
@@ -293,7 +303,7 @@ class EdgarProvider:
         if scope is not None and url in scope.failed:
             raise scope.failed[url]               # deja en panne dans cette reponse : pas redemande
         try:
-            text = await self._fetch_live(url)
+            return await (self._shared(key, url) if store else self._fetch_live(url))
         except EdgarError as exc:
             # stale-while-error: better a slightly old answer than none — but ONLY for
             # the transport class. A 403 (IDENTITY_REJECTED) and a 404 (NO_RESULTS)
@@ -307,11 +317,51 @@ class EdgarProvider:
                     return cached.text
             raise
 
-        if store:
+    async def _shared(self, key: str, url: str) -> str:
+        """Lecture unique de ``url`` pour tous ceux qui la demandent en meme temps.
+
+        Un demandeur annule n'arrete la lecture que s'il etait le seul. Une erreur atteint chacun et n'est pas gardee ; une panne est
+        notee dans la reponse de chacun, sauf si elle a ete ecourtee par une panne propre a la reponse qui a lance la
+        lecture : les autres redemandent alors avec leurs propres essais."""
+        scope = _scope.get()
+        while True:
+            flight = self._flights.get(key)
+            if flight is None:
+                flight = self._flights[key] = _Flight(asyncio.create_task(self._load(key, url)), scope)
+            flight.waiting += 1
+            try:
+                with waiting_for(flight):
+                    return await asyncio.shield(flight.task)
+            except asyncio.CancelledError:
+                if flight.task.cancelled() and not asyncio.current_task().cancelling():
+                    continue                          # lecture abandonnee par d'autres, pas par ce demandeur
+                if flight.waiting == 1 and not flight.task.done():
+                    if self._flights.get(key) is flight:
+                        del self._flights[key]        # un nouveau demandeur repart de zero
+                    flight.task.cancel()
+                    await asyncio.wait({flight.task})
+                raise
+            except EdgarError as exc:
+                if scope is not flight.scope:
+                    if exc.cut_short:
+                        continue
+                    _record(scope, url, exc)
+                raise
+            finally:
+                flight.waiting -= 1
+
+    async def _load(self, key: str, url: str) -> str:
+        """Corps de la lecture partagee : garde le texte, puis libere l'adresse, sans ``await`` entre les deux."""
+        try:
+            text = await self._fetch_live(url)
             self._cache[key] = _CacheEntry(fetched_at=time.monotonic(), text=text)
             self._evict(time.monotonic())
             disk_cache.put("sec", key, text)
-        return text
+            return text
+        finally:
+            flight = self._flights.get(key)
+            if flight is not None and flight.task is asyncio.current_task():
+                del self._flights[key]
 
     async def _fetch_live(self, url: str) -> str:
         scope = _scope.get()
@@ -323,6 +373,7 @@ class EdgarProvider:
             if scope is None or leading:
                 return True
             if scope.outage is not None:
+                failed.cut_short = True
                 return False
             if scope.leader is None:
                 leading, scope.leader = True, asyncio.Event()
@@ -336,15 +387,13 @@ class EdgarProvider:
                 if scope.outage is not None:
                     scope.failed[url] = failed
                 raise
-            return scope.outage is None
+            failed.cut_short = scope.outage is not None
+            return not failed.cut_short
 
         try:
             return await self._attempts(url, may_retry)
         except EdgarError as exc:
-            if scope is not None and exc.code in OUTAGE_CODES:
-                scope.failed[url] = exc
-                if scope.outage is None:
-                    scope.outage = exc            # avant de liberer les requetes qui attendent ce verdict
+            _record(scope, url, exc)              # avant de liberer les requetes qui attendent ce verdict
             raise
         finally:
             if leading:
@@ -354,10 +403,12 @@ class EdgarProvider:
     async def _attempts(self, url: str, may_retry) -> str:
         client = await self._get_client()
         last_exc: EdgarError | None = None
+        queue, call = self._queue, current()          # ceux de cette boucle et de cet appel, du depart a la fin
 
-        async with self._semaphore:
+        async with queue.request() as rank:
             for attempt in range(_MAX_RETRIES):
-                await self._pace()
+                if attempt:
+                    await queue.turn(rank)            # nouvel essai : la place est gardee, le rythme vaut aussi
                 try:
                     resp = await client.get(url)
                 except httpx.TimeoutException as exc:
@@ -419,6 +470,9 @@ class EdgarProvider:
                         )
                     else:
                         return resp.text
+                finally:
+                    if call is not None:
+                        call.completed += 1
 
                 if attempt < _MAX_RETRIES - 1:
                     if not await may_retry(last_exc):

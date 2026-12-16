@@ -13,7 +13,10 @@ from value_machine.mcp import guide
 from value_machine.mcp.server import build_server
 
 FROZEN = json.loads((Path(__file__).parent / "fixtures" / "mcp_descriptions_0_1_26.json").read_text(encoding="utf-8"))
-EDITS = json.loads((Path(__file__).parent / "fixtures" / "mcp_guide_edits_0_1_31.json").read_text(encoding="utf-8"))
+# S37.8 : un fichier d'editions par version, applique apres le precedent
+# Noms ecrits en entier : l'export public ne garde que les fixtures citees par leur nom.
+EDITS = {"replace": [e for name in ("mcp_guide_edits_0_1_31.json", "mcp_guide_edits_0_1_32.json") for e in json.loads(
+    (Path(__file__).parent / "fixtures" / name).read_text(encoding="utf-8"))["replace"]]}
 TOPIC_NAMES = ["start",
                "financials.overview", "financials.rows", "financials.warnings_and_history",
                "financials.quarterly", "financials.capital_and_trends", "financials.scores",

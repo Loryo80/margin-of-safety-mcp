@@ -66,7 +66,7 @@ FINANCIALS_TOP_KEYS = {"ticker", "name", "cik", "buffett", "flags", "rows", "sou
                        "trends", "warnings", "years_requested", "years_returned"}
 VALUATION_TOP_KEYS = {"ticker", "name", "cik", "t", "price_day", "price_lag_days", "debt_latest_10q", "oe0_vs_fcf_after_sbc", "raw_close", "shares",
                       "shares_filed", "shares_basis", "cover_shares", "cover_shares_filed", "cover_shares_basis",
-                      "split_factor",
+                      "split_factor", "listing_basis",                                     # S46.5 (0.1.32)
                       "implied_price", "market_cap", "market_cap_reason", "market_cap_hint",
                       "market_cap_source", "rf", "rf_rule", "rf_floor_applied", "dgs10", "epv",
                       "oe0", "epv_detail", "oe0_detail", "epv_latest_10q_balance", "assumptions", "inputs", "ttm_check", "history_note", "latest_10q", "latest_10q_reason", "graham",

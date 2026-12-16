@@ -9,6 +9,9 @@ Erreurs fournisseur (``EdgarError``, ``FredError``) : leur ``to_payload()``. Pri
 XBRL : ``XBRL_ERROR`` (ou son code de perimetre). Tout le reste : ``INTERNAL_ERROR`` avec un
 message generique, le detail allant au journal (stderr). Toute valeur d'identifiant connue est remplacee par ``[redacted]``
 dans l'enveloppe comme dans le journal.
+
+C'est aussi ici que commence et finit un appel (0.1.32, S45.1) : rang dans la file des requetes SEC, memoire des fichiers bruts,
+notifications de progression.
 """
 from __future__ import annotations
 
@@ -22,10 +25,13 @@ from typing import Any, ParamSpec, TypeVar
 from mcp.server.mcpserver.exceptions import ToolError
 
 from value_machine import credentials
+from value_machine.mcp.progress import reporting
 from value_machine.providers.fred.errors import FredError
 from value_machine.providers.prices.alpaca import PriceAuthError, PriceProviderError
 from value_machine.providers.prices.pit import PriceError
+from value_machine.providers.sec_edgar import raw_files
 from value_machine.providers.sec_edgar.errors import EdgarError
+from value_machine.providers.sec_edgar.request_queue import call_scope
 from value_machine.quant.parser_xbrl import XbrlError
 
 log = logging.getLogger("value_machine.mcp")
@@ -87,7 +93,9 @@ def tool_errors(fn: Callable[P, Awaitable[R]]) -> Callable[P, Awaitable[R]]:
     @functools.wraps(fn)
     async def wrapper(*args: P.args, **kwargs: P.kwargs) -> R:
         try:
-            return await fn(*args, **kwargs)
+            with call_scope() as call, raw_files.scope():
+                async with reporting(call):
+                    return await fn(*args, **kwargs)
         except ToolError as exc:  # deja une enveloppe : on la masque seulement
             raise ToolError(mask(str(exc))) from None
         except Exception as exc:  # noqa: BLE001 - frontiere : rien ne sort sans enveloppe

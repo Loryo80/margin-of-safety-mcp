@@ -81,3 +81,16 @@ async def test_valuation_description_says_oe0_is_null_for_financials():
         d = next(t.description for t in (await c.list_tools()).tools if t.name == "vm_valuation")
     d = " ".join(d.split())
     assert "oe0 is null (financial_sector_out_of_model)" in d and "oe0, when null," not in d
+
+
+async def test_financial_ttm_check_is_null_and_never_warns(msft, monkeypatch):
+    """S45.6 : memes cles que pour les autres emetteurs, toutes null, sans ``ttm_differs_from_fiscal_year``."""
+    from value_machine.mcp import tools_numbers as tn
+    served = (await _tool("vm_valuation", ticker="MSFT", market_cap=CAP))["ttm_check"]
+    monkeypatch.setattr(tn._quarterly, "ttm_differs", lambda *a: True)
+    other = await _tool("vm_valuation", ticker="MSFT", market_cap=CAP)
+    _sic(monkeypatch, "6153")
+    s = await _tool("vm_valuation", ticker="MSFT", market_cap=CAP)
+    assert other["ttm_check"]["differs"] is True and "ttm_differs_from_fiscal_year" in other["warnings"]
+    assert list(s["ttm_check"]) == list(served) and s["ttm_check"].pop("reason") == FIN
+    assert set(s["ttm_check"].values()) == {None} and "ttm_differs_from_fiscal_year" not in s["warnings"]

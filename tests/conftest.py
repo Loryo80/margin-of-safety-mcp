@@ -177,7 +177,7 @@ def issuer_offline(monkeypatch):
 
 @pytest.fixture(autouse=True)
 def _debt_files_offline(monkeypatch):
-    """S44 (0.1.31) : libelles du bilan et notes de location absents par defaut, jamais le reseau. Un test des lecteurs
+    """S44 (0.1.31) : libelles du bilan et notes de location absents par defaut, page de garde (S46) sans titre, jamais le reseau. Un test des lecteurs
     importe la fonction d'origine."""
     from value_machine.providers.sec_edgar import balance_sheet_labels, instance
 
@@ -186,6 +186,11 @@ def _debt_files_offline(monkeypatch):
 
     monkeypatch.setattr(balance_sheet_labels, "fetch_labels", absent)
     monkeypatch.setattr(instance, "fetch_lease_notes", absent)
+
+    async def untitled(cik, accession):
+        return ()
+
+    monkeypatch.setattr(instance, "fetch_cover", untitled)
 
 
 @pytest.fixture(autouse=True)

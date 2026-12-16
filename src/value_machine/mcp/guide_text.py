@@ -267,9 +267,16 @@ Market cap comes from Alpaca prices when configured, or from ONE value you give:
         null and warning split_unchecked is added: check for a split yourself. An Alpaca error never fails the
         tool in this mode. split_factor 1.0 means no split found by Alpaca in the period, not that
         the share basis was verified. Not seen: a split effective today when as_of is today
-        (closed sessions only); an ADS price when one ADS is several ordinary shares or the
-        reverse (also in Alpaca mode); share distributions Alpaca does not class as a split.
+        (closed sessions only); an ADS that the cover page does not link to the ticker (only warned,
+        or not seen at all when that page shows no ADS; also in Alpaca mode); share distributions Alpaca does not class as a split.
         Pass market_cap in these cases.
+        listing_basis: what the cover page of the last annual filing says about the security behind the ticker: ads,
+        ordinary or unknown. No ADS ratio is read. When a title linked to the ticker by its trading symbol is an ADS (ads),
+        a computed market cap (Alpaca and price modes) is null with ads_listing, which replaces any other reason, like every
+        figure derived from it, even when one ADS is one share: pass market_cap (raw_close is still shown). ordinary: the
+        ticker is linked to a title and no title of the page is an ADS. unknown: otherwise; the value is unchanged, with
+        warning possible_ads_listing when another title of the page is an ADS, or listing_basis_unchecked (see warnings).
+        A market_cap you give is used as is.
         In Alpaca mode split_factor is already applied to market_cap; it is null when market_cap
         is given. Multi-class issuers: the diluted share count
         covers all classes, so a market cap from one class's price (Alpaca or price mode)
@@ -301,7 +308,7 @@ oe_yield, implied_growth and oe0_vs_fcf_after_sbc (BDCs included).
         year's capex_method is not tagged, as after a re-read on the investing lines). ttm_check also gives sbc_ttm (sbc_ttm_method "ttm", or
         "sum_of_4_quarters_mixed_tags" when the four quarters are known but tagged differently) and
         fcf_after_sbc_ttm = fcf_ttm - sbc_ttm (sbc_ttm null when the quarterly sbc is sbc_not_confirmed). oe0_vs_fcf_after_sbc = oe0 / fcf_after_sbc_ttm (null with a
-        reason if a term is missing or the denominator is not positive). price_lag_days = t - price_day:
+        reason if a term is missing or the denominator is not positive). For a financial issuer every value of ttm_check is null (financial_sector_out_of_model). price_lag_days = t - price_day:
         Alpaca serves closed sessions only. inputs.debt_as_of is the fiscal year end of the debt read and
         inputs.debt_older_than_latest_10q tells whether a newer 10-Q exists (the debt is NOT re-read from it:
         bonds issued since are missing). debt_latest_10q rereads the debt in that 10-Q with the same rules as the 10-K debt (proofs and debt checks; capital leases
@@ -339,9 +346,9 @@ warnings, in this order: "sector_unknown" when the SIC code cannot be read; "fin
         (financial_bank ... financial_other, with a financial block of price ratios: price_to_tbv, price_to_ffo, price_to_nav) for SIC 6000-6799 (epv is then
         null with that reason, since operating income of banks and insurers includes interest,
         so margin_of_safety is null too); "share_count_unchecked" then "split_unchecked" (both
-        above); "cover_shares_gap" (the cover page of the latest 10-K or 10-Q, filed after the last 10-K and within 120 days, counts 10% or more shares than the last 10-K's diluted count (split-adjusted in Alpaca mode): the market cap is kept but may be too low, check it; with price it applies below the 1.2 refusal, with Alpaca prices there is no upper limit; a smaller cover count is not flagged; cover_shares and cover_shares_filed show it); "capex_surge" when the latest fiscal year's CapEx/revenue is well above its median
+        above); "cover_shares_gap" (the cover page of the latest 10-K or 10-Q, filed after the last 10-K and within 120 days, counts 10% or more shares than the last 10-K's diluted count (split-adjusted in Alpaca mode): the market cap is kept but may be too low, check it; with price it applies below the 1.2 refusal, with Alpaca prices there is no upper limit; a smaller cover count is not flagged; cover_shares and cover_shares_filed show it); "possible_ads_listing" (the cover page shows an ADS title that is not linked to the ticker: if the ticker is that ADS and one ADS is not one ordinary share, market_cap is wrong by that ratio); "listing_basis_unchecked" (the cover page could not be read, or has no title and the filer files a 20-F: the value is computed as for an ordinary share); "capex_surge" when the latest fiscal year's CapEx/revenue is well above its median
         (owner earnings then count much less CapEx as maintenance than was spent); "ttm_differs_from_fiscal_year"
-        when ttm_check.differs is true; the listing
+        when ttm_check.differs is true (never for a financial issuer, whose ttm_check is null); the listing
         warning above; then, new in 0.1.24, "oe0_above_fcf_after_sbc" (oe0 > 0 and fcf after SBC <= 0 or oe0 more than
         1.5 times it), "price_not_latest_session" (Alpaca price older than the last weekday before t; holidays not
         modelled); "mixed_revenue_definitions" when the fiscal years read, including the earlier

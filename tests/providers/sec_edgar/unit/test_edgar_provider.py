@@ -195,14 +195,10 @@ async def test_a_403_rate_threshold_is_retried_as_rate_limited(fresh, monkeypatc
     async def fake_sleep(s):
         waits.append(s)
     monkeypatch.setattr(prov.asyncio, "sleep", fake_sleep)
-    monkeypatch.setattr(fresh, "_pace", lambda: _noop())
+    monkeypatch.setattr(provider, "_MIN_INTERVAL", 0.0)
     monkeypatch.setattr(fresh, "_get_client", lambda: _wrap(Client()))
     assert await fresh._fetch_live("https://www.sec.gov/x") == "ok"
     assert waits == [prov.RATE_THRESHOLD_BACKOFF] and seen["n"] == 2
-
-
-async def _noop():
-    return None
 
 
 class _Resp5xx:
@@ -226,7 +222,7 @@ def _gateway(fresh, monkeypatch, failures: int):
     async def fake_sleep(s):
         waits.append(s)
     monkeypatch.setattr(provider.asyncio, "sleep", fake_sleep)
-    monkeypatch.setattr(fresh, "_pace", lambda: _noop())
+    monkeypatch.setattr(provider, "_MIN_INTERVAL", 0.0)
     monkeypatch.setattr(fresh, "_get_client", lambda: _wrap(Client()))
     return seen, waits
 

@@ -28,17 +28,18 @@ def test_the_same_event_loop_reuses_one_client():
     assert a is b
 
 
-def test_semaphore_and_lock_work_under_contention_in_a_second_event_loop():
+def test_the_queue_works_under_contention_in_a_second_event_loop(monkeypatch):
     p = provider.EdgarProvider()
 
     async def hold():
         await p._get_client()
-        async with p._semaphore, p._pace_lock:
+        async with p._queue.request():
             await asyncio.sleep(0.001)
 
     async def contend():
         await asyncio.gather(*(hold() for _ in range(provider._MAX_CONCURRENCY + 3)))
 
+    monkeypatch.setattr(provider, "_MIN_INTERVAL", 0.0)
     asyncio.run(contend())
     asyncio.run(contend())          # raised "bound to a different event loop" before the fix
 
@@ -47,6 +48,6 @@ def test_cache_and_pacing_state_survive_a_new_event_loop():
     p = provider.EdgarProvider()
     asyncio.run(p._get_client())
     p._cache["k"] = provider._CacheEntry(fetched_at=time.monotonic(), text="t")
-    p._last_request_at = 123.0
+    p._queue.last_at = 123.0
     asyncio.run(p._get_client())
-    assert p._cache["k"].text == "t" and p._last_request_at == 123.0
+    assert p._cache["k"].text == "t" and p._queue.last_at == 123.0

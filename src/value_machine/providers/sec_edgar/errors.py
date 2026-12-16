@@ -91,6 +91,8 @@ class EdgarError(Exception):
         self.code = code
         self.message = message
         self.fields = fields
+        # True when retries stopped because of ANOTHER outage of the same response: says nothing to other responses.
+        self.cut_short = False
 
     def to_payload(self) -> dict[str, Any]:
         return make_error(self.code, self.message, **self.fields)

@@ -20,6 +20,7 @@ from value_machine.mcp import cachedir
 from value_machine.mcp.errors import mask, tool_errors
 from value_machine.mcp.guide import register_guide
 from value_machine.mcp.params import read_only
+from value_machine.mcp.progress import ProgressServer
 from value_machine.mcp.prompts import register_prompts
 from value_machine.mcp.serialize import compact_json
 from value_machine.mcp.tools_numbers import register_numbers
@@ -109,7 +110,7 @@ def register_core(server: MCPServer) -> None:
 
 def build_server() -> MCPServer:
     """Serveur complet. Chaque famille d'outils s'enregistre ici, et seulement ici."""
-    server = MCPServer(SERVER_NAME, instructions=INSTRUCTIONS, version=__version__)
+    server = ProgressServer(SERVER_NAME, instructions=INSTRUCTIONS, version=__version__)
     register_core(server)
     register_guide(server)
     # Familles d'outils (taches suivantes) : une ligne register_<famille>(server) chacune.

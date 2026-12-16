@@ -12,8 +12,27 @@ from collections.abc import Awaitable, Callable
 from typing import TypeVar
 from weakref import WeakValueDictionary
 
+from value_machine.providers.sec_edgar.request_queue import waiting_for
+
 T = TypeVar("T")
-_locks: WeakValueDictionary[tuple[asyncio.AbstractEventLoop, int, str], asyncio.Lock] = WeakValueDictionary()
+
+
+class _Lock(asyncio.Lock):
+    """Verrou qui dit qui le tient (``task``) : la borne d'une lecture en attente suit ce porteur dans la file SEC."""
+    task: asyncio.Task | None = None
+
+    async def acquire(self) -> bool:
+        with waiting_for(self):
+            await super().acquire()
+        self.task = asyncio.current_task()
+        return True
+
+    def release(self) -> None:
+        self.task = None
+        super().release()
+
+
+_locks: WeakValueDictionary[tuple[asyncio.AbstractEventLoop, int, str], _Lock] = WeakValueDictionary()
 
 
 def one_reader(fetch: Callable[[int, str], Awaitable[T]]) -> Callable[[int, str], Awaitable[T]]:
@@ -23,7 +42,7 @@ def one_reader(fetch: Callable[[int, str], Awaitable[T]]) -> Callable[[int, str]
         key = (asyncio.get_running_loop(), cik, accession)
         lock = _locks.get(key)
         if lock is None:
-            lock = _locks[key] = asyncio.Lock()
+            lock = _locks[key] = _Lock()
         async with lock:
             return await fetch(cik, accession)
     return locked

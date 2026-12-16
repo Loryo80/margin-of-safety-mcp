@@ -156,6 +156,9 @@ Market cap comes from one of three sources:
 | `price` | `price` x diluted shares of the last 10-K, after two checks: the latest cover-page share count, and a split since that filing | read for splits alone, if its keys are set |
 | `market_cap` | your value, used as is | never called |
 
+When the ticker is an ADS on the cover page of the last annual filing (`listing_basis` `ads`), a computed market cap is
+`null` with `ads_listing` (no ADS ratio is read): pass `market_cap`.
+
 When a check finds a problem, the market cap is `null` with a reason, and you pass `market_cap`
 instead. See [Limits](#limits) for what `price` mode cannot see.
 
@@ -380,10 +383,10 @@ The codes you are most likely to meet:
   `capex` that includes capitalized software (WM Technology, Helen of Troy) can become `null`. `capex` from
   `PaymentsToAcquirePropertyPlantAndEquipment` is not checked against its label.
 - A 13F is up to about 4.5 months old when filed; Form 4 and 13F rows are shown as filed.
-- Banks, insurers, real estate and BDCs are outside the valuation model: `epv`, `oe0` and what derives from it
+- Banks, insurers, real estate and BDCs are outside the valuation model: `epv`, `oe0`, what derives from it and `ttm_check`
   are `null` (`financial_sector_out_of_model`), and so are the margin of safety (`missing_epv`), the
   scores and `altman_z` (`financial_issuer`). Each gets a family warning instead of one blanket one: `financial_bank`,
-  `financial_insurer`, `financial_reit`, `financial_bdc`, `financial_other` (RYAN, BRK-B), read from the latest 10-K (a BDC is
+  `financial_insurer`, `financial_reit`, `financial_bdc`, `financial_other` (RYAN, BRK-B, consumer lenders such as CACC), read from the latest 10-K (a BDC is
   recognized by its NAV tag, whatever its SIC code). The `financial` block of `vm_financials` gives the family's accounting
   figures (bank: tangible common equity, tangible book value per share, return on tangible equity, efficiency ratio; insurer:
   equity with and without AOCI, return on equity, losses to premiums; REIT: Nareit FFO and per share, dividends per share; BDC:
@@ -404,7 +407,8 @@ The codes you are most likely to meet:
   - With `price` and with Alpaca prices, the cover-page share count is also compared with the last 10-K's: 10% or more above it adds the warning `cover_shares_gap`; the market cap is kept but may be too low (with `price`, a ratio of 1.2 or more is still refused; with Alpaca prices there is no upper limit, and the 10-K count is first split-adjusted). A cover count smaller than the 10-K's (buybacks) is not flagged.
 - Not seen, with `price` or with Alpaca prices; pass `market_cap` in these cases:
   - a split effective today when `as_of` is today (closed sessions only);
-  - an ADS price when one ADS is several ordinary shares, or the reverse;
+  - an ADS that the cover page of the last annual filing does not link to the ticker: it is only warned
+    (`possible_ads_listing`, `listing_basis_unchecked`), or not seen at all when that page shows no ADS;
   - share distributions that Alpaca does not class as a split.
 - Multi-class issuers (e.g. GOOGL/GOOG): the diluted share count covers all classes, and the
   requested ticker's price is applied to all of them, so GOOGL and GOOG give slightly

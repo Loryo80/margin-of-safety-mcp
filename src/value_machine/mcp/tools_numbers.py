@@ -29,6 +29,7 @@ from value_machine.quant import capital as _capital
 from value_machine.quant import financial_family as _ffam
 from value_machine.quant import financials_10y as _f10
 from value_machine.quant import graham_metrics as _graham
+from value_machine.quant import listing_basis as _listing
 from value_machine.quant import normalizer as _nz
 from value_machine.quant import parser_xbrl as _px
 from value_machine.quant import quarterly as _quarterly
@@ -69,6 +70,9 @@ MARKET_CAP_HINTS: dict[str, str] = {
     "stale_shares": (
         "The latest cover-page share count was filed before the last 10-K or more than "
         f"{pipeline.COVER_MAX_AGE_DAYS} days before as_of: pass market_cap."),
+    _listing.ADS_LISTING: (
+        "The ticker is an ADS on the cover page of the last annual filing. One ADS may be several ordinary shares and "
+        "that ratio is not read, so price x diluted shares is not a market cap. Pass market_cap."),
     "missing_shares": (
         "No diluted share count in the last 10-K (SEC company facts): pass market_cap."),
 }
@@ -491,6 +495,11 @@ def ttm_check_payload(block: _quarterly.QuarterlyBlock | None, ocf: float | None
             "differs": differs, "reason": reason,
             "sbc_ttm": to_jsonable(sbc_ttm), "sbc_ttm_method": sbc_method,
             "fcf_after_sbc_ttm": to_jsonable(fcf_after)}
+
+
+def financial_ttm_check() -> dict[str, Any]:
+    """S45.6 : ``ttm_check`` d'une financiere, hors modele comme ``oe0`` (S41.5) : toutes les valeurs null."""
+    return {**dict.fromkeys(ttm_check_payload(None, None, None)), "reason": FINANCIAL_WARNING}
 
 
 SBC_MIXED_SUM = "sum_of_4_quarters_mixed_tags"
@@ -1014,13 +1023,13 @@ def register_numbers(server: MCPServer) -> None:
                             "Not with market_cap.")] = None,
     ) -> dict[str, Any]:
         """Point-in-time valuation figures at as_of (YYYY-MM-DD, default today): market cap, risk-free rate, earnings power value (EPV), owner earnings (oe0) and their yield, the growth implied by the price (reverse DCF), margin_of_safety, Graham ratios, capital return and Altman Z.
-        Market cap: from Alpaca prices when configured, or from ONE value you give: market_cap (USD, used as is) or price (USD per share actually traded at as_of, NOT adjusted for later splits). When a share-count or split check fails, market_cap is null with market_cap_reason: pass market_cap then.
+        Market cap: from Alpaca prices when configured, or from ONE value you give: market_cap (USD, used as is) or price (USD per share actually traded at as_of, NOT adjusted for later splits). When a share-count or split check fails, or the ticker is an ADS (`listing_basis`), market_cap is null with market_cap_reason: pass market_cap then.
         How to read:
         - margin_of_safety = 1 - market cap / EPV equity: -6.66 means market cap is 7.66 times EPV equity, not a -666 % loss.
         - epv, oe0, graham, capital_return and altman_z use the LAST FISCAL YEAR (10-K) and can be months old. ttm_check, epv_detail.operating_margin_ttm, debt_latest_10q and epv_latest_10q_balance show what the latest 10-Q changes; the warnings ttm_differs_from_fiscal_year and epv_10q_gap mark a material gap. Read them before quoting epv or margin_of_safety.
         - oe0 deducts maintenance CapEx only: oe0_detail gives the CapEx left out (growth_capex_excluded) and fcf_after_sbc of the same year; the warnings capex_surge and oe0_above_fcf_after_sbc (oe0 against ttm_check.fcf_after_sbc_ttm, the last twelve months) mark a large gap.
         - Missing data is null with a reason, never 0.
-        - Banks, insurers, REITs, BDCs and other financial issuers (SIC 6000-6799) are outside the model: epv is null (financial_sector_out_of_model), so margin_of_safety is null (missing_epv); oe0 is null (financial_sector_out_of_model), as are its yield, its detail, oe0_vs_fcf_after_sbc and implied_growth. A family warning and the financial block (observed price ratios) are added; graham and capital_return are still returned.
+        - Banks, insurers, REITs, BDCs and other financial issuers (SIC 6000-6799) are outside the model: epv is null (financial_sector_out_of_model), so margin_of_safety is null (missing_epv); oe0 is null (financial_sector_out_of_model), as are its yield, its detail, oe0_vs_fcf_after_sbc, implied_growth and every value of ttm_check. A family warning and the financial block (observed price ratios) are added; graham and capital_return are still returned.
         - Reference marks (Graham 1.5 and 22.5, Altman 1.81 and 2.99) are shown for reading only: nothing is compared, no verdict.
         Before interpreting a field, a null reason or a warning, call vm_guide with the matching topic: valuation.market_cap (price modes, share and split checks, multi-class issuers), valuation.epv_and_owner_earnings, valuation.warnings, valuation.graham_and_scores. vm_guide holds the full specification of every field.
         No recommendation."""
@@ -1037,7 +1046,8 @@ def register_numbers(server: MCPServer) -> None:
         sector = _ffam.family_sector_warnings(sector, r.company.family)    # S31.2 : l'avertissement de la famille
         price_implied = implied_price(r.market_cap, r.shares)
         last_row = r.company.rows[-1]
-        ttm_check = ttm_check_payload(r.company.quarterly, last_row["ocf"], last_row["capex"])
+        ttm_check = (financial_ttm_check() if financial                                      # S45.6
+                     else ttm_check_payload(r.company.quarterly, last_row["ocf"], last_row["capex"]))
         oe0_val = None if financial else r.oe0.value      # 0.1.31, S41.5 : aucune valeur deduite d'oe0
         fcf_after = ttm_check.get("fcf_after_sbc_ttm")
         price_lag, lag_warnings = price_lag_payload(r.t, r.price_day, r.market_cap_source)
@@ -1088,7 +1098,7 @@ def register_numbers(server: MCPServer) -> None:
             "cover_shares": to_jsonable(r.cover_shares),
             "cover_shares_filed": to_jsonable(r.cover_shares_filed),
             "cover_shares_basis": r.cover_shares_basis,
-            "split_factor": to_jsonable(r.split_factor),
+            "split_factor": to_jsonable(r.split_factor), "listing_basis": r.listing_basis,
             "implied_price": to_jsonable(price_implied),
             "market_cap": to_jsonable(r.market_cap), "market_cap_reason": r.market_cap_reason,
             "market_cap_hint": MARKET_CAP_HINTS.get(r.market_cap_reason or ""),

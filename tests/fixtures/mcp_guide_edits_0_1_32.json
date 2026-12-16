@@ -1,0 +1,30 @@
+{
+  "_note": "Editions 0.1.32 du guide (REGISTER S37.8, S45.6, S46), appliquees apres celles de 0.1.31.",
+  "replace": [
+    {
+      "topic": "valuation.epv_and_owner_earnings",
+      "old": "denominator is not positive). price_lag_days = t -",
+      "new": "denominator is not positive). For a financial issuer every value of ttm_check is null (financial_sector_out_of_model). price_lag_days = t -"
+    },
+    {
+      "topic": "valuation.warnings",
+      "old": "\"ttm_differs_from_fiscal_year\" when ttm_check.differs is true; the listing warning above;",
+      "new": "\"ttm_differs_from_fiscal_year\" when ttm_check.differs is true (never for a financial issuer, whose ttm_check is null); the listing warning above;"
+    },
+    {
+      "topic": "valuation.market_cap",
+      "old": "today (closed sessions only); an ADS price when one ADS is several ordinary shares or the reverse (also in Alpaca mode); share distributions Alpaca does",
+      "new": "today (closed sessions only); an ADS that the cover page does not link to the ticker (only warned, or not seen at all when that page shows no ADS; also in Alpaca mode); share distributions Alpaca does"
+    },
+    {
+      "topic": "valuation.market_cap",
+      "old": "market_cap in these cases. In Alpaca mode split_factor",
+      "new": "market_cap in these cases. listing_basis: what the cover page of the last annual filing says about the security behind the ticker: ads, ordinary or unknown. No ADS ratio is read. When a title linked to the ticker by its trading symbol is an ADS (ads), a computed market cap (Alpaca and price modes) is null with ads_listing, which replaces any other reason, like every figure derived from it, even when one ADS is one share: pass market_cap (raw_close is still shown). ordinary: the ticker is linked to a title and no title of the page is an ADS. unknown: otherwise; the value is unchanged, with warning possible_ads_listing when another title of the page is an ADS, or listing_basis_unchecked (see warnings). A market_cap you give is used as is. In Alpaca mode split_factor"
+    },
+    {
+      "topic": "valuation.warnings",
+      "old": "and cover_shares_filed show it); \"capex_surge\" when the latest",
+      "new": "and cover_shares_filed show it); \"possible_ads_listing\" (the cover page shows an ADS title that is not linked to the ticker: if the ticker is that ADS and one ADS is not one ordinary share, market_cap is wrong by that ratio); \"listing_basis_unchecked\" (the cover page could not be read, or has no title and the filer files a 20-F: the value is computed as for an ordinary share); \"capex_surge\" when the latest"
+    }
+  ]
+}

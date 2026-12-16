@@ -3,6 +3,12 @@
 All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.35] - 2026-12-16
+
+### Fixed
+- `vm_holdings_13f`: CUSIPs starting with a letter (foreign-domiciled issuers: Accenture, Chubb, Arch Capital...) were asked to
+  OpenFIGI under the wrong identifier type, so their ticker was not found for the split and value-unit checks.
+
 ## [0.1.34] - 2026-12-16
 
 ### Added

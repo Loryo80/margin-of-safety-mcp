@@ -34,12 +34,21 @@ def ticker_of(result: Any) -> str | None:
     return tickers.pop().replace("/", ".").upper()
 
 
+def _id_type(cusip: str) -> str:
+    """S49.1 : un identifiant commencant par une lettre est un CINS (emetteur etranger), absent de ID_CUSIP."""
+    return "ID_CINS" if cusip[:1].isalpha() else "ID_CUSIP"
+
+
+def _cache_key(cusip: str) -> str:
+    return f"cins:{cusip}" if _id_type(cusip) == "ID_CINS" else cusip   # un echec ancien n'est pas relu
+
+
 async def tickers(cusips: list[str]) -> tuple[dict[str, str], str | None]:
     """({cusip: ticker}, raison) ; un CUSIP sans ticker unique est absent. Raison None si chaque lot a repondu."""
     out: dict[str, str] = {}
     todo: list[str] = []
     for c in dict.fromkeys(cusips):
-        hit = disk_cache.get(CACHE_NAMESPACE, c, CACHE_MAX_AGE_S)
+        hit = disk_cache.get(CACHE_NAMESPACE, _cache_key(c), CACHE_MAX_AGE_S)
         if hit is None:
             todo.append(c)
             continue
@@ -57,7 +66,7 @@ async def tickers(cusips: list[str]) -> tuple[dict[str, str], str | None]:
                 if i:
                     await _sleep(PAUSE_S)
                 batch = todo[i:i + BATCH]
-                r = await client.post(URL, json=[{"idType": "ID_CUSIP", "idValue": c, "exchCode": "US"} for c in batch])
+                r = await client.post(URL, json=[{"idType": _id_type(c), "idValue": c, "exchCode": "US"} for c in batch])
                 if r.status_code != 200:
                     return out, f"openfigi_http_{r.status_code}"
                 results = r.json()
@@ -65,7 +74,7 @@ async def tickers(cusips: list[str]) -> tuple[dict[str, str], str | None]:
                     return out, "openfigi_unexpected_response"
                 for c, res in zip(batch, results):
                     t = ticker_of(res)
-                    disk_cache.put(CACHE_NAMESPACE, c, json.dumps({"ticker": t}))
+                    disk_cache.put(CACHE_NAMESPACE, _cache_key(c), json.dumps({"ticker": t}))
                     if t:
                         out[c] = t
     except (httpx.HTTPError, ValueError):

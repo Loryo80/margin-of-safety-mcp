@@ -401,7 +401,8 @@ async def _financial_only(ticker: str, years: int, as_of: date | None) -> dict[s
     if block is None:
         return None
     return {"ticker": ident["ticker"], "name": ident["name"], "cik": int(ident["cik"]), "rows": [],
-            "reason": "no_annual_revenue", "warnings": _ffam.family_warning(family),
+            "reason": "no_annual_revenue",
+            "warnings": [*_ffam.family_warning(family), *stale_warnings(block.fiscal_year_end, as_of)],
             "financial": financial_payload(block, _ffam.FAMILY_VALIDATED, detailed=False),
             "years_requested": years, "years_returned": 0, "disclaimer": DISCLAIMER}
 
@@ -699,6 +700,18 @@ def annual_only_warnings(report: pipeline.CompanyReport) -> list[str]:
     return ["annual_figures_only"] if report.latest_10q_reason == pipeline.NO_10Q_FOREIGN else []
 
 
+STALE_ANNUAL_DAYS = 550                 # S48.3 : un exercice (365 j) plus le delai de depot (10-K, 20-F)
+STALE_ANNUAL = "stale_annual_figures"
+_today = date.today                     # remplace dans les tests
+
+
+def stale_warnings(last_fiscal_year_end: date | None, as_of: date | None) -> list[str]:
+    """S48.3 : le dernier exercice servi est vieux, sur la seule date ; aucune valeur ne change."""
+    if last_fiscal_year_end is None or ((as_of or _today()) - last_fiscal_year_end).days <= STALE_ANNUAL_DAYS:
+        return []
+    return [STALE_ANNUAL]
+
+
 def debt_age_payload(rows: Any, latest_10q: Any,
                      latest_10q_reason: str | None = None) -> tuple[dict[str, Any], list[str]]:
     """S32.5 : ``debt_as_of`` (fin d'exercice de la dette lue) et ``debt_older_than_latest_10q`` ; la dette n'est pas relue du 10-Q.
@@ -961,7 +974,9 @@ def register_numbers(server: MCPServer) -> None:
         sector = _ffam.family_sector_warnings(sector, report.family)       # S31.2 : l'avertissement de la famille
         gaps = pipeline.history_gaps(report.rows)
         warnings = [*sector, *(["fiscal_year_gap"] if gaps else []),
-                    *mixed_revenue_warnings(report), *annual_only_warnings(report)]
+                    *mixed_revenue_warnings(report),
+                    *stale_warnings(report.rows[-1].fiscal_year_end if report.rows else None, t),
+                    *annual_only_warnings(report)]
         scores = scores_payload(report.rows, report.history, financial)
         concise = {**_concise_report(report, gaps, financial),
                    "scores": scores_summary(scores) if chosen is None else scores,
@@ -1097,6 +1112,7 @@ def register_numbers(server: MCPServer) -> None:
                                   debt_10k=last_row["debt"],
                                   equity_10k=epv.get("equity") if isinstance(epv, dict) else None)
         warnings += epv_10q_gap_warnings(epv_10q)
+        warnings += stale_warnings(r.company.rows[-1].fiscal_year_end if r.company.rows else None, t)
         warnings += annual_only_warnings(r.company)
         oe0, oe_yield, implied, oe0_vs_fcf = r.oe0, r.oe_yield, r.implied_growth, oe0_vs_fcf_payload(oe0_val, fcf_after)
         if financial:                       # 0.1.31, S41.5 : oe0 et tout ce qui en decoule, hors modele comme l'EPV

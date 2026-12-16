@@ -186,6 +186,14 @@ def register_sources(server: MCPServer) -> None:
         when set): the comparison is made on all positions first, a row with no value is kept,
         and changes.counts still counts every change. truncated_lists.*.total counts the rows
         left after min_value_usd, while counts counts all changes. concise: 20 rows per list.
+        Stock splits between the two report dates (factor read from Alpaca raw and split-adjusted closes): shares_before is
+        multiplied by split_factor before comparing (the filed count is shares_before_reported), the row carries flags
+        ["split"] and changes.splits lists every split line, traded or not; a difference under one share per filed row is
+        unchanged. When the factor cannot be read (no Alpaca key, no close), a share ratio near 1.5 or 2/3 at roughly stable
+        value is flagged split_suspected and listed in changes.split_suspected instead of increased or reduced; other ratios,
+        2-for-1 included, then count as trades. split_unchecked: a listed split whose closes could not be read.
+        thirteen_f_split_check_unavailable: the split listing could not be read. Not seen: a split with a CUSIP change
+        (shown as an exit and a new position), a split absent from Alpaca.
         A 13F is up to ~4.5 months old when filed. Amendments (13F-HR/A) are merged into
         their quarter: a restatement replaces it, new holdings are added; filings lists
         every document used. changes compares the two most recent quarters. value_units (per

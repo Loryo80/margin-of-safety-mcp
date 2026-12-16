@@ -16,11 +16,11 @@ answer that looks whole.
 from __future__ import annotations
 
 import asyncio
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
-from . import parsers, provider
+from . import parsers, provider, thirteen_f_splits
 from .errors import EdgarError, ErrorCode
 
 # ---------------------------------------------------------------------------------
@@ -1481,7 +1481,11 @@ async def institution_holdings(
         payload["warnings"] = warnings
 
     if len(periods) >= 2 and not periods[0].get("error") and not periods[1].get("error"):
-        payload["changes"] = _holdings_delta(periods[0], periods[1])
+        factors, unchecked, listing_reason = await _split_factors(periods[1], periods[0])
+        payload["changes"] = _holdings_delta(periods[0], periods[1], factors=factors, unchecked=unchecked)
+        _mark_splits(periods[0], payload["changes"])
+        if listing_reason:
+            payload.setdefault("warnings", []).append("thirteen_f_split_check_unavailable")
     elif len(periods) >= 2:
         payload["changes"] = {
             "status": "UNCHECKED",
@@ -1529,7 +1533,7 @@ async def institution_holdings(
         # response format — from the tool whose contract promises 20 per quarter.
         changes = payload.get("changes")
         if isinstance(changes, dict):
-            for key in ("new_positions", "exited_positions", "increased", "reduced"):
+            for key in _CHANGE_LISTS:
                 rows_ = changes.get(key)
                 if isinstance(rows_, list) and len(rows_) > _CONCISE_POSITIONS:
                     changes[key] = rows_[:_CONCISE_POSITIONS]
@@ -1545,13 +1549,40 @@ async def institution_holdings(
     return payload
 
 
+async def _split_factors(prior: dict[str, Any], current: dict[str, Any]) -> tuple[dict[str, float], set[str], str | None]:
+    """S48.1 : facteurs de division entre les rapports ``prior`` et ``current`` (sans date de rapport : rien a lire)."""
+    prior_day = _parse_iso_date(prior.get("report_date"))
+    current_day = _parse_iso_date(current.get("report_date"))
+    if prior_day is None or current_day is None:
+        return {}, set(), None
+    return await thirteen_f_splits.read_factors(_by_cusip(prior), _by_cusip(current), prior_day, current_day)
+
+
+def _by_cusip(period: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    rows = _aggregate_by_cusip(period.get("_all_positions", period["positions"]))
+    return {p["cusip"]: p for p in rows if p["cusip"]}
+
+
+def _mark_splits(current: dict[str, Any], changes: dict[str, Any]) -> None:
+    """Le drapeau d'une ligne divisee est aussi porte par la position du trimestre courant."""
+    marked = {r["cusip"]: r for key in ("increased", "reduced", "splits", "split_suspected") for r in changes[key]
+              if r.get("flags")}
+    for position in current.get("_all_positions", current["positions"]):
+        row = marked.get(position.get("cusip"))
+        if row:
+            position.update({k: row[k] for k in ("flags", "split_factor") if k in row})
+
+
+_CHANGE_LISTS = ("new_positions", "exited_positions", "increased", "reduced", "splits", "split_suspected")
+
+
 def _filter_changes(changes: dict[str, Any], min_value_usd: float) -> None:
-    """Filtre d'affichage des quatre listes de `changes` (0.1.12), APRES la comparaison.
+    """Filtre d'affichage des listes de `changes` (0.1.12), APRES la comparaison.
 
     La comparaison a porte sur toutes les positions ; `counts` reste le compte de tous les
     changements. Valeur courante pour new/increased/reduced, valeur du trimestre precedent
     pour exited (la ligne de `was`) ; une valeur None reste."""
-    for key in ("new_positions", "exited_positions", "increased", "reduced"):
+    for key in _CHANGE_LISTS:
         rows_ = changes.get(key)
         if isinstance(rows_, list):
             changes[key] = [p for p in rows_
@@ -1605,7 +1636,10 @@ def _aggregate_by_cusip(positions: list[dict[str, Any]]) -> list[dict[str, Any]]
     return list(merged.values()) + passthrough
 
 
-def _holdings_delta(current: dict[str, Any], prior: dict[str, Any]) -> dict[str, Any]:
+def _holdings_delta(
+    current: dict[str, Any], prior: dict[str, Any], *,
+    factors: Mapping[str, float] | None = None, unchecked: set[str] | frozenset[str] = frozenset(),
+) -> dict[str, Any]:
     """Compare two quarters on CUSIP.
 
     CUSIP, never issuer name: the same security is spelled differently across filings
@@ -1620,27 +1654,40 @@ def _holdings_delta(current: dict[str, Any], prior: dict[str, Any]) -> dict[str,
     # plain arguments, so the guarantee has to hold for the function's own callers rather
     # than for one call site — and the aggregation is idempotent, so the second pass costs
     # nothing when the first ran.
-    now = {p["cusip"]: p for p in
-           _aggregate_by_cusip(current.get("_all_positions", current["positions"])) if p["cusip"]}
-    was = {p["cusip"]: p for p in
-           _aggregate_by_cusip(prior.get("_all_positions", prior["positions"])) if p["cusip"]}
+    now, was = _by_cusip(current), _by_cusip(prior)
+    factors = factors or {}
 
-    added, exited, increased, reduced = [], [], [], []
+    added, exited, increased, reduced, splits, suspected = [], [], [], [], [], []
     for cusip, position in now.items():
         previous = was.get(cusip)
         if previous is None:
             added.append({**position, "change": "new"})
             continue
         before, after = previous.get("shares") or 0, position.get("shares") or 0
+        row = {**position, "shares_before": before, "shares_after": after}
+        factor = factors.get(cusip)
+        if before > 0 and after > 0 and factor is not None and factor != 1.0:
+            # S48.1.3 : les actions precedentes sont multipliees ; les fractions sont payees en especes.
+            adjusted = before * factor
+            row.update(shares_before=adjusted, shares_before_reported=before, split_factor=factor, flags=["split"])
+            splits.append(row)
+            tolerance = max(1, position.get("rows_combined", 1), previous.get("rows_combined", 1))
+            before, after = (after, after) if abs(after - adjusted) < tolerance else (adjusted, after)
+        elif factor is None and thirteen_f_splits.suspect(previous, position):
+            row["flags"] = ["split_suspected"]
+            suspected.append(row)
+            continue
+        elif cusip in unchecked:
+            row["flags"] = ["split_unchecked"]
         if after > before:
-            increased.append({**position, "shares_before": before, "shares_after": after})
+            increased.append(row)
         elif after < before:
-            reduced.append({**position, "shares_before": before, "shares_after": after})
+            reduced.append(row)
     for cusip, position in was.items():
         if cusip not in now:
             exited.append({**position, "change": "exited"})
 
-    for bucket in (added, exited, increased, reduced):
+    for bucket in (added, exited, increased, reduced, splits, suspected):
         bucket.sort(key=lambda p: p.get("value_usd") or 0, reverse=True)
 
     return {
@@ -1652,9 +1699,12 @@ def _holdings_delta(current: dict[str, Any], prior: dict[str, Any]) -> dict[str,
         "exited_positions": exited,
         "increased": increased,
         "reduced": reduced,
+        "splits": splits,
+        "split_suspected": suspected,
         "counts": {
             "new": len(added), "exited": len(exited),
             "increased": len(increased), "reduced": len(reduced),
+            "splits": len(splits), "split_suspected": len(suspected),
         },
         "caveat": (
             "A 13F reports LONG US-listed equity positions only — no shorts, no cash, "

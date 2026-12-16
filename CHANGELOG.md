@@ -3,6 +3,20 @@
 All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.34] - 2026-12-16
+
+### Added
+- `vm_holdings_13f`: a stock split between the two report dates is no longer counted as a purchase or a sale. The factor
+  is read from Alpaca closes; `shares_before` is multiplied by it (the filed count is `shares_before_reported`), the row
+  carries `flags` `["split"]` and `split_factor`, and `changes.splits` lists every split line. Without prices, a share
+  ratio near 1.5 or 2/3 at stable value goes to `changes.split_suspected`.
+- `vm_financials` and `vm_valuation`: warning `stale_annual_figures` when the latest fiscal year served ended more than
+  550 days before `as_of` (or today).
+
+### Known limits
+- A split that comes with a CUSIP change is still shown as an exit and a new position.
+- Without Alpaca keys, a 2-for-1 split is still counted as a purchase.
+
 ## [0.1.33] - 2026-12-16
 
 ### Added

@@ -322,7 +322,7 @@ def test_holdings_delta_compares_on_cusip_not_issuer_name():
         {"issuer": "ALPHABET INC", "cusip": "02079K305", "shares": 80, "value_usd": 16},
     ])
     delta = service._holdings_delta(current, prior)
-    assert delta["counts"] == {"new": 0, "exited": 0, "increased": 1, "reduced": 0}
+    assert delta["counts"] == {"new": 0, "exited": 0, "increased": 1, "reduced": 0, "splits": 0, "split_suspected": 0}
     assert delta["increased"][0]["shares_before"] == 80
     assert delta["increased"][0]["shares_after"] == 100
 
@@ -339,7 +339,7 @@ def test_holdings_delta_splits_new_exited_increased_reduced():
         {"issuer": "GONE", "cusip": "DDD", "shares": 7, "value_usd": 70},
     ])
     delta = service._holdings_delta(current, prior)
-    assert delta["counts"] == {"new": 1, "exited": 1, "increased": 1, "reduced": 1}
+    assert delta["counts"] == {"new": 1, "exited": 1, "increased": 1, "reduced": 1, "splits": 0, "split_suspected": 0}
     assert delta["new_positions"][0]["cusip"] == "AAA"
     assert delta["exited_positions"][0]["cusip"] == "DDD"
 

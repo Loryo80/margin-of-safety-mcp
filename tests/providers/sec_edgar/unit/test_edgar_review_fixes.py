@@ -484,7 +484,7 @@ def test_the_collapse_direction_does_not_depend_on_ROW_ORDER():
             {"positions": [], "_all_positions": list(now_rows)},
             {"positions": [], "_all_positions": list(was_rows)},
         )
-        assert delta["counts"] == {"new": 0, "exited": 0, "increased": 0, "reduced": 0}
+        assert delta["counts"] == {"new": 0, "exited": 0, "increased": 0, "reduced": 0, "splits": 0, "split_suspected": 0}
 
 
 def test_a_real_increase_still_reports_after_aggregation():
@@ -785,7 +785,7 @@ async def test_changes_compare_full_quarters(patched_fetch):
     assert changes["compared"] == {"current": _Q3, "prior": _Q2}
     exited = {p["cusip"] for p in changes["exited_positions"]}
     assert "000000001" not in exited and "000000002" not in exited
-    assert changes["counts"] == {"new": 0, "exited": 0, "increased": 2, "reduced": 0}
+    assert changes["counts"] == {"new": 0, "exited": 0, "increased": 2, "reduced": 0, "splits": 0, "split_suspected": 0}
 
 
 async def test_quarters_counts_distinct_report_dates(patched_fetch):
@@ -889,7 +889,7 @@ async def test_min_value_filters_changes_lists_after_the_comparison(patched_fetc
     assert [p["cusip"] for p in ch["increased"]] == ["000000002"]
     assert ch["new_positions"] == [] and ch["exited_positions"] == []
     # `counts` compte tous les changements (comparaison faite sur les positions non filtrees)
-    assert ch["counts"] == {"new": 1, "exited": 2, "increased": 1, "reduced": 1}
+    assert ch["counts"] == {"new": 1, "exited": 2, "increased": 1, "reduced": 1, "splits": 0, "split_suspected": 0}
     assert ch["min_value_usd"] == 10e6
 
 

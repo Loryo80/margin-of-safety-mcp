@@ -41,6 +41,7 @@ from value_machine.providers.prices.pit import Bar, PriceError
 BASE_URL = "https://data.alpaca.markets"
 KEY_ENV, SECRET_ENV = "ALPACA_API_KEY", "ALPACA_SECRET_KEY"
 FEED = "sip"
+MULTI_BARS_PATH = "/v2/stocks/bars"
 SPLIT_TOLERANCE = 2.0
 TIMEOUT = 30.0
 # "Aujourd'hui" pour Alpaca = date de New York, pas la date locale : une fin a date seule vaut
@@ -183,7 +184,8 @@ async def _get(client: httpx.AsyncClient, path: str, q: dict[str, Any]) -> httpx
 
 
 async def _paged(client: httpx.AsyncClient, path: str, params: dict[str, Any], key: str) -> list | dict:
-    items: list | dict = [] if key == "bars" else {}
+    single = key == "bars" and path != MULTI_BARS_PATH      # un symbole : liste ; sinon dictionnaire par cle
+    items: list | dict = [] if single else {}
     token = None
     for _ in range(1000):
         q = dict(params, **({"page_token": token} if token else {}))
@@ -200,8 +202,8 @@ async def _paged(client: httpx.AsyncClient, path: str, params: dict[str, Any], k
             raise PriceProviderError(f"Alpaca {path}: response is not JSON") from exc
         if not isinstance(payload, dict):
             raise PriceProviderError(f"Alpaca {path}: unexpected JSON response")
-        page = payload.get(key) or ([] if key == "bars" else {})
-        if key == "bars":
+        page = payload.get(key) or ([] if single else {})
+        if single:
             items.extend(page)
         else:
             for k, v in page.items():
@@ -210,6 +212,41 @@ async def _paged(client: httpx.AsyncClient, path: str, params: dict[str, Any], k
         if not token:
             return items
     raise PriceProviderError(f"Alpaca {path}: pagination does not end")
+
+
+async def split_events(start: date, end: date) -> list[dict[str, Any]]:
+    """Divisions (et dividendes en actions) de tout le marche entre ``start`` et ``end`` (REGISTER S48.1) : chacune porte
+    son CUSIP, donc une requete suffit a designer les lignes d'un 13F a relire."""
+    async with httpx.AsyncClient(base_url=BASE_URL, headers=credentials(), timeout=TIMEOUT) as client:
+        groups = await _paged(client, "/v1/corporate-actions", {
+            "types": "forward_split,reverse_split,stock_dividend",
+            "start": start.isoformat(), "end": end.isoformat(), "limit": 1000}, "corporate_actions")
+    return [event for events in groups.values() for event in events]
+
+
+async def closes_on(symbols: list[str], day: date, adjustment: str, lookback_days: int) -> dict[str, float]:
+    """{symbole: derniere cloture <= ``day``}, ``adjustment`` = ``raw`` ou ``split``, par lots de 100. Un lot refuse (symbole
+    inconnu) est redemande symbole par symbole ; un symbole sans barre est absent. Une panne fournisseur remonte."""
+    params = {"timeframe": "1Day", "start": (day - timedelta(days=lookback_days)).isoformat(), "end": day.isoformat(),
+              "adjustment": adjustment, "feed": FEED, "limit": 10000}
+    out: dict[str, float] = {}
+    async with httpx.AsyncClient(base_url=BASE_URL, headers=credentials(), timeout=TIMEOUT) as client:
+        pending = [symbols[i:i + 100] for i in range(0, len(symbols), 100)]
+        while pending:
+            batch = pending.pop(0)
+            try:
+                bars = await _paged(client, MULTI_BARS_PATH, dict(params, symbols=",".join(batch)), "bars")
+            except PriceProviderError:
+                raise
+            except PriceError:
+                if len(batch) > 1:
+                    pending += [[s] for s in batch]
+                continue
+            for symbol, rows in bars.items():
+                rows = sorted((r for r in rows if str(r["t"])[:10] <= day.isoformat()), key=lambda r: str(r["t"]))
+                if rows:
+                    out[symbol] = float(rows[-1]["c"])
+    return out
 
 
 def _load_cache(path: Path, end: date, today: date) -> list[Bar] | None:

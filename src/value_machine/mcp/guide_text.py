@@ -110,7 +110,7 @@ warnings: "sector_unknown" (first) when the SIC code cannot be read, no figure c
         a family warning (financial_bank, financial_insurer, financial_reit, financial_bdc, financial_other) replaces "financial_sector_out_of_model" for SIC
         6000-6799 or a BDC; the block financial gives that family's figures ({value, reason}; null "family_not_validated" until validated; README); "fiscal_year_gap" (listed after it) when two consecutive fiscal years
         returned end more than 400 days apart; "mixed_revenue_definitions" (last) when the years
-        read, returned or earlier, include both a proven_total and a doubtful year; else []. history_gaps lists such pairs as
+        read, returned or earlier, include both a proven_total and a doubtful year; else []. Warning "stale_annual_figures" (vm_financials and vm_valuation): the latest fiscal year served ended more than 550 days before as_of (today without as_of): the figures are old, whatever the cause (no later annual report read: a filer that stopped filing US GAAP, a late filer); only the date is checked and no value changes. history_gaps lists such pairs as
         {after, before} year-end dates, [] if none: either at least one fiscal year is missing
         between them or the fiscal year end changed (a transition period). Scores and declines
         skip such a pair when the year ends are over about 18 months apart, else compare it;
@@ -146,7 +146,7 @@ quarterly: a block SEPARATE from the audited years (nothing here feeds the metri
         SIC 6000-6799), also a warning (a tax gain or sale triggers it too). If
         quarterly ends before latest_10q, the newer quarters could not be dated. quarterly is empty
         with reason not_computed if the block failed, foreign_annual_filer (20-F issuers file no
-        10-Q) or no_quarterly_data.
+        10-Q) or no_quarterly_data. net_income of the quarters and the ttm is read from the first two tags of financials.rows only (no fallback).
 """
 
 FINANCIALS_CAPITAL_AND_TRENDS = """\
@@ -358,6 +358,7 @@ warnings, in this order: "sector_unknown" when the SIC code cannot be read; "fin
         silent when either EPV equity is null, which is common: see the block's reason). history_note: same as vm_financials (null, or why fewer earlier years fed the CapEx median behind owner earnings).
         epv.missing_inputs: [] normally; with reason missing_balance_sheet it lists which of
         "excess_cash" and "debt" could not be read.
+        Warning "stale_annual_figures" (vm_financials and vm_valuation): the latest fiscal year served ended more than 550 days before as_of (today without as_of): the figures are old, whatever the cause (no later annual report read: a filer that stopped filing US GAAP, a late filer); only the date is checked and no value changes.
 """
 
 VALUATION_GRAHAM_AND_SCORES = """\

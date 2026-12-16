@@ -1174,7 +1174,7 @@ async def test_financials_gap_warning_comes_after_the_sector_warning(issuer, mon
     issuer(NEE_LIKE)
     _with_sic(monkeypatch, "6022")
     s = (await call("vm_financials", {"ticker": "X", "years": 5, "response_format": fmt})).structured_content
-    assert s["warnings"] == ["financial_other", "fiscal_year_gap"]
+    assert s["warnings"] == ["financial_other", "fiscal_year_gap", "stale_annual_figures"]       # exercices anciens : S48.3
     assert s["scores"]["reason"] == "financial_issuer"
 
 
@@ -1182,7 +1182,7 @@ async def test_financials_gap_warning_comes_after_the_sector_warning(issuer, mon
 async def test_financials_52_53_week_issuer_has_no_gap(issuer, fmt):
     issuer(WEEKS_52_53)
     s = (await call("vm_financials", {"ticker": "X", "years": 3, "response_format": fmt})).structured_content
-    assert s["history_gaps"] == [] and s["warnings"] == [] and len(s["rows"]) == 3
+    assert s["history_gaps"] == [] and s["warnings"] == ["stale_annual_figures"] and len(s["rows"]) == 3
 
 
 async def test_financials_docstring_describes_the_new_fields(googl_offline):

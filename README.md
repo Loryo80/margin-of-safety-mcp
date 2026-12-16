@@ -69,7 +69,7 @@ instead of only quoting it. The same call with `as_of: "2019-01-01"` stops at fi
 | `vm_valuation` | Market cap, earnings power value, owner earnings yield, reverse DCF and Graham ratios, as of a date. Details below. |
 | `vm_filings` | Recent SEC filings of one issuer (40 per page), with 8-K item codes and document URLs. |
 | `vm_insiders` | Form 4 insider transactions, as filed, with a summary of open-market buys and sells; `summary.coverage` says whether the whole window was read. |
-| `vm_holdings_13f` | 13F-HR holdings of one institutional manager, and changes versus the prior quarter. |
+| `vm_holdings_13f` | 13F-HR holdings of one institutional manager, and changes versus the prior quarter; a stock split between the two quarters is not counted as a trade (needs Alpaca). |
 | `vm_macro` | FRED macro dashboard (rates, inflation, employment): level, changes over 1w/1m/3m/1y, 5-year percentile. |
 | `vm_passages` | Text of one 10-K section (Business, Risk Factors, MD&A) or of the next DEF 14A proxy, in pages. |
 | `vm_check_quote` | Checks that a quote appears verbatim in a filing section (at least 40 characters and 6 words). |
@@ -198,7 +198,7 @@ response, a log, an error or a file.
 | --- | --- | --- |
 | `SEC_USER_AGENT` (your name and e-mail) | SEC | SEC tools refuse with a message saying what to set. |
 | `FRED_API_KEY` | FRED | The public fredgraph CSV is read instead, chosen by configuration (never as a fallback after an error); `units` is `null`. |
-| `ALPACA_API_KEY`, `ALPACA_SECRET_KEY` | Alpaca | Pass `market_cap` or `price` to `vm_valuation`; otherwise price-based figures are `null` with a reason. With `price`, the split check is skipped (`split_unchecked`). Fundamentals stay available. Without them, a 13F whose values look like thousands cannot be confirmed (`dollars_unconfirmed`). |
+| `ALPACA_API_KEY`, `ALPACA_SECRET_KEY` | Alpaca | Pass `market_cap` or `price` to `vm_valuation`; otherwise price-based figures are `null` with a reason. With `price`, the split check is skipped (`split_unchecked`). Fundamentals stay available. Without them, a 13F whose values look like thousands cannot be confirmed (`dollars_unconfirmed`), and a stock split between two 13F quarters is not corrected: a 3-for-2 is flagged `split_suspected`, a 2-for-1 is counted as a purchase. |
 
 Alpaca: use **paper-trading** API keys. They work for Alpaca's market-data API and cannot
 place real orders. The server only calls the market-data endpoint
@@ -386,6 +386,11 @@ The codes you are most likely to meet:
   `capex` that includes capitalized software (WM Technology, Helen of Troy) can become `null`. `capex` from
   `PaymentsToAcquirePropertyPlantAndEquipment` is not checked against its label.
 - A 13F is up to about 4.5 months old when filed; Form 4 and 13F rows are shown as filed.
+- Stock splits between two 13F quarters are read from Alpaca: `shares_before` is restated (the filed count is
+  `shares_before_reported`) and the row carries `split_factor`. Without Alpaca keys, a 2-for-1 split is counted as a
+  purchase. A split that comes with a CUSIP change is shown as an exit and a new position.
+- `stale_annual_figures` (`vm_financials`, `vm_valuation`): the latest fiscal year served ended more than 550 days ago.
+  Only the date is checked; no value changes.
 - Banks, insurers, real estate and BDCs are outside the valuation model: `epv`, `oe0`, what derives from it and `ttm_check`
   are `null` (`financial_sector_out_of_model`), and so are the margin of safety (`missing_epv`), the
   scores and `altman_z` (`financial_issuer`). Each gets a family warning instead of one blanket one: `financial_bank`,

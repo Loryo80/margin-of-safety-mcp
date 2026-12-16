@@ -1,0 +1,20 @@
+{
+  "_note": "Editions 0.1.34 du guide (REGISTER S48), appliquees apres celles de 0.1.33.",
+  "replace": [
+    {
+      "topic": "financials.warnings_and_history",
+      "old": "else [].",
+      "new": "else []. Warning \"stale_annual_figures\" (vm_financials and vm_valuation): the latest fiscal year served ended more than 550 days before as_of (today without as_of): the figures are old, whatever the cause (no later annual report read: a filer that stopped filing US GAAP, a late filer); only the date is checked and no value changes."
+    },
+    {
+      "topic": "financials.quarterly",
+      "old": "issuers file no 10-Q) or no_quarterly_data.",
+      "new": "issuers file no 10-Q) or no_quarterly_data. net_income of the quarters and the ttm is read from the first two tags of financials.rows only (no fallback)."
+    },
+    {
+      "topic": "valuation.warnings",
+      "old": "and \"debt\" could not be read.",
+      "new": "and \"debt\" could not be read. Warning \"stale_annual_figures\" (vm_financials and vm_valuation): the latest fiscal year served ended more than 550 days before as_of (today without as_of): the figures are old, whatever the cause (no later annual report read: a filer that stopped filing US GAAP, a late filer); only the date is checked and no value changes."
+    }
+  ]
+}

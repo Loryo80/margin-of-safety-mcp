@@ -317,6 +317,14 @@ class EdgarProvider:
                     return cached.text
             raise
 
+    async def fetch_bytes(self, path: str, *, host: str) -> bytes:
+        """Corps brut (archive) : meme rythme, memes essais et memes pannes que ``fetch`` ; jamais garde ici."""
+        self._bind_loop()
+        scope, url = _scope.get(), _HOSTS[host] + path.lstrip("/")
+        if scope is not None and url in scope.failed:
+            raise scope.failed[url]
+        return (await self._live(url)).content
+
     async def _shared(self, key: str, url: str) -> str:
         """Lecture unique de ``url`` pour tous ceux qui la demandent en meme temps.
 
@@ -364,6 +372,9 @@ class EdgarProvider:
                 del self._flights[key]
 
     async def _fetch_live(self, url: str) -> str:
+        return (await self._live(url)).text
+
+    async def _live(self, url: str) -> httpx.Response:
         scope = _scope.get()
         leading = False
 
@@ -400,7 +411,7 @@ class EdgarProvider:
                 done, scope.leader = scope.leader, None
                 done.set()
 
-    async def _attempts(self, url: str, may_retry) -> str:
+    async def _attempts(self, url: str, may_retry) -> httpx.Response:
         client = await self._get_client()
         last_exc: EdgarError | None = None
         queue, call = self._queue, current()          # ceux de cette boucle et de cet appel, du depart a la fin
@@ -469,7 +480,7 @@ class EdgarProvider:
                             f"SEC returned unexpected HTTP {resp.status_code} for {url}.",
                         )
                     else:
-                        return resp.text
+                        return resp
                 finally:
                     if call is not None:
                         call.completed += 1

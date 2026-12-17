@@ -3,6 +3,27 @@
 All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.36] - 2026-12-17
+
+### Added
+
+- `vm_screen`: for up to 10 tickers, the eight F1 elimination conditions one by one (true, false or unknown, with
+  value and threshold) and the price figures. No overall verdict. Guide topic `screen`.
+- `vm_company` says when an issuer is a successor SEC registrant without an annual report of its own yet
+  (`successor_filing`, reason `successor_registrant_no_annual_report_yet`), e.g. Brookfield (BN) since 2026-12-01.
+  The former registrant's filings are not read.
+
+### Changed
+
+- Faster first read of a company: the XBRL files of a filing are read from the single archive SEC publishes for it, instead of one
+  request per file (measured on 8 companies, cold cache: 347 requests instead of 748). If the archive is missing, incomplete or
+  damaged, the files are read one by one as before.
+
+### Known limits
+
+- `vm_screen` on companies never read before takes about 70 to 90 seconds for 10 tickers. After 150 seconds, the tickers not fully read
+  come back as `TIME_BUDGET`: call again with them.
+
 ## [0.1.35] - 2026-12-16
 
 ### Fixed

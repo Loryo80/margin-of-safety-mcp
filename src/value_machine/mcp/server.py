@@ -24,6 +24,7 @@ from value_machine.mcp.progress import ProgressServer
 from value_machine.mcp.prompts import register_prompts
 from value_machine.mcp.serialize import compact_json
 from value_machine.mcp.tools_numbers import register_numbers
+from value_machine.mcp.tools_screen import register_screen
 from value_machine.mcp.tools_sources import register_sources
 from value_machine.mcp.tools_text import register_text
 from value_machine.providers.fred import service as fred_service
@@ -115,6 +116,7 @@ def build_server() -> MCPServer:
     register_guide(server)
     # Familles d'outils (taches suivantes) : une ligne register_<famille>(server) chacune.
     register_numbers(server)
+    register_screen(server)
     register_sources(server)
     register_text(server)
     register_prompts(server)

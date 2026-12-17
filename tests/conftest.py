@@ -193,10 +193,20 @@ def _debt_files_offline(monkeypatch):
     monkeypatch.setattr(instance, "fetch_cover", untitled)
 
 
+@pytest.fixture
+def real_archive():
+    """Demande par un test qui lit l'archive XBRL d'un depot ; les autres voient un depot sans archive."""
+
+
 @pytest.fixture(autouse=True)
-def _raw_files_forgotten():
+def _raw_files_forgotten(request, monkeypatch):
     """Memoire courte des fichiers bruts (0.1.31) : vide a chaque test, un test ne lit jamais ceux d'un autre."""
     from value_machine.providers.sec_edgar import raw_files
+
+    if "real_archive" not in request.fixturenames:
+        async def no_archive(folder):
+            return None
+        monkeypatch.setattr(raw_files, "_download", no_archive, raising=False)
 
     raw_files.clear()
     yield

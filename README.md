@@ -67,6 +67,7 @@ instead of only quoting it. The same call with `as_of: "2019-01-01"` stops at fi
 | `vm_company` | Issuer identity from SEC: CIK, name, SIC code, exchanges, fiscal year end, latest 10-K. |
 | `vm_financials` | 10 fiscal years of SEC XBRL financials (up to 15), point in time, with Buffett metrics and red flags. Details below. |
 | `vm_valuation` | Market cap, earnings power value, owner earnings yield, reverse DCF and Graham ratios, as of a date. Details below. |
+| `vm_screen` | For 1 to 10 tickers, the eight F1 elimination conditions (true, false or unknown, with value and threshold) and the price figures; no overall verdict. |
 | `vm_filings` | Recent SEC filings of one issuer (40 per page), with 8-K item codes and document URLs. |
 | `vm_insiders` | Form 4 insider transactions, as filed, with a summary of open-market buys and sells; `summary.coverage` says whether the whole window was read. |
 | `vm_holdings_13f` | 13F-HR holdings of one institutional manager, and changes versus the prior quarter; a stock split between the two quarters is not counted as a trade (needs Alpaca). |
@@ -83,6 +84,7 @@ All tools are read-only and say so to the client. Their parameters:
 | `vm_company` | `ticker` | none |
 | `vm_financials` | `ticker` | `years` 3 to 15 (10), `as_of` (today), `response_format` (`concise`), `sections` (all blocks) |
 | `vm_valuation` | `ticker` | `as_of` (today), `market_cap` or `price` in USD (Alpaca price) |
+| `vm_screen` | `tickers` (1 to 10) | `as_of` (today) |
 | `vm_filings` | `ticker` | `forms` (all), `months` 1 to 60 (12), `response_format` (`concise`), `page` (1) |
 | `vm_insiders` | `ticker` | `months` 1 to 24 (12), `open_market_only` (false), `response_format` (`concise`), `page` (1), `max_filings` 1 to 120 (40) |
 | `vm_holdings_13f` | `cik` of the manager | `quarters` 1 to 8 (2), `min_value_usd` (0), `response_format` (`concise`) |

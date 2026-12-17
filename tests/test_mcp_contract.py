@@ -24,7 +24,7 @@ from value_machine.providers.sec_edgar import report_text, sections, service
 
 EXPECTED_TOOLS = {"vm_company", "vm_financials", "vm_valuation", "vm_filings", "vm_insiders",
                   "vm_holdings_13f", "vm_passages", "vm_check_quote", "vm_macro", "vm_selftest",
-                  "vm_version", "vm_guide"}
+                  "vm_version", "vm_guide", "vm_screen"}
 
 FAKE_SECRETS = {
     "SEC_USER_AGENT": "Leakcheck Research ua-SECRET-4711@example.invalid",
@@ -160,6 +160,7 @@ TOOL_CALLS: dict[str, dict] = {
     "vm_passages": {"ticker": "GOOGL", "section": "1"},
     "vm_check_quote": {"ticker": "GOOGL", "section": "1",
                        "quote": "Our business model relies on advertising revenue earned across many markets."},
+    "vm_screen": {"tickers": ["GOOGL"], "as_of": "2025-06-30"},
     "vm_selftest": {},
 }
 

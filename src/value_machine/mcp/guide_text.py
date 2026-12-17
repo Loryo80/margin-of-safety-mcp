@@ -17,7 +17,7 @@ Reading rules that hold everywhere:
 - Yearly figures, metrics, flags, scores, EPV and owner earnings come from annual filings (10-K, or 20-F in US GAAP). Quarterly figures are unaudited and feed no metric; when a newer 10-Q exists, the answer says so and shows what it changes.
 - A flag or score that cannot be computed is unknown, never clear.
 - Published cut-offs (Graham, Piotroski, Altman, Beneish) are shown for reading only: the server compares nothing and gives no verdict.
-- as_of (YYYY-MM-DD) makes vm_financials, vm_valuation, vm_passages and vm_check_quote point in time: nothing filed after that date is read. The other tools have no as_of and answer as of today.
+- as_of (YYYY-MM-DD) makes vm_financials, vm_valuation, vm_screen, vm_passages and vm_check_quote point in time: nothing filed after that date is read. The other tools have no as_of and answer as of today.
 Not served, so do not infer it: who holds a given company (vm_holdings_13f takes the CIK of ONE manager and lists its positions; there is no lookup by issuer); the text of 10-Q and 8-K filings (vm_filings lists them with their URLs and 8-K item codes); segment data; a debt maturity schedule; debt issued after the latest 10-Q.
 Field-by-field specification: topics financials.* for vm_financials and valuation.* for vm_valuation. Call vm_guide without a topic for the list.
 """
@@ -391,4 +391,30 @@ graham: Graham's balance-sheet and price ratios for the latest fiscal year (fisc
         non_positive_denominator, non_positive_market_cap, the market_cap reason,
         financial_issuer).
         No recommendation.
+"""
+
+SCREEN = """\
+vm_screen: for 1 to 10 tickers, the eight F1 elimination conditions and the price figures, one row per company,
+alphabetical. as_of works as in vm_valuation. The figures are those of vm_financials and vm_valuation (no second
+computation); their field-by-field meaning is in the financials.* and valuation.* topics.
+Each condition has id, name, result (true, false, null), value, threshold and reason (set when result
+or value is null).
+F1.1 not_financial: SIC outside 6000-6799; null sector_unknown.
+F1.2 market_cap: at least 300,000,000 USD; null with the market_cap_reason of vm_valuation.
+F1.3 positive_net_income_years: net income above 0 in at least 9 of the last 10 fiscal years, all 10 known; value is the
+count of positive years. False as soon as 2 known years are not positive; otherwise null fewer_than_10_known_years.
+F1.4 roic_total_median: median total ROIC at least 0.10 with at least 5 known years; null fewer_than_5_known_years.
+F1.5 owner_earnings: oe0 above 0.
+F1.6 debt_payback, F1.7 net_dilution, F1.8 ebit_discontinuity: the red flag of vm_financials is clear; value is the
+flag's figure; an unknown flag gives null with its detail. F1.8: one fiscal year without
+EBIT raises the flag, so the condition is false; it is null only when no fiscal year has a known EBIT. F1.6 can be false with a
+null value: debt above 0 and mean FCF at or below 0 give no number of years.
+Financial issuers (SIC 6000-6799 or a financial family): F1.4, F1.5, F1.6 and F1.8 are null
+financial_sector_out_of_model.
+price: figures only, no threshold. warnings: those of vm_valuation and vm_financials for that company.
+No overall verdict, count or ranking is given. The thresholds are one lab's choices; in two backtests numeric filters
+did not show that they rank future returns.
+Errors: a row may carry error {code, message, retryable} while the others are served. TIME_BUDGET: the call spent its
+time before that ticker was fully read; call again with the remaining tickers (what was read is cached).
+No recommendation.
 """

@@ -54,6 +54,7 @@ TOPICS: tuple[Topic, ...] = (
     Topic("valuation.warnings", "Warnings of vm_valuation, in order", VAL, _t.VALUATION_WARNINGS),
     Topic("valuation.graham_and_scores", "Graham ratios, latest_10q, capital return, Altman Z",
           VAL, _t.VALUATION_GRAHAM_AND_SCORES),
+    Topic("screen", "vm_screen: F1 conditions and price figures over a list", "vm_screen", _t.SCREEN),
 )
 
 # Sujets d'un outil, dans l'ordre du texte d'origine (S36.2).
@@ -124,7 +125,7 @@ def register_guide(server: MCPServer) -> None:
     @compact_json
     async def vm_guide(topic: TopicName = None) -> dict[str, Any]:
         """Field-by-field specification of this server: how each figure of vm_financials and vm_valuation is built, what each *_method, null reason and warning means, and what is not served. No network call.
-        topic: omit it for the list of topics; else one of start, financials.overview, financials.rows, financials.warnings_and_history, financials.quarterly, financials.capital_and_trends, financials.scores, valuation.overview, valuation.market_cap, valuation.epv_and_owner_earnings, valuation.warnings, valuation.graham_and_scores.
+        topic: omit it for the list of topics; else one of start, financials.overview, financials.rows, financials.warnings_and_history, financials.quarterly, financials.capital_and_trends, financials.scores, valuation.overview, valuation.market_cap, valuation.epv_and_owner_earnings, valuation.warnings, valuation.graham_and_scores, screen.
         Read start once, then the topic of the field you are about to interpret."""
         found = find(topic)
         return index_payload() if found is None else topic_payload(found)

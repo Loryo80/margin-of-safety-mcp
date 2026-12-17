@@ -17,7 +17,6 @@ from value_machine.providers.sec_edgar import (
     calculation,
     cash_flow_labels,
     instance,
-    provider,
     raw_files,
 )
 from value_machine.providers.sec_edgar.filing_lock import one_reader
@@ -69,11 +68,9 @@ async def fetch_presentation(cik: int, accession: str) -> Presentation | None:
     read, roles = _load(path)
     if read:
         return roles
-    p = provider.get_provider()
     folder = f"Archives/edgar/data/{cik}/{accession.replace('-', '')}"
     try:
-        listing = json.loads(await p.fetch(f"{folder}/index.json", host="www", fresh_ttl=provider.TTL_ARCHIVE_DOC))
-        names = [i["name"] for i in listing["directory"]["item"]]
+        names = await raw_files.names(folder)
     except (json.JSONDecodeError, KeyError, TypeError):
         return None                                   # index illisible : inconnu, rien en cache
     name = cash_flow_labels.locate(names, "_pre.xml")

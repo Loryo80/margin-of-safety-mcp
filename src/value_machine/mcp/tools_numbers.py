@@ -920,6 +920,116 @@ def _concise_report(report: pipeline.CompanyReport, gaps: Sequence[tuple[date, d
     }
 
 
+def _rf_rule() -> str:
+    pct = f"{_valuation.RF_FLOOR * 100:g}%"
+    return f"max(DGS10, {pct})"
+
+def _rf_floor_applied(dgs10: Any) -> bool | None:
+    """True if the floor binds (DGS10 strictly below it); a tie leaves it not applied."""
+    if not dgs10:
+        return None
+    return dgs10[0] / 100 < _valuation.RF_FLOOR
+
+async def valuation_payload(ticker: str, t: date | None, market_cap: float | None = None,
+                            price: float | None = None) -> tuple[pipeline.CompanyReport, dict[str, Any]]:
+    """``(rapport, reponse de vm_valuation avant fit)`` : un seul calcul, partage avec vm_screen."""
+    r = await pipeline.valuation_report(ticker, as_of=t, missing_prices_ok=True,
+                                        market_cap=market_cap, price=price)
+    sector, exchanges = await _profile_warnings(r.company.ticker)
+    block = await _family_block(r.company, t)
+    financial = FINANCIAL_WARNING in sector or r.company.family is not None
+    sector = _ffam.family_sector_warnings(sector, r.company.family)    # S31.2 : l'avertissement de la famille
+    price_implied = implied_price(r.market_cap, r.shares)
+    last_row = r.company.rows[-1]
+    ttm_check = (financial_ttm_check() if financial                                      # S45.6
+                 else ttm_check_payload(r.company.quarterly, last_row["ocf"], last_row["capex"]))
+    oe0_val = None if financial else r.oe0.value      # 0.1.31, S41.5 : aucune valeur deduite d'oe0
+    fcf_after = ttm_check.get("fcf_after_sbc_ttm")
+    price_lag, lag_warnings = price_lag_payload(r.t, r.price_day, r.market_cap_source)
+    debt_age, debt_warnings = debt_age_payload(r.company.rows, r.company.latest_10q,
+                                               r.company.latest_10q_reason)
+    debt_10q = None
+    cash = (None, None, "unreadable")
+    if r.company.latest_10q is not None and r.company.latest_10q.period_end is not None:
+        facts = None
+        try:
+            facts = await pipeline.company_facts(r.company.cik_padded)
+            q = r.company.latest_10q
+            reason_10k = (_f10.debt_reason(last_row) or "not_reported") if last_row["debt"] is None else None
+            res = await pipeline.debt_of_10q(_quarter_view(facts, q.accession), int(r.company.cik_padded),
+                                             reason_10k, q.accession, q.period_end, q.filed)       # S44.5.2
+            debt_10q = debt_10q_payload(facts, q, last_row["debt"], getattr(last_row.debt, "assumed_zero", ()), res)
+        except (_px.XbrlError, EdgarError):         # champ annexe : jamais une panne de toute la valorisation
+            debt_10q = {"period_end": r.company.latest_10q.period_end.isoformat(),
+                        "accession": r.company.latest_10q.accession, "value": None, "method": None,
+                        "reason": "unreadable", "assumed_zero": [], "change_vs_10k": None, "change_vs_10k_pct": None,
+                        "change_reason": None}
+        if facts is not None:                       # lecture a part : son echec ne touche pas debt_latest_10q
+            try:
+                cash = await cash_10q_route(int(r.company.cik_padded), facts, r.company.latest_10q, last_row)
+            except _px.XbrlError:
+                cash = (None, None, "unreadable")
+    warnings = [*sector, *r.warnings, *capex_warnings(r.company.flags), *ttm_warnings(ttm_check),
+                *listing_warnings(price_implied, exchanges, r.market_cap_source),
+                *mixed_revenue_warnings(r.company), *oe0_warnings(oe0_val, fcf_after),
+                *lag_warnings, *debt_warnings]
+    epv = financial_epv() if financial else to_jsonable(r.epv)
+    margin, margin_reason = mos(r.market_cap, epv.get("equity") if isinstance(epv, dict) else None)
+    epv_10q = epv_10q_payload(getattr(r.epv, "operations", None) if not financial else None, cash, debt_10q,
+                              r.market_cap, r.company.latest_10q, FINANCIAL_WARNING if financial else None,
+                              debt_10k=last_row["debt"],
+                              equity_10k=epv.get("equity") if isinstance(epv, dict) else None)
+    warnings += epv_10q_gap_warnings(epv_10q)
+    warnings += stale_warnings(r.company.rows[-1].fiscal_year_end if r.company.rows else None, t)
+    warnings += annual_only_warnings(r.company)
+    oe0, oe_yield, implied, oe0_vs_fcf = r.oe0, r.oe_yield, r.implied_growth, oe0_vs_fcf_payload(oe0_val, fcf_after)
+    if financial:                       # 0.1.31, S41.5 : oe0 et tout ce qui en decoule, hors modele comme l'EPV
+        oe0 = _valuation.Value(None, FINANCIAL_WARNING)
+        oe_yield = _valuation.Yield(None, None, FINANCIAL_WARNING)
+        implied = _valuation.ImpliedGrowth(None, FINANCIAL_WARNING)
+        oe0_vs_fcf = {"ratio": None, "reason": FINANCIAL_WARNING}
+    out = {
+        "ticker": r.company.ticker, "name": r.company.name, "cik": int(r.company.cik_padded),
+        "t": to_jsonable(r.t), "price_day": to_jsonable(r.price_day), "price_lag_days": price_lag,
+        "raw_close": to_jsonable(r.raw_close), "shares": to_jsonable(r.shares),
+        "shares_filed": to_jsonable(r.shares_filed), "shares_basis": r.shares_basis,
+        "cover_shares": to_jsonable(r.cover_shares),
+        "cover_shares_filed": to_jsonable(r.cover_shares_filed),
+        "cover_shares_basis": r.cover_shares_basis,
+        "split_factor": to_jsonable(r.split_factor), "listing_basis": r.listing_basis,
+        "implied_price": to_jsonable(price_implied),
+        "market_cap": to_jsonable(r.market_cap), "market_cap_reason": r.market_cap_reason,
+        "market_cap_hint": MARKET_CAP_HINTS.get(r.market_cap_reason or ""),
+        "market_cap_source": r.market_cap_source,
+        "rf": to_jsonable(r.rf), "rf_rule": _rf_rule(),
+        "rf_floor_applied": _rf_floor_applied(r.dgs10),
+        "dgs10": ({"value": to_jsonable(r.dgs10[0]), "date": to_jsonable(r.dgs10[1])}
+                  if r.dgs10 else None),
+        "epv": epv, "epv_detail": {**epv_detail_payload(r.company.rows, r.rf, FINANCIAL_WARNING if financial else None),
+                                   **margin_ttm_payload(r.company.quarterly, FINANCIAL_WARNING if financial else None)},
+        "oe0": to_jsonable(oe0),
+        "oe0_detail": oe0_detail_payload(_valuation.owner_earnings_detail(r.company.rows, r.company.history),
+                                         FINANCIAL_WARNING if financial else None),
+        "assumptions": valuation_assumptions(r.rf),
+        "inputs": ({**valuation_inputs(r.company.rows), **debt_age} if r.company.rows else None),
+        "debt_latest_10q": debt_10q, "epv_latest_10q_balance": epv_10q, "ttm_check": ttm_check, "oe0_vs_fcf_after_sbc": oe0_vs_fcf,
+        "history_note": r.company.history_note,
+        "latest_10q": to_jsonable(r.company.latest_10q),
+        "latest_10q_reason": r.company.latest_10q_reason,
+        "graham": graham_block(r.company.rows, r.market_cap, price_implied, r.company.flags),
+        "capital_return": capital_return_payload(r.company.rows, r.market_cap,
+                                                 r.market_cap_reason),
+        "altman_z": altman_z_payload(r.company.rows, r.market_cap, r.market_cap_reason,
+                                     financial),
+        "oe_yield": to_jsonable(oe_yield), "implied_growth": to_jsonable(implied),
+        "margin_of_safety": to_jsonable(margin), "margin_of_safety_reason": margin_reason,
+        "warnings": warnings, "disclaimer": DISCLAIMER,
+    }
+    if block is not None:
+        out["financial"] = price_ratios_payload(block, r.market_cap, price_implied, _ffam.FAMILY_VALIDATED)
+    return r.company, out
+
+
 # ------------------------------------------------------------------ outils
 
 def register_numbers(server: MCPServer) -> None:
@@ -932,7 +1042,8 @@ def register_numbers(server: MCPServer) -> None:
         """Identity of a US-listed issuer from SEC: CIK, name, SIC industry code, exchanges,
         fiscal year end (MMDD), its most recent 10-K (None with a reason if there is none,
         e.g. a foreign issuer filing 20-F) and last_annual_filing, the most recent annual report
-        of any form (10-K, 10-KT, 20-F or 40-F)."""
+        of any form (10-K, 10-KT, 20-F or 40-F). successor_filing (8-K12B or 8-K12G3, only when this CIK has no annual
+        report yet): the issuer replaced another SEC registrant; earlier reports are under the former CIK, not read here."""
         return fit(await service.company_profile(ticker))
 
     @server.tool(**read_only("10-year financials, metrics and scores"))
@@ -1027,16 +1138,6 @@ def register_numbers(server: MCPServer) -> None:
         return fit(select_blocks(detailed, chosen), concise=lambda: select_blocks(concise, chosen),
                    hint=HINT_FINANCIALS)
 
-    def _rf_rule() -> str:
-        pct = f"{_valuation.RF_FLOOR * 100:g}%"
-        return f"max(DGS10, {pct})"
-
-    def _rf_floor_applied(dgs10: Any) -> bool | None:
-        """True if the floor binds (DGS10 strictly below it); a tie leaves it not applied."""
-        if not dgs10:
-            return None
-        return dgs10[0] / 100 < _valuation.RF_FLOOR
-
     @server.tool(**read_only("Valuation figures"))
     @tool_errors
     @compact_json
@@ -1065,98 +1166,4 @@ def register_numbers(server: MCPServer) -> None:
             pipeline.check_user_value(market_cap, price)
         except ValueError as exc:
             raise _invalid(str(exc)) from None
-        r = await pipeline.valuation_report(ticker, as_of=t, missing_prices_ok=True,
-                                            market_cap=market_cap, price=price)
-        sector, exchanges = await _profile_warnings(r.company.ticker)
-        block = await _family_block(r.company, t)
-        financial = FINANCIAL_WARNING in sector or r.company.family is not None
-        sector = _ffam.family_sector_warnings(sector, r.company.family)    # S31.2 : l'avertissement de la famille
-        price_implied = implied_price(r.market_cap, r.shares)
-        last_row = r.company.rows[-1]
-        ttm_check = (financial_ttm_check() if financial                                      # S45.6
-                     else ttm_check_payload(r.company.quarterly, last_row["ocf"], last_row["capex"]))
-        oe0_val = None if financial else r.oe0.value      # 0.1.31, S41.5 : aucune valeur deduite d'oe0
-        fcf_after = ttm_check.get("fcf_after_sbc_ttm")
-        price_lag, lag_warnings = price_lag_payload(r.t, r.price_day, r.market_cap_source)
-        debt_age, debt_warnings = debt_age_payload(r.company.rows, r.company.latest_10q,
-                                                   r.company.latest_10q_reason)
-        debt_10q = None
-        cash = (None, None, "unreadable")
-        if r.company.latest_10q is not None and r.company.latest_10q.period_end is not None:
-            facts = None
-            try:
-                facts = await pipeline.company_facts(r.company.cik_padded)
-                q = r.company.latest_10q
-                reason_10k = (_f10.debt_reason(last_row) or "not_reported") if last_row["debt"] is None else None
-                res = await pipeline.debt_of_10q(_quarter_view(facts, q.accession), int(r.company.cik_padded),
-                                                 reason_10k, q.accession, q.period_end, q.filed)       # S44.5.2
-                debt_10q = debt_10q_payload(facts, q, last_row["debt"], getattr(last_row.debt, "assumed_zero", ()), res)
-            except (_px.XbrlError, EdgarError):         # champ annexe : jamais une panne de toute la valorisation
-                debt_10q = {"period_end": r.company.latest_10q.period_end.isoformat(),
-                            "accession": r.company.latest_10q.accession, "value": None, "method": None,
-                            "reason": "unreadable", "assumed_zero": [], "change_vs_10k": None, "change_vs_10k_pct": None,
-                            "change_reason": None}
-            if facts is not None:                       # lecture a part : son echec ne touche pas debt_latest_10q
-                try:
-                    cash = await cash_10q_route(int(r.company.cik_padded), facts, r.company.latest_10q, last_row)
-                except _px.XbrlError:
-                    cash = (None, None, "unreadable")
-        warnings = [*sector, *r.warnings, *capex_warnings(r.company.flags), *ttm_warnings(ttm_check),
-                    *listing_warnings(price_implied, exchanges, r.market_cap_source),
-                    *mixed_revenue_warnings(r.company), *oe0_warnings(oe0_val, fcf_after),
-                    *lag_warnings, *debt_warnings]
-        epv = financial_epv() if financial else to_jsonable(r.epv)
-        margin, margin_reason = mos(r.market_cap, epv.get("equity") if isinstance(epv, dict) else None)
-        epv_10q = epv_10q_payload(getattr(r.epv, "operations", None) if not financial else None, cash, debt_10q,
-                                  r.market_cap, r.company.latest_10q, FINANCIAL_WARNING if financial else None,
-                                  debt_10k=last_row["debt"],
-                                  equity_10k=epv.get("equity") if isinstance(epv, dict) else None)
-        warnings += epv_10q_gap_warnings(epv_10q)
-        warnings += stale_warnings(r.company.rows[-1].fiscal_year_end if r.company.rows else None, t)
-        warnings += annual_only_warnings(r.company)
-        oe0, oe_yield, implied, oe0_vs_fcf = r.oe0, r.oe_yield, r.implied_growth, oe0_vs_fcf_payload(oe0_val, fcf_after)
-        if financial:                       # 0.1.31, S41.5 : oe0 et tout ce qui en decoule, hors modele comme l'EPV
-            oe0 = _valuation.Value(None, FINANCIAL_WARNING)
-            oe_yield = _valuation.Yield(None, None, FINANCIAL_WARNING)
-            implied = _valuation.ImpliedGrowth(None, FINANCIAL_WARNING)
-            oe0_vs_fcf = {"ratio": None, "reason": FINANCIAL_WARNING}
-        out = {
-            "ticker": r.company.ticker, "name": r.company.name, "cik": int(r.company.cik_padded),
-            "t": to_jsonable(r.t), "price_day": to_jsonable(r.price_day), "price_lag_days": price_lag,
-            "raw_close": to_jsonable(r.raw_close), "shares": to_jsonable(r.shares),
-            "shares_filed": to_jsonable(r.shares_filed), "shares_basis": r.shares_basis,
-            "cover_shares": to_jsonable(r.cover_shares),
-            "cover_shares_filed": to_jsonable(r.cover_shares_filed),
-            "cover_shares_basis": r.cover_shares_basis,
-            "split_factor": to_jsonable(r.split_factor), "listing_basis": r.listing_basis,
-            "implied_price": to_jsonable(price_implied),
-            "market_cap": to_jsonable(r.market_cap), "market_cap_reason": r.market_cap_reason,
-            "market_cap_hint": MARKET_CAP_HINTS.get(r.market_cap_reason or ""),
-            "market_cap_source": r.market_cap_source,
-            "rf": to_jsonable(r.rf), "rf_rule": _rf_rule(),
-            "rf_floor_applied": _rf_floor_applied(r.dgs10),
-            "dgs10": ({"value": to_jsonable(r.dgs10[0]), "date": to_jsonable(r.dgs10[1])}
-                      if r.dgs10 else None),
-            "epv": epv, "epv_detail": {**epv_detail_payload(r.company.rows, r.rf, FINANCIAL_WARNING if financial else None),
-                                       **margin_ttm_payload(r.company.quarterly, FINANCIAL_WARNING if financial else None)},
-            "oe0": to_jsonable(oe0),
-            "oe0_detail": oe0_detail_payload(_valuation.owner_earnings_detail(r.company.rows, r.company.history),
-                                             FINANCIAL_WARNING if financial else None),
-            "assumptions": valuation_assumptions(r.rf),
-            "inputs": ({**valuation_inputs(r.company.rows), **debt_age} if r.company.rows else None),
-            "debt_latest_10q": debt_10q, "epv_latest_10q_balance": epv_10q, "ttm_check": ttm_check, "oe0_vs_fcf_after_sbc": oe0_vs_fcf,
-            "history_note": r.company.history_note,
-            "latest_10q": to_jsonable(r.company.latest_10q),
-            "latest_10q_reason": r.company.latest_10q_reason,
-            "graham": graham_block(r.company.rows, r.market_cap, price_implied, r.company.flags),
-            "capital_return": capital_return_payload(r.company.rows, r.market_cap,
-                                                     r.market_cap_reason),
-            "altman_z": altman_z_payload(r.company.rows, r.market_cap, r.market_cap_reason,
-                                         financial),
-            "oe_yield": to_jsonable(oe_yield), "implied_growth": to_jsonable(implied),
-            "margin_of_safety": to_jsonable(margin), "margin_of_safety_reason": margin_reason,
-            "warnings": warnings, "disclaimer": DISCLAIMER,
-        }
-        if block is not None:
-            out["financial"] = price_ratios_payload(block, r.market_cap, price_implied, _ffam.FAMILY_VALIDATED)
-        return fit(out)
+        return fit((await valuation_payload(ticker, t, market_cap, price))[1])

@@ -16,7 +16,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from value_machine import disk_cache
-from value_machine.providers.sec_edgar import instance, provider, raw_files
+from value_machine.providers.sec_edgar import instance, raw_files
 from value_machine.providers.sec_edgar.filing_lock import one_reader
 
 # A INCREMENTER a toute modification de parse_calculation ou du format du cache.
@@ -136,20 +136,16 @@ async def fetch_calculation(cik: int, accession: str) -> list[Role] | None:
     read, roles = _load(path)
     if read:
         return roles
-    p = provider.get_provider()
     folder = f"Archives/edgar/data/{cik}/{accession.replace('-', '')}"
     try:
-        listing = json.loads(await p.fetch(f"{folder}/index.json", host="www",
-                                           fresh_ttl=provider.TTL_ARCHIVE_DOC))
-        names = [i["name"] for i in listing["directory"]["item"]]
+        names = await raw_files.names(folder)
     except (json.JSONDecodeError, KeyError, TypeError):
         return None                                   # index illisible : inconnu, rien en cache
     name = locate_calculation(names)
     roles = None
     if name is not None:
         # un schema porte aussi presentation et libelles : lu une fois pour tous ; un _cal.xml ne sert qu'ici
-        raw = (await raw_files.fetch(folder, name) if name.lower().endswith(".xsd")
-               else await p.fetch(f"{folder}/{name}", host="www", fresh_ttl=0, store=False))
+        raw = await raw_files.fetch(folder, name, keep=name.lower().endswith(".xsd"))
         try:
             roles = _read(raw.encode("utf-8")) or None
         except _Unreadable:

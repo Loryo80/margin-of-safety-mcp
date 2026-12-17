@@ -183,6 +183,8 @@ async def _submissions(cik_padded: str) -> dict[str, Any]:
 
 # Rapports annuels nommes par ``last_annual_filing`` (les amendements sont exclus, comme pour le 10-K).
 ANNUAL_REPORT_FORMS = frozenset({"10-K", "10-KT", "20-F", "40-F"})
+# Depot d'un declarant qui succede a un autre (nouveau CIK) ; l'historique reste sous l'ancien (S50.1).
+SUCCESSION_FORMS = frozenset({"8-K12B", "8-K12G3"})
 
 
 async def company_profile(ticker: str) -> dict[str, Any]:
@@ -200,7 +202,9 @@ async def company_profile(ticker: str) -> dict[str, Any]:
     last = tenks[0] if tenks else None
     annual = max(_select(submissions["filings"], forms=ANNUAL_REPORT_FORMS),
                  key=lambda f: f.get("filing_date") or "", default=None)
-    return {
+    successor = None if annual else max(_select(submissions["filings"], forms=SUCCESSION_FORMS),
+                                        key=lambda f: f.get("filing_date") or "", default=None)
+    profile = {
         "ticker": identity["ticker"],
         "cik": identity["cik"],
         "name": submissions.get("name") or identity["name"],
@@ -216,6 +220,11 @@ async def company_profile(ticker: str) -> dict[str, Any]:
                                if annual else None),
         "last_annual_filing_reason": None if annual else "no_annual_report_in_recent_filings",
     }
+    if successor:
+        profile["last_annual_filing_reason"] = "successor_registrant_no_annual_report_yet"
+        profile["successor_filing"] = {"form": successor["form"], "accession": successor["accession"],
+                                       "filed": successor.get("filing_date")}
+    return profile
 
 
 # ---------------------------------------------------------------------------------

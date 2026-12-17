@@ -28,7 +28,7 @@ from pathlib import Path
 from xml.etree import ElementTree
 
 from value_machine import disk_cache
-from value_machine.providers.sec_edgar import off_loop, provider
+from value_machine.providers.sec_edgar import off_loop, raw_files
 from value_machine.providers.sec_edgar.errors import EdgarError, ErrorCode
 from value_machine.providers.sec_edgar.filing_lock import one_reader
 
@@ -250,6 +250,7 @@ def parse_cover(xml: bytes) -> tuple[CoverSecurity, ...] | None:
 
 # ------------------------------------------------------------------ localisation + cache
 
+LAST_CLASSIC_YEAR = "19"        # annee (dans l'accession) jusqu'ou un depot est le plus souvent en XBRL classique ; ne change que le nombre de requetes
 _CLASSIC_INSTANCE = re.compile(r"^[a-z0-9][a-z0-9-]*-\d{8}\.xml$", re.IGNORECASE)
 
 
@@ -424,18 +425,17 @@ async def fetch_instance(cik: int, accession: str) -> list[InstanceFact] | None:
             return facts
         except EdgarError:
             pass                                      # XML en cache illisible : re-telecharger
-    p = provider.get_provider()
     folder = f"Archives/edgar/data/{cik}/{accession.replace('-', '')}"
-    try:
-        listing = json.loads(await p.fetch(f"{folder}/index.json", host="www",
-                                           fresh_ttl=provider.TTL_ARCHIVE_DOC))
-        names = [i["name"] for i in listing["directory"]["item"]]
-    except (json.JSONDecodeError, KeyError, TypeError) as exc:
-        raise EdgarError(ErrorCode.PARSE_FAILED, f"index du depot {accession} illisible : {exc!r}") from exc
-    name = locate_instance(names)
+    # XBRL classique : l'instance est dans l'archive. Inline XBRL : elle n'y est pas, son nom est dans l'index.
+    name = locate_instance(await raw_files.archived_names(folder, ask=accession[11:13] <= LAST_CLASSIC_YEAR))
+    if name is None:
+        try:
+            name = locate_instance(await raw_files.listing(folder))
+        except (json.JSONDecodeError, KeyError, TypeError) as exc:
+            raise EdgarError(ErrorCode.PARSE_FAILED, f"index du depot {accession} illisible : {exc!r}") from exc
     if name is None:
         return None
-    raw = (await p.fetch(f"{folder}/{name}", host="www", fresh_ttl=0, store=False)).encode("utf-8")
+    raw = (await raw_files.fetch(folder, name, keep=False)).encode("utf-8")
     facts = await off_loop.run(partial(_read_xml, cik, accession, raw, keep_xml=True))
     _remember(fpath, facts)
     return facts

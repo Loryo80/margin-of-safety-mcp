@@ -22,7 +22,7 @@ TOPIC_NAMES = ["start",
                "financials.overview", "financials.rows", "financials.warnings_and_history",
                "financials.quarterly", "financials.capital_and_trends", "financials.scores",
                "valuation.overview", "valuation.market_cap", "valuation.epv_and_owner_earnings",
-               "valuation.warnings", "valuation.graham_and_scores"]
+               "valuation.warnings", "valuation.graham_and_scores", "screen"]
 
 
 @pytest.mark.parametrize("tool", ["vm_financials", "vm_valuation"])
@@ -51,7 +51,7 @@ def test_topics_are_named_ordered_and_bounded():
     assert [t.name for t in guide.TOPICS] == TOPIC_NAMES
     assert all(0 < len(t.text) <= 9_000 for t in guide.TOPICS)                 # S36.3
     assert all(t.title and len(t.title) <= 80 for t in guide.TOPICS)
-    assert guide.CHAINS == {"vm_financials": tuple(TOPIC_NAMES[1:7]), "vm_valuation": tuple(TOPIC_NAMES[7:])}
+    assert guide.CHAINS == {"vm_financials": tuple(TOPIC_NAMES[1:7]), "vm_valuation": tuple(TOPIC_NAMES[7:12])}
 
 
 # ------------------------------------------------------------------ l'outil vm_guide

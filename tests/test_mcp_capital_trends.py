@@ -236,6 +236,7 @@ async def test_existing_blocks_and_row_keys_unchanged(ticker, issuer_offline, go
                              "securities_method", "securities_note", "shares_method", "diluted_shares_latest_basis_reason", "capex_method", "capex_note", "capex_reason", "debt_reason", "debt_note", "debt_leases_inside",
                              "ebit_reason", "nopat_reason", "net_income_reason", "ocf_reason", "sbc_reason", "equity_reason"})                    # 0.1.15 et 0.1.19, ajout seul
     for r in d["rows"]:
+        assert "no_balance_sheet_in_filing" not in r       # 0.1.38 D1: internal flag, served via debt_reason only
         # 0.1.8 : la ligne detaillee rend aussi gross_profit_method et les raisons des entrees
         # des scores, ajout seul
         assert set(r) == OLD_DETAILED_ROW_KEYS | {"dividends_paid_reason", "buybacks_reason",

@@ -17,7 +17,7 @@ Reading rules that hold everywhere:
 - Yearly figures, metrics, flags, scores, EPV and owner earnings come from annual filings (10-K, or 20-F in US GAAP). Quarterly figures are unaudited and feed no metric; when a newer 10-Q exists, the answer says so and shows what it changes.
 - A flag or score that cannot be computed is unknown, never clear.
 - Published cut-offs (Graham, Piotroski, Altman, Beneish) are shown for reading only: the server compares nothing and gives no verdict.
-- as_of (YYYY-MM-DD) makes vm_financials, vm_valuation, vm_screen, vm_passages and vm_check_quote point in time: nothing filed after that date is read. The other tools have no as_of and answer as of today.
+- as_of (YYYY-MM-DD) makes vm_financials, vm_valuation, vm_screen, vm_company_sheet, vm_prefilter, vm_passages and vm_check_quote point in time: nothing filed after that date is read. The other tools have no as_of and answer as of today.
 Not served, so do not infer it: who holds a given company (vm_holdings_13f takes the CIK of ONE manager and lists its positions; there is no lookup by issuer); the text of 10-Q and 8-K filings (vm_filings lists them with their URLs and 8-K item codes); segment data; a debt maturity schedule; debt issued after the latest 10-Q.
 Field-by-field specification: topics financials.* for vm_financials and valuation.* for vm_valuation. Call vm_guide without a topic for the list.
 """
@@ -36,7 +36,7 @@ SEC XBRL financials with Buffett metrics and red flags: 10 fiscal years by defau
         cause of each gap, mixed_methods included, is in the full scores). For the criteria, ratios and
         indices described below, ask sections=["scores"] or detailed (scores.detail is "full",
         unless the answer is truncated).
-        Missing data is null with a reason, never 0.
+        Missing data is null with a reason, never 0. Revenue and debt, 0.1.38: revenue_method "statement_total" is the total printed on the filing's income statement, read from its calculation and instance; it replaces a revenue-from-contracts figure the proof in financials.rows did not prove (within 0.5 % of the figure kept, only the method changes), revenue_doubtful is then false and a gross profit computed from revenue and cost is rebuilt. sources.revenue.tag is the local name of a us-gaap element, and the qualified name prefix:Name of an extension element. It counts as proven_total for mixed_revenue_definitions and for the quarterly tag; the quarterly figures are not corrected this way. debt_reason and excess_cash_reason "balance_sheet_not_in_filing": the filing read has no balance sheet at that date, so an absence proves nothing: debt or securities stay unknown, never 0. Amounts are also checked against the printed statements of the annual filing: a revenue-from-contracts figure that is a proven part of the printed total revenue is replaced by that total (statement_total); a total that only adds a legal settlement to the figure kept is not used; a cash figure tagged Cash that the balance sheet does not print is replaced by the restricted-cash total less its restricted parts, else null; current securities already inside the cash line are not added again (excess_cash null, "unclassified_securities"). An issuer outside SIC 6000-6799 whose last 10-K reports both deposits and net interest income has the family bank.
 """
 
 FINANCIALS_ROWS = """\
@@ -54,23 +54,7 @@ debt_method, the debt definition
         (maybe double), finance_lease_location_unclear or current_debt_line_unproven (a short-term debt line shown on the balance sheet but not proven by its calculation: not added, value kept). Current credit lines, loans, notes and other short-term borrowings that the balance sheet's calculation places under current liabilities are added to the debt (see debt_components); LineOfCredit, a note figure, never is. When the balance sheet places the noncurrent debt under the line that includes finance leases, that line is used (incl_finance_leases). The two balance-sheet proofs above (added current lines, switch to the line that includes finance leases) and the printed debt below apply only when the filing has exactly one balance-sheet role; the other debt checks (a current part counted twice or missing, a finance lease already inside, capital leases before ASC 842) still apply with several. Whatever the method, when the balance sheet shows more debt than was counted (by more than 0.5 %), or proves a different debt, the debt is the sum of its printed debt lines plus the finance leases outside them (debt_method balance_sheet_lines), only if every line is proven; otherwise it is null with debt_reason debt_line_not_mapped. Other null reasons: current_debt_duplicate_unclear (a current part maybe counted twice), current_debt_line_unproven, finance_lease_location_unclear (a finance lease maybe already inside), sec_unavailable_debt_rules_not_applied (the SEC did not answer while the filing was read: the debt checks were not applied; not kept in any cache, ask again later). A current part of long-term debt held outside the debt lines stays in the debt; other short-term borrowings held there do not. Capital leases of annual filings before ASC 842 are added once when the filing shows they are outside the debt. Two more notes: finance_leases_inside_amount_unknown (the debt includes finance leases of an unpublished amount) and capital_lease_location_unknown (a capital lease of 0.5 to 5 % of the debt, place unknown: not added, value kept). debt_leases_inside: finance leases already
         in the debt lines. "borrowings_only_by_dimension": borrowings tagged
         only by a dimension (segment, entity), so debt is null, never 0.
-        Each year also carries revenue_method: "chain" (the usual revenue tags), "proven_total" (an
-        income-statement total replaces the usual figure: the filing's operating income, costs and
-        revenue add up for it within 0.5 %, or the gap is the gain or loss on asset
-        disposals; also given to a year the usual tags lack, filled from the regulated-revenue total
-        on the same proof) or "goods_net_proven" (a year the usual tags lack, taken from the
-        goods-net-sales tag after gross profit plus cost of sales matched it). Detailed rows give
-        sources.revenue.tag and sources.cash.tag. Revenue's definition can change
-        between years: read revenue_method. revenue_doubtful is
-        true when the revenue kept comes from a revenue-from-contracts tag the check above does not
-        prove, while the same filing publishes another total (more than 0.5 % apart, or
-        conflicting). A figure whose own years include both a proven_total and a doubtful year is
-        not computed (mixed_revenue_definitions): the revenue and operating_margin trends and
-        revenue_cagr are null, capex_surge and rd_intensive unknown; gross_margin_up,
-        asset_turnover_up, dsri, gmi, sgi and sgai are null with mixed_methods;
-        owner_earnings_maint_est is null without a reason field (an input is missing, or the years
-        of its CapEx/revenue median are mixed). Limit: a sole published
-        contract revenue is not flagged, even if partial; doubtful years beside older totals with no proven_total year are still compared. excess_cash_reason explains an unknown
+        Each year also carries revenue_method: "chain" (the usual revenue tags), "proven_total" (an income-statement total replaces the usual figure: the filing's operating income, costs and revenue add up for it within 0.5 %, or the gap is the gain or loss on asset disposals; also given to a year the usual tags lack, filled from the regulated-revenue total on the same proof), "goods_net_proven" (a year the usual tags lack, taken from the goods-net-sales tag after gross profit plus cost of sales matched it) or "statement_total" (see financials.overview). Detailed rows give sources.revenue.tag and sources.cash.tag. Revenue's definition can change between years: read revenue_method. revenue_doubtful is true when the revenue kept comes from a revenue-from-contracts tag the check above does not prove, while the same filing publishes another total (more than 0.5 % apart, or conflicting). A figure whose own years include both a proven_total and a doubtful year is not computed (mixed_revenue_definitions): the revenue and operating_margin trends and revenue_cagr are null, capex_surge and rd_intensive unknown; gross_margin_up, asset_turnover_up, dsri, gmi, sgi and sgai are null with mixed_methods; owner_earnings_maint_est is null without a reason field (an input is missing, or the years of its CapEx/revenue median are mixed). Limit: a sole published contract revenue is not flagged, even if partial; doubtful years beside older totals with no proven_total year are still compared. excess_cash_reason explains an unknown
         excess_cash: "unclassified_securities" (cash is known, but a securities item of the
         filing is not classified and the balance sheet structure does not settle it) or
         "not_reported" (the filing does not report it, or its XBRL instance could not be read).
@@ -131,8 +115,7 @@ quarterly: a block SEPARATE from the audited years (nothing here feeds the metri
         are unaudited. Each value states its method and source filings: reported_3m (published
         three-month figure), ytd_difference (two year-to-date figures with the same XBRL tag) or
         fy_minus_9m (Q4). When the first-filed terms carry different tags, both come from one tag
-        and one may be a later, possibly restated, filing: compare the sources. If the latest year's
-        revenue is proven_total, quarterly revenue and its ttm come from that tag only (null
+        and one may be a later, possibly restated, filing: compare the sources. If the latest year's revenue is proven_total or statement_total (an extension total has no companyfacts tag: the usual chain stays), quarterly revenue and its ttm come from that tag only (null
         not_reported if its 10-Qs lack it). ttm: sum_of_4_quarters (null incomplete_quarters if one
         is missing; mixed-tag sbc: sum_of_4_quarters_mixed_tags); for diluted_shares, latest_quarter, or fiscal_year_weighted_average when the
         latest quarter is a Q4; ttm values carry no sources. Null reasons: not_reported; mixed_tags
@@ -416,5 +399,67 @@ No overall verdict, count or ranking is given. The thresholds are one lab's choi
 did not show that they rank future returns.
 Errors: a row may carry error {code, message, retryable} while the others are served. TIME_BUDGET: the call spent its
 time before that ticker was fully read; call again with the remaining tickers (what was read is cached).
+No recommendation.
+"""
+
+COMPANY_SHEET = """\
+vm_company_sheet: for 1 to 25 tickers, the annual answer of vm_financials kept per company, one row per company,
+alphabetical. as_of works as in vm_financials; years: 3 to 10, default 5. No second computation: a sheet is the
+detailed answer of vm_financials; the field-by-field meaning is in the financials.* topics.
+Key of a sheet: CIK, accession number of the latest annual filing (10-K, 10-K/A, 20-F, 20-F/A, 40-F, 40-F/A) filed on or
+before as_of in the SEC quarterly form index, years and server version. Two dates that see the same annual filing get
+the same sheet; a new annual filing or a new server version gives a new key, and the older sheet stays for older dates.
+Kept blocks: rows, buffett, flags, capital_allocation, trends, scores, with identity, history gaps and yearly warnings.
+Never kept: quarterly, latest_10q and financial (call vm_financials for them, vm_valuation for valuation figures).
+stale_annual_figures and years_note depend on the date only and are computed again at each answer.
+Row: ticker, cik, state, annual_filing {form, filed, accession} (the filing that keys the sheet), fiscal_years (the
+concise yearly rows of vm_financials), warnings, error.
+state: reused (sheet kept by an earlier call, no SEC request for its figures), read (read now), error, time_budget.
+counts gives the number of rows per state. file is the path of a JSON file with the complete sheets (detailed form).
+When the answer would exceed its size bound, fiscal_years is null in every row (truncated: true); file holds them.
+Warnings of a row:
+- sheet_not_stored_filing_mismatch: the latest annual filing read by vm_financials is not the one of the key (the
+  quarterly form index lists a new filing from the next day on); the sheet is served but not kept.
+- no_annual_filing_in_index: no annual filing since 2009 in the form index; the sheet is read and not kept.
+A kept sheet (or kept error) is served only when the form index of the as_of quarter is settled (quarter closed for 3
+days, or index file copied at or after the end of the as_of day in US Eastern time plus 6 hours, i.e. 11:00 UTC the next
+day); otherwise a filing made that day may be missing from the index, so the ticker is read in full (state read)
+instead of reused.
+Errors: NO_ANNUAL_FINANCIALS, OUT_OF_SCOPE and UNSUPPORTED_FILER are kept for that annual filing and server version and
+returned without a new reading until a new annual filing; UPSTREAM_ERROR (network or 5xx, retryable) is never kept: the
+next call reads again; other errors are not kept. time_budget (error TIME_BUDGET, retryable): the call spent its time before that ticker was fully read;
+call again with the remaining tickers (what was read is kept).
+First use: the form index is loaded quarter by quarter from the SEC (once per closed quarter), which can take minutes.
+No recommendation.
+"""
+
+PREFILTER = """\
+vm_prefilter: for 1 to 500 tickers, a volume pre-filter on annual revenue read in the SEC Financial Statement Data Sets
+(FSDS), one row per ticker, alphabetical. It is a volume screen, not a quality verdict: unknown is never a reject (read
+those companies in full), and the figures kept for analysis are those of vm_financials. min_revenue_usd and
+min_growth_pct are required: the server holds no threshold. as_of: nothing filed after it is read.
+Reading: annual filings 10-K, 10-K/A, 20-F, 40-F; a value counts when it covers four quarters, in USD, without segment
+or co-registrant, at the fiscal year end of its filing; the first tag present among Revenues,
+RevenueFromContractWithCustomerExcludingAssessedTax, SalesRevenueNet,
+RevenueFromContractWithCustomerIncludingAssessedTax.
+latest: among those filings filed on or before as_of, the greatest fiscal year end, then the last filing filed for it
+(same day: greatest accession). If that filing has no qualifying tag: unknown, no_revenue_tag (no fallback to an earlier
+filing of the same year).
+prior: the fiscal year ending exactly 12 months earlier (FSDS fiscal year ends are month ends), read by the same rule;
+none (for example after a change of fiscal year end): unknown, no_prior_year.
+prior_revenue zero or negative: unknown, prior_not_positive (no growth computed).
+growth_pct = (revenue / prior_revenue - 1) * 100. state: pass when revenue >= min_revenue_usd and growth_pct >=
+min_growth_pct; fail otherwise; unknown when a figure is missing or prior_revenue is not positive.
+A fail becomes unknown, fsds_quarter_not_published, when some quarters are not published and the next fiscal year
+(fiscal_year_end + 12 months) ends on or before the end of the last of them: its next annual report may be there. A
+pass stays pass.
+Row: ticker, cik, state, revenue, prior_revenue, growth_pct, fiscal_year_end, accession (the filing of revenue),
+reason (unknown only): no_annual_filing_in_fsds, no_revenue_tag, no_prior_year, prior_not_positive, ticker_unknown
+(not in the SEC ticker map), fsds_quarter_not_published. counts gives the number of rows per state.
+fsds_quarters: read (quarters as_of minus 3 years to as_of, kept as revenue rows only) and not_published (the current
+quarter, or a quarter the SEC has not published yet; warning fsds_quarters_not_published: filings made in it are not
+seen, so a company may show an older fiscal year or unknown).
+First use: each missing quarter (about 100 MB) is downloaded once; past 150 s the call answers error TIME_BUDGET
+(retryable, quarters_left): call again with the same arguments.
 No recommendation.
 """

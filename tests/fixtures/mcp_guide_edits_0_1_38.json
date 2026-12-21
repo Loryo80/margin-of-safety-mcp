@@ -1,0 +1,20 @@
+{
+  "_note": "0.1.38 guide edits (REGISTER S53.1), applied after those of 0.1.34.",
+  "replace": [
+    {
+      "topic": "financials.rows",
+      "old": "proof) or \"goods_net_proven\" (a year the usual tags lack, taken from the goods-net-sales tag after gross profit plus cost of sales matched it).",
+      "new": "proof), \"goods_net_proven\" (a year the usual tags lack, taken from the goods-net-sales tag after gross profit plus cost of sales matched it) or \"statement_total\" (see financials.overview)."
+    },
+    {
+      "topic": "financials.overview",
+      "old": "Missing data is null with a reason, never 0.",
+      "new": "Missing data is null with a reason, never 0. Revenue and debt, 0.1.38: revenue_method \"statement_total\" is the total printed on the filing's income statement, read from its calculation and instance; it replaces a revenue-from-contracts figure the proof in financials.rows did not prove (within 0.5 % of the figure kept, only the method changes), revenue_doubtful is then false and a gross profit computed from revenue and cost is rebuilt. sources.revenue.tag is the local name of a us-gaap element, and the qualified name prefix:Name of an extension element. It counts as proven_total for mixed_revenue_definitions and for the quarterly tag; the quarterly figures are not corrected this way. debt_reason and excess_cash_reason \"balance_sheet_not_in_filing\": the filing read has no balance sheet at that date, so an absence proves nothing: debt or securities stay unknown, never 0. Amounts are also checked against the printed statements of the annual filing: a revenue-from-contracts figure that is a proven part of the printed total revenue is replaced by that total (statement_total); a total that only adds a legal settlement to the figure kept is not used; a cash figure tagged Cash that the balance sheet does not print is replaced by the restricted-cash total less its restricted parts, else null; current securities already inside the cash line are not added again (excess_cash null, \"unclassified_securities\"). An issuer outside SIC 6000-6799 whose last 10-K reports both deposits and net interest income has the family bank."
+    },
+    {
+      "topic": "financials.quarterly",
+      "old": "If the latest year's revenue is proven_total,",
+      "new": "If the latest year's revenue is proven_total or statement_total (an extension total has no companyfacts tag: the usual chain stays),"
+    }
+  ]
+}

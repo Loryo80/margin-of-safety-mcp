@@ -10,6 +10,7 @@ from pathlib import Path
 
 import pytest
 from mcp_helpers import call
+from test_cash_and_notes import _with_assets
 from test_financials_10y import _cf
 
 from value_machine import pipeline
@@ -98,7 +99,7 @@ def _fin(*, proven_tags=True):
 
 def _run(monkeypatch, cf, row, facts):
     async def fetch(cik, accession):
-        return facts
+        return _with_assets(facts)
 
     monkeypatch.setattr(instance, "fetch_instance", fetch)
     asyncio.run(pipeline.zero_when_absent_in_instance(cf, 1, row))
@@ -189,7 +190,7 @@ def gm_like(googl_offline, monkeypatch):
         return cf
 
     async def fetch(cik, accession):
-        return [_inst("LongTermDebt", 9e9, end=e) for e in _ENDS]
+        return _with_assets([_inst("LongTermDebt", 9e9, end=e) for e in _ENDS])
 
     monkeypatch.setattr(pipeline, "company_facts", facts)
     monkeypatch.setattr(instance, "fetch_instance", fetch)
@@ -235,7 +236,7 @@ def test_a_lease_only_debt_is_50_without_the_rules_and_unknown_with_them(googl_o
         return cf
 
     async def fetch(cik, accession):
-        return facts
+        return _with_assets(facts)
 
     monkeypatch.setattr(pipeline, "company_facts", company_facts)
     monkeypatch.setattr(instance, "fetch_instance", fetch)
@@ -265,7 +266,7 @@ def test_an_extension_member_read_by_parse_instance_blocks_the_zero(monkeypatch)
     assert nz.dimensional_borrowing(facts, END).value == 9000
     cf, row = _fin()
     async def fetch(cik, accession):
-        return facts
+        return _with_assets(facts)
     monkeypatch.setattr(instance, "fetch_instance", fetch)
     asyncio.run(pipeline.zero_when_absent_in_instance(cf, 1, row))
     assert row["debt"] is None and row.debt_method == METHOD

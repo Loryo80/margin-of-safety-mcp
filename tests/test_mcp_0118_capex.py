@@ -332,7 +332,8 @@ def test_debt_reason(kw, reason):
 @pytest.mark.parametrize(("name", "flagged"), [("LongTermDebt", True), ("InventoryNet", False)])
 def test_borrowings_seen_but_not_totalled(monkeypatch, name, flagged):
     async def fetch(cik, accession):
-        return [InstanceFact(name, "us-gaap", 5.0, "USD", None, END)]
+        return [InstanceFact(name, "us-gaap", 5.0, "USD", None, END),
+                InstanceFact("Assets", "us-gaap", 9.0, "USD", None, END)]    # 0.1.38 D1: balance sheet printed
 
     monkeypatch.setattr(instance, "fetch_instance", fetch)
     monkeypatch.setattr(nz, "debt_in_filing", lambda *a, **k: nz.DebtResult(0.0, "none_reported_instance"))

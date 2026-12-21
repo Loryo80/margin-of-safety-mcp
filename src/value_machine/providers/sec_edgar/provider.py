@@ -41,6 +41,7 @@ import time
 from collections.abc import Iterator
 from contextvars import ContextVar
 from dataclasses import dataclass, field
+from pathlib import Path
 
 import httpx
 
@@ -48,6 +49,8 @@ from value_machine import credentials, disk_cache
 
 from .errors import EdgarError, ErrorCode
 from .request_queue import RequestQueue, current, waiting_for
+
+_CHUNK = 1 << 20          # taille des morceaux d'un telechargement ecrit sur disque (fetch_to_file)
 
 # The two SEC hosts, resolved symbolically. A caller names a host key and a path;
 # it can never supply a URL, so there is no SSRF surface (a fixed-base-host
@@ -325,6 +328,16 @@ class EdgarProvider:
             raise scope.failed[url]
         return (await self._live(url)).content
 
+    async def fetch_to_file(self, path: str, *, host: str, dest: Path) -> None:
+        """Corps brut ecrit par morceaux dans ``dest`` (jamais entier en memoire) : memes rythme, essais et pannes que
+        ``fetch_bytes``. ``dest`` n'existe qu'une fois le corps recu en entier (ecriture dans ``<dest>.part`` puis
+        remplacement) ; une panne en cours de route n'en laisse rien."""
+        self._bind_loop()
+        scope, url = _scope.get(), _HOSTS[host] + path.lstrip("/")
+        if scope is not None and url in scope.failed:
+            raise scope.failed[url]
+        await self._live(url, dest)
+
     async def _shared(self, key: str, url: str) -> str:
         """Lecture unique de ``url`` pour tous ceux qui la demandent en meme temps.
 
@@ -374,7 +387,7 @@ class EdgarProvider:
     async def _fetch_live(self, url: str) -> str:
         return (await self._live(url)).text
 
-    async def _live(self, url: str) -> httpx.Response:
+    async def _live(self, url: str, dest: Path | None = None) -> httpx.Response:
         scope = _scope.get()
         leading = False
 
@@ -402,7 +415,7 @@ class EdgarProvider:
             return not failed.cut_short
 
         try:
-            return await self._attempts(url, may_retry)
+            return await self._attempts(url, may_retry, dest)
         except EdgarError as exc:
             _record(scope, url, exc)              # avant de liberer les requetes qui attendent ce verdict
             raise
@@ -411,7 +424,7 @@ class EdgarProvider:
                 done, scope.leader = scope.leader, None
                 done.set()
 
-    async def _attempts(self, url: str, may_retry) -> httpx.Response:
+    async def _attempts(self, url: str, may_retry, dest: Path | None = None) -> httpx.Response:
         client = await self._get_client()
         last_exc: EdgarError | None = None
         queue, call = self._queue, current()          # ceux de cette boucle et de cet appel, du depart a la fin
@@ -421,7 +434,7 @@ class EdgarProvider:
                 if attempt:
                     await queue.turn(rank)            # nouvel essai : la place est gardee, le rythme vaut aussi
                 try:
-                    resp = await client.get(url)
+                    resp = await _get(client, url, dest)
                 except httpx.TimeoutException as exc:
                     last_exc = EdgarError(
                         ErrorCode.TIMEOUT, f"SEC request timed out: {exc}"
@@ -492,6 +505,28 @@ class EdgarProvider:
 
         assert last_exc is not None
         raise last_exc
+
+
+async def _get(client: httpx.AsyncClient, url: str, dest: Path | None) -> httpx.Response:
+    """``client.get`` ; avec ``dest``, un corps 200 est ecrit par morceaux dans ``<dest>.part`` puis place en ``dest`` (le
+    corps n'est pas lu dans la reponse rendue) ; un autre statut est lu en entier, comme ``client.get``."""
+    if dest is None:
+        return await client.get(url)
+    part = dest.with_name(dest.name + ".part")
+    try:
+        async with client.stream("GET", url) as resp:
+            if resp.status_code != 200:
+                await resp.aread()
+                return resp
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            with part.open("wb") as fh:
+                async for chunk in resp.aiter_bytes(_CHUNK):
+                    fh.write(chunk)
+        os.replace(part, dest)
+        return resp
+    except BaseException:
+        part.unlink(missing_ok=True)
+        raise
 
 
 def declared_identity() -> str:

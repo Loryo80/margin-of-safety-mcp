@@ -60,16 +60,20 @@ def _sic(sic: Any) -> int | None:
 
 
 def detect_family(cf: px.CompanyFacts, sic: Any, *, as_of: date | None) -> str | None:
-    """Famille de l'emetteur (S31.1), dans l'ordre : bdc, reit, bank, insurer, financial_other ; None si hors financieres.
+    """Family of the issuer (S31.1), in this order: bdc, reit, bank, insurer, financial_other; None for a non-financial.
 
-    Les tags sont lus dans le dernier 10-K connu a ``as_of`` seulement. Sans 10-K lisible, un SIC financier donne
-    ``financial_other`` (le SIC reste la seule information) et un SIC inconnu ne donne rien. SIC 6141 : jamais ``insurer``
-    (S45.5) ; bdc et bank restent avant."""
+    Tags are read only in the last 10-K known at ``as_of``. Without a readable 10-K, a financial SIC gives ``financial_other``
+    (the SIC is the only information left) and an unknown SIC gives nothing. SIC 6141: never ``insurer`` (S45.5); bdc and
+    bank still come first. S53.5 P5: outside the financial SIC range, ``bank`` when the last 10-K holds every tag of
+    ``BANK_TAGS``."""
     found = last_annual(cf, as_of)
     code = _sic(sic)
     if found is not None and has_tag(cf, NAV_TAG, *found):
         return "bdc"
     if code not in FINANCIAL_SIC:
+        # S53.5 P5: a bank filed under a non-financial SIC code (CASS): every bank tag in the last 10-K
+        if found is not None and all(has_tag(cf, t, *found) for t in BANK_TAGS):
+            return "bank"
         return None
     if code == REIT_SIC:
         return "reit"

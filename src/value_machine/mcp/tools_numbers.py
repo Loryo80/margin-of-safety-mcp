@@ -1030,6 +1030,102 @@ async def valuation_payload(ticker: str, t: date | None, market_cap: float | Non
     return r.company, out
 
 
+@dataclasses.dataclass(frozen=True)
+class FinancialsForms:
+    """Les deux formes de la reponse de ``vm_financials`` avant ``fit``. ``only`` : reponse d'une BDC sans chiffre
+    d'affaires annuel (``_financial_only``) ; ``concise`` et ``detailed`` sont alors None."""
+    concise: dict[str, Any] | None
+    detailed: dict[str, Any] | None
+    only: dict[str, Any] | None = None
+
+
+async def financials_forms(ticker: str, years: int, as_of: date | None, chosen: tuple[str, ...] | None = None,
+                           *, detailed: bool = True) -> FinancialsForms:
+    """Corps de ``vm_financials`` (un seul calcul, partage avec ``vm_company_sheet``). ``detailed=False`` : la forme
+    detaillee n'est pas construite (``FinancialsForms.detailed`` None)."""
+    n, t = _years(years), as_of
+    try:
+        report = await pipeline.company_report(ticker, years=n, as_of=t)
+    except _px.XbrlError as exc:
+        only = await _financial_only(ticker, n, t) if exc.code in (_px.NO_ANNUAL_FINANCIALS, _px.UNSUPPORTED_FILER) else None
+        if only is None:
+            raise
+        return FinancialsForms(None, None, only)
+    block = await _family_block(report, t)
+    sector = await _warnings(report.ticker)                 # avertissements de secteur : seuls a piloter la logique financiere
+    financial = FINANCIAL_WARNING in sector or report.family is not None
+    sector = _ffam.family_sector_warnings(sector, report.family)       # S31.2 : l'avertissement de la famille
+    gaps = pipeline.history_gaps(report.rows)
+    warnings = [*sector, *(["fiscal_year_gap"] if gaps else []),
+                *mixed_revenue_warnings(report),
+                *stale_warnings(report.rows[-1].fiscal_year_end if report.rows else None, t),
+                *annual_only_warnings(report)]
+    scores = scores_payload(report.rows, report.history, financial)
+    concise = {**_concise_report(report, gaps, financial),
+               "scores": scores_summary(scores) if chosen is None else scores,
+               "warnings": warnings, "years_requested": n,
+               "years_returned": len(report.rows)}
+    if block is not None:
+        concise["financial"] = financial_payload(block, _ffam.FAMILY_VALIDATED, detailed=False)
+    if len(report.rows) < n:
+        concise["years_note"] = years_note(len(report.rows), t)
+    if not detailed:
+        return FinancialsForms(concise, None)
+    coverage = {k: concise[k] for k in ("years_requested", "years_returned", "years_note") if k in concise}
+    full = {**to_jsonable(report), "source": concise["source"], "warnings": warnings,
+            "history_gaps": concise["history_gaps"], **coverage}
+    full.pop("history", None)               # exercices de mediane seulement : hors fenetre affichee
+    full["quarterly"] = concise["quarterly"]  # meme bloc que la forme concise
+    for row, r in zip(full["rows"], report.rows):
+        # Champs de service des replis Beneish (REGISTER 0.1.9) : jamais rendus
+        for name in _f10.SERVICE_FIELDS:
+            row["values"].pop(name, None)
+            row["sources"].pop(name, None)
+        row["conflicts"] = [c for c in row["conflicts"] if c not in _f10.SERVICE_FIELDS]
+        row.pop("structure_unknown", None)             # internal cause (measure S8)
+        row["securities_lines"] = [{"tag": tag, "value": to_jsonable(v)} for tag, v in r.securities_lines]
+        row["capex_lines"] = [{"tag": tag, "value": to_jsonable(v)} for tag, v in r.capex_lines]
+        row["sbc_lines"] = [{"tag": tag, "value": to_jsonable(v)} for tag, v in r.sbc_lines]      # S44.5.4
+        row.pop("capex_unknown", None)                 # internal causes, served through the two reasons
+        row.pop("negative", None)                      # S44.3: internal cause, served through the reasons
+        row.pop("borrowings_unclassified", None)
+        row.pop("no_balance_sheet_in_filing", None)    # 0.1.38 D1: internal cause, served through debt_reason
+        row["capex_reason"], row["debt_reason"] = _f10.capex_reason(r), _f10.debt_reason(r)
+        row["debt_note"] = r.debt.note if r.debt else None
+        row["debt_leases_inside"] = to_jsonable(r.debt.leases_inside) if r.debt else None
+        row.update(capital_reasons(r))
+        row.update(row_reasons(r))
+        row["diluted_shares_latest_basis_reason"] = _f10.shares_reason(r)
+        row["eps_split_factor_reason"] = _f10.eps_split_factor_reason(r)      # S42.2.4
+        for name in ("revenue", "cash"):               # balise lue : ces deux sources seulement (B7)
+            if name in r.sources:
+                row["sources"][name]["tag"] = r.sources[name].tag
+        row.update({f"{k}_reason": _f10.field_reason(r, k) for k in CONCISE_SCORE_FIELDS})
+        # entrees Beneish (REGISTER 0.1.9 point 5) : forme detaillee seulement
+        row.update({f"{k}_reason": _f10.field_reason(r, k) for k in _f10.BENEISH_FIELDS})
+    full["capital_allocation"] = concise["capital_allocation"]
+    full["trends"] = concise["trends"]
+    full["scores"] = scores
+    if block is not None:
+        full["financial"] = financial_payload(block, _ffam.FAMILY_VALIDATED, detailed=True)
+    return FinancialsForms(concise, full)
+
+
+async def financials_payload(ticker: str, years: int, as_of: date | None, response_format: str,
+                             sections: list[str] | None) -> dict[str, Any]:
+    """Reponse de ``vm_financials`` (apres ``fit``)."""
+    n, fmt = _years(years), _response_format(response_format)
+    chosen = _sections(sections)
+    forms = await financials_forms(ticker, n, as_of, chosen, detailed=fmt == "detailed")
+    if forms.only is not None:
+        return fit(forms.only, hint=HINT_FINANCIALS)
+    concise = forms.concise
+    if fmt == "concise":
+        return fit(select_blocks(concise, chosen), hint=HINT_FINANCIALS)
+    return fit(select_blocks(forms.detailed, chosen), concise=lambda: select_blocks(concise, chosen),
+               hint=HINT_FINANCIALS)
+
+
 # ------------------------------------------------------------------ outils
 
 def register_numbers(server: MCPServer) -> None:
@@ -1070,73 +1166,8 @@ def register_numbers(server: MCPServer) -> None:
         - Published cut-offs (reference_* fields) are shown for reading only: nothing here classifies the company.
         Before interpreting a method, a null reason, a warning or a score, call vm_guide with the matching topic: financials.rows (revenue, debt, cash and securities, shares, capex), financials.warnings_and_history, financials.quarterly, financials.capital_and_trends, financials.scores. vm_guide holds the full specification of every field.
         No recommendation."""
-        n, t, fmt = _years(years), _as_of(as_of), _response_format(response_format)
-        chosen = _sections(sections)
-        try:
-            report = await pipeline.company_report(ticker, years=n, as_of=t)
-        except _px.XbrlError as exc:
-            only = await _financial_only(ticker, n, t) if exc.code in (_px.NO_ANNUAL_FINANCIALS, _px.UNSUPPORTED_FILER) else None
-            if only is None:
-                raise
-            return fit(only, hint=HINT_FINANCIALS)
-        block = await _family_block(report, t)
-        sector = await _warnings(report.ticker)                 # avertissements de secteur : seuls a piloter la logique financiere
-        financial = FINANCIAL_WARNING in sector or report.family is not None
-        sector = _ffam.family_sector_warnings(sector, report.family)       # S31.2 : l'avertissement de la famille
-        gaps = pipeline.history_gaps(report.rows)
-        warnings = [*sector, *(["fiscal_year_gap"] if gaps else []),
-                    *mixed_revenue_warnings(report),
-                    *stale_warnings(report.rows[-1].fiscal_year_end if report.rows else None, t),
-                    *annual_only_warnings(report)]
-        scores = scores_payload(report.rows, report.history, financial)
-        concise = {**_concise_report(report, gaps, financial),
-                   "scores": scores_summary(scores) if chosen is None else scores,
-                   "warnings": warnings, "years_requested": n,
-                   "years_returned": len(report.rows)}
-        if block is not None:
-            concise["financial"] = financial_payload(block, _ffam.FAMILY_VALIDATED, detailed=False)
-        if len(report.rows) < n:
-            concise["years_note"] = years_note(len(report.rows), t)
-        coverage = {k: concise[k] for k in ("years_requested", "years_returned", "years_note") if k in concise}
-        if fmt == "concise":
-            return fit(select_blocks(concise, chosen), hint=HINT_FINANCIALS)
-        detailed = {**to_jsonable(report), "source": concise["source"], "warnings": warnings,
-                    "history_gaps": concise["history_gaps"], **coverage}
-        detailed.pop("history", None)               # exercices de mediane seulement : hors fenetre affichee
-        detailed["quarterly"] = concise["quarterly"]  # meme bloc que la forme concise
-        for row, r in zip(detailed["rows"], report.rows):
-            # Champs de service des replis Beneish (REGISTER 0.1.9) : jamais rendus
-            for name in _f10.SERVICE_FIELDS:
-                row["values"].pop(name, None)
-                row["sources"].pop(name, None)
-            row["conflicts"] = [c for c in row["conflicts"] if c not in _f10.SERVICE_FIELDS]
-            row.pop("structure_unknown", None)             # cause interne (mesure S8)
-            row["securities_lines"] = [{"tag": tag, "value": to_jsonable(v)} for tag, v in r.securities_lines]
-            row["capex_lines"] = [{"tag": tag, "value": to_jsonable(v)} for tag, v in r.capex_lines]
-            row["sbc_lines"] = [{"tag": tag, "value": to_jsonable(v)} for tag, v in r.sbc_lines]      # S44.5.4
-            row.pop("capex_unknown", None)                 # causes internes, rendues par les deux raisons
-            row.pop("negative", None)                      # S44.3 : cause interne, rendue par les raisons
-            row.pop("borrowings_unclassified", None)
-            row["capex_reason"], row["debt_reason"] = _f10.capex_reason(r), _f10.debt_reason(r)
-            row["debt_note"] = r.debt.note if r.debt else None
-            row["debt_leases_inside"] = to_jsonable(r.debt.leases_inside) if r.debt else None
-            row.update(capital_reasons(r))
-            row.update(row_reasons(r))
-            row["diluted_shares_latest_basis_reason"] = _f10.shares_reason(r)
-            row["eps_split_factor_reason"] = _f10.eps_split_factor_reason(r)      # S42.2.4
-            for name in ("revenue", "cash"):               # balise lue : ces deux sources seulement (B7)
-                if name in r.sources:
-                    row["sources"][name]["tag"] = r.sources[name].tag
-            row.update({f"{k}_reason": _f10.field_reason(r, k) for k in CONCISE_SCORE_FIELDS})
-            # entrees Beneish (REGISTER 0.1.9 point 5) : forme detaillee seulement
-            row.update({f"{k}_reason": _f10.field_reason(r, k) for k in _f10.BENEISH_FIELDS})
-        detailed["capital_allocation"] = concise["capital_allocation"]
-        detailed["trends"] = concise["trends"]
-        detailed["scores"] = scores
-        if block is not None:
-            detailed["financial"] = financial_payload(block, _ffam.FAMILY_VALIDATED, detailed=True)
-        return fit(select_blocks(detailed, chosen), concise=lambda: select_blocks(concise, chosen),
-                   hint=HINT_FINANCIALS)
+        n = _years(years)                        # meme ordre de validation qu'avant l'extraction (0.1.36)
+        return await financials_payload(ticker, n, _as_of(as_of), response_format, sections)
 
     @server.tool(**read_only("Valuation figures"))
     @tool_errors

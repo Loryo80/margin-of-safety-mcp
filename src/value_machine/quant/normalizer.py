@@ -1335,9 +1335,32 @@ SECURITIES_NAME = re.compile(
     r"ShortTermInvestments|MarketableSecurities|AvailableForSale|HeldToMaturity|"
     r"TradingSecurities|InvestmentsCurrent|TimeDeposits", re.IGNORECASE)
 
+# S5: closed list, us-gaap, exact name (moved from balance_structure, S53.3: one list for both routes)
+SECURITIES_LINES = frozenset({
+    "MarketableSecuritiesCurrent", "MarketableSecurities", "MarketableSecuritiesFixedMaturitiesCurrent",
+    "MarketableSecuritiesEquitySecuritiesCurrent", "AvailableForSaleSecuritiesCurrent",
+    "AvailableForSaleSecurities", "AvailableForSaleSecuritiesDebtSecuritiesCurrent",
+    "AvailableForSaleSecuritiesDebtSecurities", "AvailableForSaleSecuritiesEquitySecuritiesCurrent",
+    "DebtSecuritiesCurrent", "DebtSecuritiesAvailableForSaleExcludingAccruedInterestCurrent",
+    "DebtSecuritiesAvailableForSaleExcludingAccruedInterest", "HeldToMaturitySecuritiesCurrent",
+    "HeldToMaturitySecurities", "DebtSecuritiesHeldToMaturityAmortizedCostAfterAllowanceForCreditLossCurrent",
+    "TradingSecuritiesCurrent", "TradingSecurities", "EquitySecuritiesFvNiCurrent", "EquitySecuritiesFvNi",
+    "ShortTermInvestments", "OtherShortTermInvestments", "Investments",
+})
+
 
 def _balance_facts(facts, end: date):
     return [f for f in facts if f.start is None and f.end == end and f.unit == "USD" and not f.dims]
+
+
+# 0.1.38 D1: an instance proves an absence only when it prints the balance sheet of that date.
+NO_BALANCE_SHEET = "balance_sheet_not_in_filing"
+BALANCE_SHEET_TOTALS = ("Assets", "LiabilitiesAndStockholdersEquity")
+
+
+def balance_sheet_printed(facts, end: date) -> bool:
+    """True when the instance holds a plain us-gaap USD balance total (Assets or L+E) at ``end``."""
+    return any(f.taxonomy == "us-gaap" and f.name in BALANCE_SHEET_TOTALS for f in _balance_facts(facts, end))
 
 
 def no_borrowings_reported(facts, end: date) -> bool:
@@ -1393,10 +1416,15 @@ def dimensional_borrowing(facts, end: date):
 
 
 def no_securities_reported(facts, end: date, *, proven_tags: bool = False) -> bool:
-    """``proven_tags`` (0.1.13, B6) : un nom qui COMMENCE par ``RestrictedCash`` n'est plus un titre
-    (DIS : ``RestrictedCashAndInvestmentsCurrent``) ; ``RestrictedInvestmentsCurrent`` bloque toujours."""
+    """``proven_tags`` (0.1.13, B6): a name that STARTS with ``RestrictedCash`` is no longer a security
+    (DIS: ``RestrictedCashAndInvestmentsCurrent``); ``RestrictedInvestmentsCurrent`` always blocks.
+    S53.3: with ``proven_tags``, a non-zero us-gaap fact whose exact name is in ``SECURITIES_LINES`` (the
+    names the balance-structure route reads, e.g. ``Investments``) also blocks the zero proof."""
     return not any(
-        f.value != 0 and SECURITIES_NAME.search(f.name) and not (proven_tags and f.name.startswith("RestrictedCash"))
+        f.value != 0 and (
+            (SECURITIES_NAME.search(f.name) and not (proven_tags and f.name.startswith("RestrictedCash")))
+            or (proven_tags and f.taxonomy == "us-gaap" and f.name in SECURITIES_LINES)
+        )
         for f in _balance_facts(facts, end)
     )
 

@@ -203,7 +203,7 @@ def test_the_notes_route_does_not_take_over_all_zero_filings(monkeypatch):
         assert row.debt_method == "unavailable"
 
         async def fetch(cik, accession):
-            return []
+            return _with_assets([])
 
         monkeypatch.setattr(instance, "fetch_instance", fetch)
         asyncio.run(pipeline.zero_when_absent_in_instance(cf, 1, row))
@@ -237,9 +237,9 @@ def test_nothing_later_in_the_pipeline_overwrites_or_adds_to_the_notes_debt(monk
 
     async def fetch(cik, accession):
         reads.append(accession)
-        return [instance.InstanceFact(n, "us-gaap", v, "USD", None, END, ()) for n, v in (
+        return _with_assets([instance.InstanceFact(n, "us-gaap", v, "USD", None, END, ()) for n, v in (
             ("LongTermDebtNoncurrent", 777.0), ("FinanceLeaseLiability", 2_934.0),
-            ("FinanceLeaseLiabilityCurrent", 257.0), ("FinanceLeaseLiabilityNoncurrent", 2_677.0))]
+            ("FinanceLeaseLiabilityCurrent", 257.0), ("FinanceLeaseLiabilityNoncurrent", 2_677.0))])
 
     async def no_structure(cik, accession):
         return None
@@ -258,6 +258,15 @@ def test_nothing_later_in_the_pipeline_overwrites_or_adds_to_the_notes_debt(monk
 
 # ------------------------------------------------------------------ B5 : tresorerie
 
+def _with_assets(facts):
+    """0.1.38 D1: a real filing prints its balance sheet, so the instance carries ``Assets`` at each date."""
+    if facts is None:                       # absent instance stays absent
+        return None
+    facts = list(facts)
+    ends = {f.end for f in facts if f.start is None} or {END}
+    return facts + [instance.InstanceFact("Assets", "us-gaap", 1e9, "USD", None, e, ()) for e in sorted(ends)]
+
+
 def _inst(name, value, *, start=None, end=END, taxonomy="us-gaap", unit="USD", dims=()):
     return instance.InstanceFact(name, taxonomy, value, unit, start, end, dims)
 
@@ -272,7 +281,7 @@ def _run_cash(monkeypatch, cf, row, facts, calls=None):
             calls.append((cik, accession))
         if isinstance(facts, Exception):
             raise facts
-        return facts
+        return _with_assets(facts)
 
     monkeypatch.setattr(instance, "fetch_instance", fetch)
     asyncio.run(pipeline.cash_from_total(cf, 1, row))
@@ -548,7 +557,7 @@ def _run_zero(monkeypatch, cf, row, facts):
     async def fetch(cik, accession):
         if isinstance(facts, Exception):
             raise facts
-        return facts
+        return _with_assets(facts)
 
     async def no_structure(cik, accession):
         return None
@@ -630,7 +639,7 @@ def cr(googl_offline, monkeypatch):
         async def fetch(cik, accession):
             if isinstance(facts, Exception):
                 raise facts
-            return facts
+            return _with_assets(facts)
 
         monkeypatch.setattr(pipeline, "company_facts", company_facts)
         monkeypatch.setattr(instance, "fetch_instance", fetch)
@@ -672,7 +681,7 @@ def _run_structure(monkeypatch, row_cf, facts, roles, *, structure=True):
     calls = []
 
     async def fetch(cik, accession):
-        return facts
+        return _with_assets(facts)
 
     async def fetch_calc(cik, accession):
         calls.append((cik, accession))

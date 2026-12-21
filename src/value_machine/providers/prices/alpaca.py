@@ -224,11 +224,15 @@ async def split_events(start: date, end: date) -> list[dict[str, Any]]:
     return [event for events in groups.values() for event in events]
 
 
-async def closes_on(symbols: list[str], day: date, adjustment: str, lookback_days: int) -> dict[str, float]:
+async def closes_on(symbols: list[str], day: date, adjustment: str, lookback_days: int,
+                    asof: date | None = None) -> dict[str, float]:
     """{symbole: derniere cloture <= ``day``}, ``adjustment`` = ``raw`` ou ``split``, par lots de 100. Un lot refuse (symbole
-    inconnu) est redemande symbole par symbole ; un symbole sans barre est absent. Une panne fournisseur remonte."""
+    inconnu) est redemande symbole par symbole ; un symbole sans barre est absent. Une panne fournisseur remonte.
+    ``asof`` : le symbole est lu comme a cette date (ticker reattribue depuis) ; sans lui, requete inchangee."""
     params = {"timeframe": "1Day", "start": (day - timedelta(days=lookback_days)).isoformat(), "end": day.isoformat(),
               "adjustment": adjustment, "feed": FEED, "limit": 10000}
+    if asof is not None:
+        params["asof"] = asof.isoformat()
     out: dict[str, float] = {}
     async with httpx.AsyncClient(base_url=BASE_URL, headers=credentials(), timeout=TIMEOUT) as client:
         pending = [symbols[i:i + 100] for i in range(0, len(symbols), 100)]
@@ -247,6 +251,23 @@ async def closes_on(symbols: list[str], day: date, adjustment: str, lookback_day
                 if rows:
                     out[symbol] = float(rows[-1]["c"])
     return out
+
+
+async def raw_series(symbol: str, start: date, end: date, asof: date) -> list[tuple[date, float]]:
+    """(seance, cloture brute) de ``symbol`` lu comme a ``asof``, triees ; symbole inconnu : liste vide. ``start`` doit
+    etre proche de ``asof`` : sur une fenetre posterieure a la fin de la serie, Alpaca rend le titre qui a repris le
+    symbole."""
+    name = alpaca_symbol(symbol)
+    params = {"symbols": name, "timeframe": "1Day", "start": start.isoformat(), "end": end.isoformat(),
+              "adjustment": "raw", "feed": FEED, "limit": 10000, "asof": asof.isoformat()}
+    async with httpx.AsyncClient(base_url=BASE_URL, headers=credentials(), timeout=TIMEOUT) as client:
+        try:
+            bars = await _paged(client, MULTI_BARS_PATH, params, "bars")
+        except PriceProviderError:
+            raise
+        except PriceError:
+            return []
+    return sorted((date.fromisoformat(str(r["t"])[:10]), float(r["c"])) for r in bars.get(name, []))
 
 
 def _load_cache(path: Path, end: date, today: date) -> list[Bar] | None:

@@ -143,10 +143,12 @@ class FinancialYear:
     sga_method: str | None = None           # "tagged" | "selling_plus_ga" (REGISTER 0.1.9)
     ppe_method: str | None = None           # "ppe_net" | "ppe_net_incl_finance_lease_rou" (S32.9)
     receivables_method: str | None = None   # "accounts_receivable" | "receivables_total" (0.1.9 precision)
-    revenue_method: str | None = None       # "chain" | "proven_total" | "goods_net_proven" (0.1.13) ; None = regles coupees
-    cash_method: str | None = None          # "tagged" | "total_minus_restricted" (0.1.13) ; None = inconnue ou regles coupees
-    # None si excess_cash connu ; "unclassified_securities" (tresorerie connue, un fait de titres bloque la
-    # preuve d'absence) ; sinon "not_reported" (0.1.13)
+    # "chain" | "proven_total" | "goods_net_proven" (0.1.13) | "statement_total" (0.1.38 R1); None = 0.1.13 rules off
+    revenue_method: str | None = None
+    cash_method: str | None = None          # "tagged" | "total_minus_restricted" (0.1.13) ; None = unknown or rules off
+    # None if excess_cash is known; "unclassified_securities" (cash known, a securities fact blocks the proof of
+    # absence); "balance_sheet_not_in_filing" (0.1.38 D1: no balance sheet of that date in the instance);
+    # otherwise "not_reported" (0.1.13)
     excess_cash_reason: str | None = None
     # voie des titres courants (0.1.15, S7) : "tagged" | "cash_and_short_term" | "none_reported_instance" |
     # "balance_structure" | "balance_structure_zero" ; None = inconnus
@@ -161,6 +163,7 @@ class FinancialYear:
     capex_note: str | None = None           # "includes_investments", "unconfirmed_line" ou None
     capex_lines: tuple[tuple[str, float], ...] = ()        # lignes du tableau de flux comptees
     capex_unknown: str | None = None        # cause d'un echec de la structure (affichee si "unclassified_lines")
+    no_balance_sheet_in_filing: bool = False   # 0.1.38 D1: the filing instance prints no balance sheet at that date
     borrowings_unclassified: bool = False   # dette inconnue, mais l'instance porte des emprunts non nuls (S22.5)
     # SBC (S43.2) : "tagged" | "cash_flow_structure" (elements du tableau des flux, instance du depot) ; None = inconnue
     sbc_method: str | None = None
@@ -204,8 +207,8 @@ class FinancialYear:
 
 
 def field_reason(row: FinancialYear, name: str) -> str | None:
-    """Raison d'un champ inconnu (allocation du capital, entrees des scores et du M-score) : None si
-    la valeur est connue, ``"tag_conflict"`` si le champ est en conflit de balises, sinon ``"not_reported"``."""
+    """Reason for an unknown field (capital allocation, score and M-score inputs): None if the value is
+    known, ``"tag_conflict"`` if the field has a tag conflict, otherwise ``"not_reported"``."""
     if row[name] is not None:
         return None
     if name in row.negative and name in sr.REASONS:            # S44.3
@@ -214,7 +217,7 @@ def field_reason(row: FinancialYear, name: str) -> str | None:
 
 
 def shares_reason(row: FinancialYear) -> str | None:
-    """Raison de ``diluted_shares_latest_basis`` inconnu : echelle douteuse (0.1.17, S20), split ou rien de publie."""
+    """Reason ``diluted_shares_latest_basis`` is unknown: doubtful scale (0.1.17, S20), split or nothing published."""
     if row["diluted_shares_latest_basis"] is not None:
         return None
     if row.shares is not None and row.shares.method in (ss.SUSPECT, nz.IMPLAUSIBLE):    # S20 ; S44.4.4
@@ -260,10 +263,16 @@ def nopat_reason(row: FinancialYear) -> str | None:
 
 
 def debt_reason(row: FinancialYear) -> str | None:
-    """Raison d'une ``debt`` inconnue (0.1.18, S22.5) : conflit, methode de la regle, emprunts non totalisables."""
+    """Reason for an unknown ``debt`` (0.1.18, S22.5): conflict, the rule's method, borrowings that cannot be totalled.
+
+    ``balance_sheet_not_in_filing`` (0.1.38 D1, S53.1 point 3): the instance prints no balance sheet of that date, so
+    no absence of borrowings could be proven.
+    """
     reason = field_reason(row, "debt")
     if reason != "not_reported":
         return reason
+    if row["debt"] is None and row.no_balance_sheet_in_filing and row.debt_method == "unavailable":
+        return nz.NO_BALANCE_SHEET
     if row.borrowings_unclassified:
         return "unclassified_borrowings"
     return reason if row.debt_method in (None, "unavailable") else row.debt_method
@@ -277,6 +286,12 @@ NEW_REGISTRANT_DAYS = 730
 NEW_REGISTRANT_NOTE = (" If this ticker recently moved to a new SEC registrant (for example a "
                        "holding-company reorganization), its history is filed under the former CIK, "
                        "which this server does not follow.")
+
+
+def gross_profit_from_cost(revenue: float, cost: px.Fact) -> float:
+    """Gross profit fallback (REGISTER 0.1.8): revenue minus the cost of revenue read in the revenue's filing. Also used
+    to rebuild it when the revenue is replaced after the build (0.1.38 R1, C3)."""
+    return revenue - cost.value
 
 
 def closed_before_filing(ends: Sequence[date], originals: Mapping[date, tuple[str, date]]) -> list[date]:
@@ -424,7 +439,7 @@ def build_financials(
                 None,
             )
             if cost is not None:
-                values["gross_profit"] = rev.value - cost.value
+                values["gross_profit"] = gross_profit_from_cost(rev.value, cost)
                 sources["gross_profit"] = cost
                 gross_profit_method = "revenue_minus_cost"
 

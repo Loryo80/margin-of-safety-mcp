@@ -41,9 +41,11 @@ from value_machine.quant import financials_10y as f10
 from value_machine.quant import listing_basis as lb
 from value_machine.quant import normalizer as nz
 from value_machine.quant import parser_xbrl as px
+from value_machine.quant import printed_cash as pc
 from value_machine.quant import quarterly as qt
 from value_machine.quant import red_flags as rf
 from value_machine.quant import revenue as rv
+from value_machine.quant import revenue_statement as rs
 from value_machine.quant import share_check
 from value_machine.quant.debt_filing import DebtFiling, Unread, null
 
@@ -299,6 +301,58 @@ async def cash_from_total(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear)
         row.excess_cash_reason = None
 
 
+async def refuse_note_cash(cik: int, row: f10.FinancialYear, reads: S43Reads | None = None) -> None:
+    """0.1.38 S53.5 P1, just before ``cash_from_total``: a cash figure tagged ``Cash`` that the balance sheet of its filing does
+    not print (a note amount: ``printed_cash.is_note_amount``) is refused. The restricted total route (B5) is then tried by
+    ``cash_from_total``; if it fails, cash stays unknown. ``excess_cash`` built from the refused cash is dropped (reason
+    ``not_reported``) unless it came from the printed cash-and-short-term subtotal. The files are read like S43.3
+    (``_s43_read``): a file not read (missing, unreadable, SEC outage or error) leaves the row unchanged, and after a first
+    outage of the response no further file is read."""
+    source = row.sources.get("cash")
+    if row.cash_method != "tagged" or row["cash"] is None or source is None:
+        return
+    if source.tag != pc.NOTE_TAG:                    # only ``Cash``: no file is read for another cash tag
+        return
+    read, presentation = await _s43_read(reads, balance_presentation.fetch_presentation, cik, source.accession)
+    if not read or presentation is None:
+        return
+    _, facts = await _s43_read(reads, instance.fetch_instance, cik, source.accession)   # None when not read
+    if not pc.is_note_amount(presentation, facts, row.fiscal_year_end, source.tag, row["cash"]):
+        return
+    row.values["cash"] = None
+    row.sources = {k: v for k, v in row.sources.items() if k != "cash"}
+    row.cash_method = None
+    if row.securities_method != "cash_and_short_term":
+        row.values["excess_cash"] = None
+        row.excess_cash_reason = "not_reported"
+
+
+async def refuse_securities_inside_cash(cik: int, row: f10.FinancialYear, reads: S43Reads | None = None) -> None:
+    """0.1.38 S53.5 P2, just after ``zero_when_absent_in_instance``: current securities served from a tag, in a filing whose
+    balance-sheet calculation places them inside the served cash (``printed_cash.inside_cash``), are not added to it. Securities
+    and excess cash become unknown, reason ``unclassified_securities``; the cash-and-short-term subtotal is NOT a fallback (it
+    would serve the cash alone). The files are read like S43.3 (``_s43_read``): a file not read (missing, unreadable, SEC
+    outage or error) leaves the row unchanged, and after a first outage of the response no further file is read."""
+    source = row.sources.get("short_term_securities")
+    if row.securities_method != "tagged":
+        return
+    if not row["short_term_securities"]:             # unknown or zero: nothing to remove
+        return
+    if row["cash"] is None or source is None:
+        return
+    read, roles = await _s43_read(reads, calculation.fetch_calculation, cik, source.accession)
+    if not read or roles is None:
+        return
+    _, facts = await _s43_read(reads, instance.fetch_instance, cik, source.accession)   # None when not read
+    if not pc.inside_cash(roles, facts, row.fiscal_year_end, source.tag, row["cash"]):
+        return
+    row.values["short_term_securities"] = None
+    row.values["excess_cash"] = None
+    row.sources = {k: v for k, v in row.sources.items() if k != "short_term_securities"}
+    row.securities_method, row.securities_lines = None, ()
+    row.excess_cash_reason = "unclassified_securities"
+
+
 # REGISTER 0.1.18 (S22.8) : fichier FACULTATIF que la SEC ne sert pas -> les champs qui en dependent restent inconnus.
 SOURCE_UNAVAILABLE = "source_unavailable"
 _NOT_SERVED = (ErrorCode.UPSTREAM_ERROR, ErrorCode.TIMEOUT, ErrorCode.NO_RESULTS)
@@ -547,11 +601,57 @@ async def capex_from_investing_lines(cik: int, row: f10.FinancialYear, reads: S4
     row.values["capex"], row.capex_method, row.capex_lines = out.value, out.method, out.lines
 
 
+async def revenue_from_statement(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear) -> None:
+    """0.1.38 R1 (C1-C3): a chain year that kept a revenue-from-contracts fact (B2 proved no total) is served the
+    printed revenue total of its income statement, read from the calculation structure and the instance of the filing
+    of that fact (``revenue_statement.statement_total``). A total within 0.5 % of the kept fact changes only the method;
+    otherwise revenue, its source (bare local name for a us-gaap element, ``prefix:Name`` for an extension element;
+    same filing) and the gross profit built from it follow. No statement total, a missing file or an unreadable one
+    (PARSE_FAILED): the row is unchanged, except S53.5 P3 (no single total, but the kept fact is a proven part of
+    ``us-gaap:Revenues``: ``rs.part_of_total``, served the same way) and P4 (the total, found by R1 or P3, only adds a legal settlement to the
+    kept fact: revenue, source and method unchanged, ``revenue_doubtful`` False). ``cf`` is unused: the
+    signature matches the other corrections."""
+    source = row.sources.get("revenue")
+    if (row.revenue_method != rv.CHAIN or source is None or row.original is None
+            or not source.tag.startswith(rv.CONTRACT_PREFIX)):
+        return
+    try:
+        roles = await calculation.fetch_calculation(cik, source.accession)
+        if roles is None:
+            return
+        facts = await instance.fetch_instance(cik, source.accession)
+    except EdgarError as exc:
+        if exc.code != ErrorCode.PARSE_FAILED:
+            raise
+        return
+    out = rs.statement_total(roles, facts, row.fiscal_year_end)
+    if out.value is None:
+        # S53.5 P3: no single printed total, but the served contract revenue is a proven part of ``us-gaap:Revenues``
+        out = rs.part_of_total(roles, facts, row.fiscal_year_end, f"{rs.US_GAAP}:{source.tag}", source.value)
+    if out.value is None:
+        return
+    if not rv.within(out.value, source.value) and rs.without_settlement(roles, facts, row.fiscal_year_end, out, source.value):
+        # S53.5 P4 (also on a P3 total, S53.5bis 2): the total only adds a legal settlement: the kept fact stands
+        row.revenue_doubtful = False
+        return
+    row.revenue_method, row.revenue_doubtful = rv.STATEMENT_TOTAL, False
+    if rv.within(out.value, source.value):
+        return                                      # C1: same figure, only the method changes
+    row.values["revenue"] = out.value
+    prefix, _, local = out.qname.partition(":")
+    # 0.1.38 C3: us-gaap -> local name; an extension keeps "prefix:Name" so it never matches a us-gaap element
+    row.sources["revenue"] = dataclasses.replace(source, tag=local if prefix == rs.US_GAAP else out.qname,
+                                                 value=out.value)
+    if row.gross_profit_method == "revenue_minus_cost":
+        row.values["gross_profit"] = f10.gross_profit_from_cost(out.value, row.sources["gross_profit"])
+
+
 async def zero_when_absent_in_instance(cf: px.CompanyFacts, cik: int, row: f10.FinancialYear, *,
                                        structure: bool = True) -> None:
-    """Dette ou titres courants inconnus : lire l'instance du depot d'origine. Aucun fait
-    non nul de ce type (extensions comprises) -> 0, note dans ``zero_from_instance``.
-    ``structure`` (0.1.15) : preuve d'absence des titres en echec -> structure du bilan."""
+    """Debt or current securities unknown: read the instance of the original filing. No nonzero fact of that
+    kind (extensions included) -> 0, noted in ``zero_from_instance``.
+    0.1.38 D1 guard (S53.1 point 3): no zero is given unless the instance prints a balance sheet of that date.
+    ``structure`` (0.1.15): when the proof of absence of securities fails -> balance sheet structure."""
     need_debt = row.debt is not None and row.debt.method == "unavailable" and row.debt.accession
     need_sec = row["excess_cash"] is None and row["cash"] is not None and row.original
     if not (need_debt or need_sec):
@@ -560,26 +660,34 @@ async def zero_when_absent_in_instance(cf: px.CompanyFacts, cik: int, row: f10.F
     try:
         facts = await instance.fetch_instance(cik, accession)
     except EdgarError as exc:
-        # regles 0.1.13 allumees : instance illisible -> titres, excess_cash et dette restent inconnus, la ligne
-        # (ajoutee, corrigee ou de chaine) reste ; regles coupees ou erreur reseau : comme en 0.1.12
+        # 0.1.13 rules on: unreadable instance -> securities, excess_cash and debt stay unknown, the row
+        # (added, corrected or chain) stays; rules off or network error: as in 0.1.12
         if row.revenue_method is None or exc.code != ErrorCode.PARSE_FAILED:
             raise
         return
     if facts is None:
         return
     end, zeroed = row.fiscal_year_end, list(row.zero_from_instance)
+    if row.revenue_method is not None and not nz.balance_sheet_printed(facts, end):
+        # 0.1.38 D1: no balance sheet of that date in the filing -> nothing is proven absent, debt and
+        # securities stay unknown with their reason (no zero, no dimensional read, no structure read)
+        if need_debt:
+            row.no_balance_sheet_in_filing = True
+        if need_sec and accession == row.original.accession:
+            row.excess_cash_reason = nz.NO_BALANCE_SHEET
+        return
     blocking = (nz.dimensional_borrowing(facts, end)
                 if need_debt and row.revenue_method is not None and nz.no_borrowings_reported(facts, end) else None)
     if blocking is not None:
-        # regles 0.1.13 (dette taguee seulement par dimension) : ni 0 ni somme de branches, dette inconnue
+        # 0.1.13 rules (debt tagged only by dimension): neither 0 nor a sum of branches, debt unknown
         row.debt = dataclasses.replace(row.debt, method=nz.DIMENSIONAL_DEBT_METHOD)
         row.values["debt"], row.values["debt_noncurrent"] = None, None
     elif need_debt and nz.no_borrowings_reported(facts, end):
         try:
             debt = nz.debt_in_filing(cf, end, row.debt.accession, row.debt.filed, no_borrowings=True)
         except px.XbrlError as exc:
-            # 0.1.13 : conflit de balises lu pour la premiere fois ici (location-financement) -> dette
-            # inconnue, l'emetteur reste ; regles coupees (revenue_method None) : erreur comme en 0.1.12
+            # 0.1.13: tag conflict read for the first time here (finance lease) -> debt unknown,
+            # the issuer stays; rules off (revenue_method None): error as in 0.1.12
             if row.revenue_method is None or not px.is_conflict(exc):
                 raise
             row.note_conflicts(["debt"])
@@ -588,9 +696,9 @@ async def zero_when_absent_in_instance(cf: px.CompanyFacts, cik: int, row: f10.F
             row.values["debt"], row.values["debt_noncurrent"] = row.debt.value, row.debt.noncurrent
             zeroed.append("borrowings")
     elif need_debt:
-        row.borrowings_unclassified = True            # S22.5 : des emprunts existent, sans total lisible
+        row.borrowings_unclassified = True            # S22.5: borrowings exist, with no readable total
     if need_sec and accession == row.original.accession:
-        # regles 0.1.13 allumees (revenue_method connu) : RestrictedCash... n'est plus un titre (B6)
+        # 0.1.13 rules on (revenue_method known): RestrictedCash... is no longer a security (B6)
         if nz.no_securities_reported(facts, end, proven_tags=row.revenue_method is not None):
             row.values["short_term_securities"] = 0.0
             row.values["excess_cash"] = nz.excess_cash(row["cash"], 0.0)
@@ -725,12 +833,16 @@ def sbc_confirmed(row: f10.FinancialYear) -> bool:
 
 def quarterly_or_none(cf: px.CompanyFacts, rows: Sequence[f10.FinancialYear], *, t: date,
                       ticker: str) -> qt.QuarterlyBlock | None:
-    """Bloc trimestriel ; toute erreur inattendue -> None et journal, jamais un echec du
-    rapport (REGISTER 0.1.6, point 9). Dernier exercice ``proven_total`` : le CA trimestriel
-    est lu dans la seule balise de ce CA (REGISTER 0.1.13, B7)."""
+    """Quarterly block; any unexpected error gives None and a log line, never a failed report (REGISTER 0.1.6,
+    point 9). When the last fiscal year's revenue method is ``proven_total`` or ``statement_total`` (0.1.38), the
+    quarterly revenue is read from that one tag only (REGISTER 0.1.13, B7): the source tag of the year. A
+    ``statement_total`` on an extension element (tag "prefix:Name", never in the company facts) gives no tag: the
+    usual quarterly chain is kept."""
     try:
         last = rows[-1]
-        tag = last.sources["revenue"].tag if last.revenue_method == rv.PROVEN_TOTAL else None
+        tag = last.sources["revenue"].tag if last.revenue_method in rv.TOTALS else None
+        if last.revenue_method == rv.STATEMENT_TOTAL and (qt.TAXONOMY, tag) not in cf.facts:
+            tag = None          # 0.1.38: an extension tag ("prefix:Name") is not in companyfacts; the usual chain stays
         return qt.quarterly_block(
             cf, fiscal_years=fiscal_years(rows), t=t, last_annual_form=last.original_form,
             annual_shares_latest_basis={r.fiscal_year_end: r["diluted_shares_latest_basis"]
@@ -832,17 +944,21 @@ async def _company_report(ticker: str, *, years: int, as_of: date | None, amendm
         rows_all = f10.build_financials(cf, years=years + 1, as_of=as_of, amendment5=amendment5,
                                         proven_tags=proven_tags)
         history_note = HISTORY_NOTE
-    # S44.5.3 : tout exercice qui entre dans un calcul (mediane CapEx, t-1 et t-2 des scores, capex_surge), affiche ou non,
-    # recoit les memes corrections ; un meme exercice a donc les memes valeurs quel que soit ``years``. Regles 0.1.13
-    # coupees (``proven_tags`` faux : reproduction de H2, H3, H4) : fenetre seule, comme avant
+    # S44.5.3: every fiscal year that enters a computation (CapEx median, t-1 and t-2 of the scores, capex_surge),
+    # displayed or not, gets the same corrections; a given fiscal year therefore has the same values whatever ``years``
+    # is. 0.1.13 rules off (``proven_tags`` false: reproduction of H2, H3, H4): window only, as before
     async def correct(row: f10.FinancialYear, reads: S43Reads) -> None:
         if proven_tags:
-            await securities_on_balance_sheet(cf, ident["cik"], row, reads)   # S43.3 : avant toute relecture du cash
+            await revenue_from_statement(cf, ident["cik"], row)               # 0.1.38 R1: before anything reads revenue
+            await securities_on_balance_sheet(cf, ident["cik"], row, reads)   # S43.3: before any re-read of cash
+            await refuse_note_cash(ident["cik"], row, reads)                              # S53.5 P1: before B5
             await cash_from_total(cf, ident["cik"], row)
         await zero_when_absent_in_instance(cf, ident["cik"], row, structure=balance_structure)
+        if proven_tags:
+            await refuse_securities_inside_cash(ident["cik"], row, reads)                 # S53.5 P2: after the instance zero
         if proven_tags and capex_structure:
             await capex_from_cash_flow_structure(ident["cik"], row)
-            await capex_from_investing_lines(ident["cik"], row, reads)        # S44.2 : apres la relecture S22/S23
+            await capex_from_investing_lines(ident["cik"], row, reads)        # S44.2: after the S22/S23 review
         if proven_tags:
             await sbc_from_cash_flow_structure(ident["cik"], row, reads)        # S43.2
         if amendment5:

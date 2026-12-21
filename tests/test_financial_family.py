@@ -442,3 +442,34 @@ def test_prior_year_end_is_none_without_a_comparative_a_year_back():
     assert ff.prior_year_end(mk(("Assets", 1.0, "2025-12-31")), ACC, E0) is None
     assert ff.prior_year_end(mk(("Assets", 1.0, "2025-12-31"), ("Assets", 1.0, "2022-12-31")), ACC, E0) is None   # 3 ans : pas l'ouverture
     assert ff.prior_year_end(mk(*ASSETS), "other-accession", E0) is None
+
+
+# ------------------------------------------------------------------ S53.5 P5: a bank filed under a non-financial SIC code
+
+BOTH = ("Deposits", "InterestIncomeExpenseNet")
+
+
+def test_bank_outside_the_financial_sic_codes():
+    assert ff.detect_family(cf_with(*BOTH), "7389", as_of=None) == "bank"          # CASS
+
+
+@pytest.mark.parametrize("tag", BOTH)
+def test_one_bank_tag_outside_the_financial_sic_codes_is_not_enough(tag):
+    assert ff.detect_family(cf_with(tag), "7389", as_of=None) is None
+
+
+def test_bank_tags_only_in_an_older_10_k_do_not_count():
+    old = cf_with(extra=[(t, "2024-02-13", "0000000001-25-000001") for t in BOTH])
+    assert ff.detect_family(old, "7389", as_of=None) is None
+
+
+def test_bank_tags_without_any_sic():
+    assert ff.detect_family(cf_with(*BOTH), None, as_of=None) == "bank"
+    assert ff.detect_family(cf_with(*BOTH), "n/a", as_of=None) == "bank"
+
+
+def test_financial_sic_results_unchanged_by_p5():
+    assert ff.detect_family(cf_with("Deposits"), "6022", as_of=None) == "bank"
+    assert ff.detect_family(cf_with(*BOTH), "6798", as_of=None) == "reit"
+    assert ff.detect_family(cf_with("PremiumsEarnedNet"), "6311", as_of=None) == "insurer"
+    assert ff.detect_family(cf_with(), "6311", as_of=None) == "financial_other"

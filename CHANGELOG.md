@@ -3,6 +3,64 @@
 All notable changes to this project are listed here. Versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [0.1.38] - 2026-12-21
+
+### Changed
+
+- Revenue: when a year kept a revenue-from-contracts figure that the usual proof does not confirm, the server now reads the
+  total printed on the filing's income statement (its calculation structure and instance). `revenue_method` is
+  `statement_total`, `revenue_doubtful` is false, and a gross profit computed from revenue and cost follows. If the printed
+  total is within 0.5 % of the figure kept, only the method changes. `sources.revenue.tag` is the local name of a us-gaap
+  element and `prefix:Name` for an extension element. Without a clear printed total (or without a readable file), the
+  year is unchanged. The quarterly and ttm figures are not corrected this way.
+- Revenue, printed total: a total that mixes operating and nonoperating revenue is never served (OXY now reports its net
+  sales), and a line nested at any depth under another revenue line is never the total (MGRC 2019 now serves 570.2 M).
+- Debt and securities: an instance now proves "no borrowings" or "no securities" only if it prints the balance sheet of that
+  date (`Assets` or `LiabilitiesAndStockholdersEquity`). Otherwise they stay unknown with `debt_reason` /
+  `excess_cash_reason` `balance_sheet_not_in_filing`: no zero.
+- Securities: an instance no longer proves "no securities" when it holds a non-zero balance fact under a name that the
+  balance-structure route reads as a securities line (`Investments`, `DebtSecuritiesCurrent`, `EquitySecuritiesFvNi`,
+  `EquitySecuritiesFvNiCurrent`). The balance structure then decides: WYNN 2025 now counts its current "Investments" line
+  (601.8 M). Same rule for the 10-Q cash. `securities_method` can become `balance_structure` or `balance_structure_zero`.
+- Amounts checked against the printed statements of the annual filing. Revenue: a contract-revenue figure that is a proven part
+  of the printed `Revenues` total is replaced by that total (CASS 2022-2025, RUSHA 2022); a printed total that only adds a legal
+  settlement to the figure kept is not used (VICR 2025: 407.7 M). Cash: a figure tagged `Cash` that the balance sheet does not
+  print is refused, then read from the total that includes restricted cash less its restricted parts, else null (DAIO 2023-2025;
+  its 10-Q cash is then null, `cash_method_not_rereadable`).
+  Securities already inside the served cash are not added again: `excess_cash` is null, `unclassified_securities`
+  (CASS 2020-2025).
+- Family: an issuer outside SIC 6000-6799 whose last 10-K holds both `Deposits` and `InterestIncomeExpenseNet` is a `bank`.
+- Cash and securities definition unchanged (current securities only).
+
+## [0.1.37] - 2026-12-19 (never released on its own; included in 0.1.38)
+
+### Added
+
+- `vm_company_sheet`: for up to 25 tickers, the annual answer of `vm_financials` (yearly rows, Buffett metrics, flags,
+  capital allocation, trends, scores) kept in a local database per company and per latest annual filing on or before
+  `as_of`. Two dates that see the same annual filing get the same sheet without any new SEC request; a new annual
+  filing or a new server version reads again. Each row says `reused`, `read`, `error` or `time_budget`; the complete
+  sheets are written to a JSON file whose path is returned. Guide topic `company_sheet`.
+- `vm_prefilter`: for up to 500 tickers, a volume pre-filter on annual revenue read in the SEC Financial Statement
+  Data Sets: `pass`, `fail` or `unknown` against two required thresholds (`min_revenue_usd`, `min_growth_pct`; the
+  server holds none). A volume screen, not a quality verdict: `unknown` (no annual filing, no revenue tag, no fiscal
+  year ending 12 months earlier, previous revenue zero or negative, unknown ticker, or a fail whose next annual
+  report may sit in a data set not yet published) is never a reject. Data sets are downloaded once per quarter and
+  kept as revenue rows only. Guide topic `prefilter`.
+
+### Fixed
+
+- Index settlement compares the copy time with the end of `as_of` in US Eastern time plus 6 hours (was: UTC date
+  against a local date).
+
+### Known limits
+
+- The first `vm_company_sheet` call on an empty cache loads the SEC quarterly form index back to 2009 (once per closed
+  quarter), which can take minutes. A sheet whose newest annual filing is not yet in that index (the day of filing) is
+  served but not kept.
+- The first `vm_prefilter` call downloads up to 13 quarterly data sets (about 100 MB each) and may answer
+  `TIME_BUDGET` after 150 s: call again. Filings of the current quarter (not yet published by the SEC) are not seen.
+
 ## [0.1.36] - 2026-12-17
 
 ### Added

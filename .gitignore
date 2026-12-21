@@ -20,3 +20,6 @@ docs/research/2026-12-11-etude-6-depots-trous-0.1.19.md
 .pytest_cache/
 .ruff_cache/
 /runs/
+
+# Sorties de mesure du lot 1 portant des chemins de poste : gardees en local, sha256 dans REGISTER
+reports/desk/lot1/sheet_replay.json

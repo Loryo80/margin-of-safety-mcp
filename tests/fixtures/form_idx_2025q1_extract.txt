@@ -1,0 +1,92 @@
+Description:           Master Index of EDGAR Dissemination Feed by Form Type
+Last Data Received:    March 31, 2025
+Comments:              webmaster@sec.gov
+Anonymous FTP:         ftp://ftp.sec.gov/edgar/
+
+
+
+
+Form Type   Company Name                                                  CIK         Date Filed  File Name
+---------------------------------------------------------------------------------------------------------------------------------------------
+1-A              Block40X, Inc.                                                2055672     2025-02-14  edgar/data/2055672/0001096906-25-000166.txt         
+1-A/A            Block40X, Inc.                                                2055672     2025-03-05  edgar/data/2055672/0001096906-25-000220.txt         
+1-A/A            Block40X, Inc.                                                2055672     2025-03-17  edgar/data/2055672/0001096906-25-000259.txt         
+10-K             3D SYSTEMS CORP                                               910638      2025-03-27  edgar/data/910638/0000910638-25-000005.txt          
+10-K             ALBEMARLE CORP                                                915913      2025-02-12  edgar/data/915913/0000915913-25-000026.txt          
+10-K             AMEDISYS INC                                                  896262      2025-02-27  edgar/data/896262/0000896262-25-000018.txt          
+10-K/A           ALBEMARLE CORP                                                915913      2025-03-31  edgar/data/915913/0000915913-25-000077.txt          
+10-K/A           AMEDISYS INC                                                  896262      2025-02-28  edgar/data/896262/0000896262-25-000023.txt          
+144              AMEDISYS INC                                                  896262      2025-03-04  edgar/data/896262/0002002698-25-000002.txt          
+20-F             AC Immune SA                                                  1651625     2025-03-13  edgar/data/1651625/0001558370-25-002855.txt         
+4                3D SYSTEMS CORP                                               910638      2025-02-26  edgar/data/910638/0001628280-25-008217.txt          
+4                3D SYSTEMS CORP                                               910638      2025-03-19  edgar/data/910638/0001628280-25-013846.txt          
+4                3D SYSTEMS CORP                                               910638      2025-03-19  edgar/data/910638/0001628280-25-013850.txt          
+4                3D SYSTEMS CORP                                               910638      2025-03-19  edgar/data/910638/0001628280-25-013852.txt          
+4                3D SYSTEMS CORP                                               910638      2025-03-19  edgar/data/910638/0001628280-25-013854.txt          
+4                ALBEMARLE CORP                                                915913      2025-01-03  edgar/data/915913/0000915913-25-000007.txt          
+4                ALBEMARLE CORP                                                915913      2025-01-03  edgar/data/915913/0000915913-25-000008.txt          
+4                ALBEMARLE CORP                                                915913      2025-01-03  edgar/data/915913/0000915913-25-000009.txt          
+4                ALBEMARLE CORP                                                915913      2025-01-03  edgar/data/915913/0000915913-25-000010.txt          
+4                ALBEMARLE CORP                                                915913      2025-01-03  edgar/data/915913/0000915913-25-000011.txt          
+4                ALBEMARLE CORP                                                915913      2025-01-03  edgar/data/915913/0000915913-25-000012.txt          
+4                ALBEMARLE CORP                                                915913      2025-01-30  edgar/data/915913/0000915913-25-000014.txt          
+4                ALBEMARLE CORP                                                915913      2025-02-27  edgar/data/915913/0000915913-25-000033.txt          
+4                ALBEMARLE CORP                                                915913      2025-02-27  edgar/data/915913/0000915913-25-000034.txt          
+4                ALBEMARLE CORP                                                915913      2025-02-27  edgar/data/915913/0000915913-25-000035.txt          
+4                ALBEMARLE CORP                                                915913      2025-02-27  edgar/data/915913/0000915913-25-000036.txt          
+4                ALBEMARLE CORP                                                915913      2025-02-27  edgar/data/915913/0000915913-25-000037.txt          
+4                ALBEMARLE CORP                                                915913      2025-02-28  edgar/data/915913/0000915913-25-000044.txt          
+4                ALBEMARLE CORP                                                915913      2025-02-28  edgar/data/915913/0000915913-25-000045.txt          
+4                ALBEMARLE CORP                                                915913      2025-02-28  edgar/data/915913/0000915913-25-000046.txt          
+4                ALBEMARLE CORP                                                915913      2025-02-28  edgar/data/915913/0000915913-25-000047.txt          
+4                ALBEMARLE CORP                                                915913      2025-02-28  edgar/data/915913/0000915913-25-000048.txt          
+4                ALBEMARLE CORP                                                915913      2025-02-28  edgar/data/915913/0000915913-25-000049.txt          
+4                ALBEMARLE CORP                                                915913      2025-03-03  edgar/data/915913/0000915913-25-000059.txt          
+4                ALBEMARLE CORP                                                915913      2025-03-03  edgar/data/915913/0000915913-25-000060.txt          
+4                ALBEMARLE CORP                                                915913      2025-03-03  edgar/data/915913/0000915913-25-000061.txt          
+4                ALBEMARLE CORP                                                915913      2025-03-03  edgar/data/915913/0000915913-25-000062.txt          
+4                ALBEMARLE CORP                                                915913      2025-03-03  edgar/data/915913/0000915913-25-000063.txt          
+4                ALBEMARLE CORP                                                915913      2025-03-03  edgar/data/915913/0000915913-25-000064.txt          
+4                ALBEMARLE CORP                                                915913      2025-03-03  edgar/data/915913/0000915913-25-000065.txt          
+4                ALBEMARLE CORP                                                915913      2025-03-03  edgar/data/915913/0000915913-25-000066.txt          
+4                ALBEMARLE CORP                                                915913      2025-03-03  edgar/data/915913/0000915913-25-000067.txt          
+4                AMEDISYS INC                                                  896262      2025-02-19  edgar/data/896262/0000896262-25-000002.txt          
+4                AMEDISYS INC                                                  896262      2025-02-19  edgar/data/896262/0000896262-25-000003.txt          
+4                AMEDISYS INC                                                  896262      2025-02-19  edgar/data/896262/0000896262-25-000004.txt          
+4                AMEDISYS INC                                                  896262      2025-02-19  edgar/data/896262/0000896262-25-000005.txt          
+4                AMEDISYS INC                                                  896262      2025-02-19  edgar/data/896262/0000896262-25-000006.txt          
+4                AMEDISYS INC                                                  896262      2025-02-19  edgar/data/896262/0000896262-25-000007.txt          
+4                AMEDISYS INC                                                  896262      2025-02-24  edgar/data/896262/0000896262-25-000008.txt          
+4                AMEDISYS INC                                                  896262      2025-02-24  edgar/data/896262/0000896262-25-000009.txt          
+4                AMEDISYS INC                                                  896262      2025-02-24  edgar/data/896262/0000896262-25-000010.txt          
+4                AMEDISYS INC                                                  896262      2025-03-06  edgar/data/896262/0000896262-25-000024.txt          
+40-F             AGNICO EAGLE MINES LTD                                        2809        2025-02-27  edgar/data/2809/0001104659-25-017551.txt            
+6-K              AC Immune SA                                                  1651625     2025-03-13  edgar/data/1651625/0001104659-25-023225.txt         
+6-K              AGNICO EAGLE MINES LTD                                        2809        2025-01-15  edgar/data/2809/0001104659-25-003742.txt            
+6-K              AGNICO EAGLE MINES LTD                                        2809        2025-01-21  edgar/data/2809/0001104659-25-004869.txt            
+6-K              AGNICO EAGLE MINES LTD                                        2809        2025-01-27  edgar/data/2809/0001104659-25-006220.txt            
+6-K              AGNICO EAGLE MINES LTD                                        2809        2025-02-04  edgar/data/2809/0001104659-25-009075.txt            
+6-K              AGNICO EAGLE MINES LTD                                        2809        2025-02-13  edgar/data/2809/0001104659-25-013049.txt            
+6-K              AGNICO EAGLE MINES LTD                                        2809        2025-02-27  edgar/data/2809/0001104659-25-017553.txt            
+6-K              AGNICO EAGLE MINES LTD                                        2809        2025-03-17  edgar/data/2809/0001104659-25-024510.txt            
+6-K              AGNICO EAGLE MINES LTD                                        2809        2025-03-18  edgar/data/2809/0001104659-25-025030.txt            
+6-K              AGNICO EAGLE MINES LTD                                        2809        2025-03-20  edgar/data/2809/0001104659-25-026046.txt            
+6-K              AGNICO EAGLE MINES LTD                                        2809        2025-03-25  edgar/data/2809/0001104659-25-027400.txt            
+6-K              AGNICO EAGLE MINES LTD                                        2809        2025-03-26  edgar/data/2809/0001104659-25-028077.txt            
+8-K              3D SYSTEMS CORP                                               910638      2025-03-26  edgar/data/910638/0001193125-25-064094.txt          
+8-K              ALBEMARLE CORP                                                915913      2025-02-12  edgar/data/915913/0000915913-25-000023.txt          
+8-K              ALBEMARLE CORP                                                915913      2025-02-12  edgar/data/915913/0000915913-25-000024.txt          
+8-K              AMEDISYS INC                                                  896262      2025-01-03  edgar/data/896262/0001193125-25-001512.txt          
+8-K              AMEDISYS INC                                                  896262      2025-01-08  edgar/data/896262/0001104659-25-002068.txt          
+8-K              AMEDISYS INC                                                  896262      2025-02-26  edgar/data/896262/0000896262-25-000013.txt          
+CORRESP          Block40X, Inc.                                                2055672     2025-03-04  edgar/data/2055672/0001096906-25-000221.txt         
+CORRESP          Block40X, Inc.                                                2055672     2025-03-17  edgar/data/2055672/0001096906-25-000261.txt         
+CORRESP          Block40X, Inc.                                                2055672     2025-03-25  edgar/data/2055672/0001096906-25-000299.txt         
+DEF 14A          ALBEMARLE CORP                                                915913      2025-03-27  edgar/data/915913/0000915913-25-000072.txt          
+DEFA14A          ALBEMARLE CORP                                                915913      2025-03-27  edgar/data/915913/0000915913-25-000074.txt          
+NT 10-K          3D SYSTEMS CORP                                               910638      2025-03-17  edgar/data/910638/0001193125-25-055702.txt          
+QUALIF           Block40X, Inc.                                                2055672     2025-03-28  edgar/data/2055672/9999999994-25-000059.txt         
+SCHEDULE 13G     ALBEMARLE CORP                                                915913      2025-02-13  edgar/data/915913/0001422848-25-000035.txt          
+SCHEDULE 13G/A   AGNICO EAGLE MINES LTD                                        2809        2025-03-20  edgar/data/2809/0001104659-25-026197.txt            
+UPLOAD           Block40X, Inc.                                                2055672     2025-02-27  edgar/data/2055672/0000000000-25-002233.txt         
+UPLOAD           Block40X, Inc.                                                2055672     2025-03-14  edgar/data/2055672/0000000000-25-002826.txt         

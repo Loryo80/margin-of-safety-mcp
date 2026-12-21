@@ -3,6 +3,7 @@ l'index, les sujets, les descriptions courtes et leurs plafonds."""
 from __future__ import annotations
 
 import json
+import re
 from pathlib import Path
 
 import pytest
@@ -16,13 +17,14 @@ FROZEN = json.loads((Path(__file__).parent / "fixtures" / "mcp_descriptions_0_1_
 # S37.8 : un fichier d'editions par version, applique apres le precedent
 # Noms ecrits en entier : l'export public ne garde que les fixtures citees par leur nom.
 EDITS = {"replace": [e for name in ("mcp_guide_edits_0_1_31.json", "mcp_guide_edits_0_1_32.json",
-                                           "mcp_guide_edits_0_1_33.json", "mcp_guide_edits_0_1_34.json") for e in json.loads(
+                                           "mcp_guide_edits_0_1_33.json", "mcp_guide_edits_0_1_34.json",
+                                           "mcp_guide_edits_0_1_38.json") for e in json.loads(
     (Path(__file__).parent / "fixtures" / name).read_text(encoding="utf-8"))["replace"]]}
 TOPIC_NAMES = ["start",
                "financials.overview", "financials.rows", "financials.warnings_and_history",
                "financials.quarterly", "financials.capital_and_trends", "financials.scores",
                "valuation.overview", "valuation.market_cap", "valuation.epv_and_owner_earnings",
-               "valuation.warnings", "valuation.graham_and_scores", "screen"]
+               "valuation.warnings", "valuation.graham_and_scores", "screen", "company_sheet", "prefilter"]
 
 
 @pytest.mark.parametrize("tool", ["vm_financials", "vm_valuation"])
@@ -39,6 +41,16 @@ def topic(name: str) -> guide.Topic:
 def test_each_edit_applies_once(edit):
     assert guide.normalize(topic(edit["topic"]).text).count(guide.normalize(edit["new"])) == 1
     assert guide.base_topic_text(edit["topic"], EDITS).count(guide.normalize(edit["old"])) == 1
+
+
+def test_0138_guide_names_the_statement_total_and_the_balance_sheet_reason():
+    rows, overview = topic("financials.rows").text, topic("financials.overview").text
+    assert "\"statement_total\"" in rows
+    for needle in ('revenue_method "statement_total"', "local name of a us-gaap element", "prefix:Name",
+                   "the quarterly figures are not corrected this way", "balance_sheet_not_in_filing",
+                   "debt_reason and excess_cash_reason", "stay unknown, never 0"):
+        assert needle in overview, needle
+    assert "proven_total or statement_total" in topic("financials.quarterly").text
 
 
 def test_base_topic_text_refuses_an_edit_that_no_longer_applies():
@@ -137,7 +149,7 @@ async def test_start_names_exactly_the_tools_that_take_as_of():
     line = next(ln for ln in guide.TOPICS[0].text.splitlines() if ln.startswith("- as_of"))
     named, rest = line.split("The other tools")
     with_as_of = {t.name for t in tools if "as_of" in t.input_schema.get("properties", {})}
-    assert with_as_of and {t.name for t in tools if t.name in named} == with_as_of
+    assert with_as_of and set(re.findall(r"vm_\w+", named)) == with_as_of        # vm_company dans vm_company_sheet
     assert "any analysis" not in line and "no as_of" in rest
 
 

@@ -1128,6 +1128,21 @@ def test_quarterly_or_none_reads_the_proven_tag_when_the_last_row_is_proven_tota
     assert off == chain
 
 
+def test_quarterly_or_none_statement_total_passes_its_tag(monkeypatch):
+    """0.1.38: a statement_total kept within 0.5 % keeps the contract tag as source; that tag drives the quarters. An
+    extension total (tag "prefix:Name", even with a us-gaap local name) gives no tag."""
+    seen = {}
+    monkeypatch.setattr(pipeline.qt, "quarterly_block", lambda cf, **kw: seen.update(kw))
+    cf = _cf(_issuer_facts([("2019-01-01", "2019-12-31")], proven=True))
+    t = date(2020, 6, 30)
+    pipeline.quarterly_or_none(cf, [_fy(2019, tag=CONTRACT, method="statement_total")], t=t, ticker="X")
+    assert seen["revenue_tag"] == CONTRACT
+    pipeline.quarterly_or_none(cf, [_fy(2019, tag="abc:Revenues", method="statement_total")], t=t, ticker="X")
+    assert seen["revenue_tag"] is None
+    pipeline.quarterly_or_none(cf, [_fy(2019, tag=CONTRACT, method="chain")], t=t, ticker="X")
+    assert seen["revenue_tag"] is None
+
+
 def test_quarterly_or_none_uses_the_last_row_only():
     cf = _cf(_issuer_facts([("2019-01-01", "2019-12-31")], proven=True))
     t = date(2020, 6, 30)

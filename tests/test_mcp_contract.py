@@ -11,7 +11,7 @@ from datetime import date
 
 import pytest
 from mcp import Client
-from mcp_helpers import call
+from mcp_helpers import call, install_annual_index
 
 from value_machine import __version__, credentials
 from value_machine.mcp.serialize import json_text
@@ -21,10 +21,11 @@ from value_machine.providers.fred.errors import ErrorCode as FredErrorCode
 from value_machine.providers.fred.errors import FredError
 from value_machine.providers.prices import alpaca, pit
 from value_machine.providers.sec_edgar import report_text, sections, service
+from value_machine.store import fsds
 
 EXPECTED_TOOLS = {"vm_company", "vm_financials", "vm_valuation", "vm_filings", "vm_insiders",
                   "vm_holdings_13f", "vm_passages", "vm_check_quote", "vm_macro", "vm_selftest",
-                  "vm_version", "vm_guide", "vm_screen"}
+                  "vm_version", "vm_guide", "vm_screen", "vm_company_sheet", "vm_prefilter"}
 
 FAKE_SECRETS = {
     "SEC_USER_AGENT": "Leakcheck Research ua-SECRET-4711@example.invalid",
@@ -144,6 +145,15 @@ def services_offline(monkeypatch, googl_offline):
     monkeypatch.setattr(report_text, "report_sections", report_sections)
     monkeypatch.setattr(service, "selftest", sec_selftest)
     monkeypatch.setattr(fred, "selftest", fred_selftest)
+    install_annual_index(monkeypatch)                  # vm_company_sheet : index des depots annuels hors reseau
+
+    async def recorded(year, quarter):                 # vm_prefilter : trimestres FSDS deja lus (base vide)
+        return True
+
+    async def ticker_map():
+        return {"GOOGL": {"cik": 1652044, "name": "Alphabet Inc."}}
+    monkeypatch.setattr(fsds, "is_recorded", recorded)
+    monkeypatch.setattr(service, "_ticker_map", ticker_map)
     return alpaca_probe
 
 
@@ -161,6 +171,8 @@ TOOL_CALLS: dict[str, dict] = {
     "vm_check_quote": {"ticker": "GOOGL", "section": "1",
                        "quote": "Our business model relies on advertising revenue earned across many markets."},
     "vm_screen": {"tickers": ["GOOGL"], "as_of": "2025-06-30"},
+    "vm_company_sheet": {"tickers": ["GOOGL"], "as_of": "2025-06-30"},
+    "vm_prefilter": {"tickers": ["GOOGL"], "as_of": "2025-06-30", "min_revenue_usd": 1e9, "min_growth_pct": 5.0},
     "vm_selftest": {},
 }
 

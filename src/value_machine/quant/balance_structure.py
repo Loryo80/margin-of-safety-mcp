@@ -13,7 +13,10 @@ from dataclasses import dataclass
 from datetime import date
 
 from value_machine.quant import financials_10y as f10
-from value_machine.quant.normalizer import SECURITIES_NAME
+from value_machine.quant.normalizer import (  # S5 list: defined in normalizer (S53.3)
+    SECURITIES_LINES,
+    SECURITIES_NAME,
+)
 
 TOLERANCE = 1e-4                       # S4 : 0,01 % du total
 EXACT = 0.5                            # S12 : ecart en dollars sous lequel la somme est exacte
@@ -23,18 +26,6 @@ METHOD_ZERO = "balance_structure_zero"
 US_GAAP = "us-gaap"
 TOTAL = f"{US_GAAP}:AssetsCurrent"
 
-# S5 : liste fermee, us-gaap, nom exact
-SECURITIES_LINES = frozenset({
-    "MarketableSecuritiesCurrent", "MarketableSecurities", "MarketableSecuritiesFixedMaturitiesCurrent",
-    "MarketableSecuritiesEquitySecuritiesCurrent", "AvailableForSaleSecuritiesCurrent",
-    "AvailableForSaleSecurities", "AvailableForSaleSecuritiesDebtSecuritiesCurrent",
-    "AvailableForSaleSecuritiesDebtSecurities", "AvailableForSaleSecuritiesEquitySecuritiesCurrent",
-    "DebtSecuritiesCurrent", "DebtSecuritiesAvailableForSaleExcludingAccruedInterestCurrent",
-    "DebtSecuritiesAvailableForSaleExcludingAccruedInterest", "HeldToMaturitySecuritiesCurrent",
-    "HeldToMaturitySecurities", "DebtSecuritiesHeldToMaturityAmortizedCostAfterAllowanceForCreditLossCurrent",
-    "TradingSecuritiesCurrent", "TradingSecurities", "EquitySecuritiesFvNiCurrent", "EquitySecuritiesFvNi",
-    "ShortTermInvestments", "OtherShortTermInvestments", "Investments",
-})
 # S11.2 : neutres ; balises us-gaap de la voie "cash", total avec parts bloquees, fonds de tiers, prefixes us-gaap
 CASH_TAGS = frozenset(f10.CONCEPTS["cash"][0])
 CASH_WITH_RESTRICTED = "CashCashEquivalentsRestrictedCashAndRestrictedCashEquivalents"
